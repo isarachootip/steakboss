@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Plus, Upload } from "lucide-react";
+import { ClipboardList, Plus, Upload } from "lucide-react";
 import type { EnrichedProduct } from "@/services/product.service";
 import { StockAdjustModal } from "./StockAdjustModal";
+import { StockMovementModal } from "./StockMovementModal";
 import { CsvPriceImportModal } from "./CsvPriceImportModal";
 import { ProductEditModal } from "./ProductEditModal";
 import { ProductsTable } from "./ProductsTable";
@@ -27,6 +29,7 @@ export function ProductsManager({
 }) {
   const [products, setProducts] = useState(initialProducts);
   const [stockTarget, setStockTarget] = useState<EnrichedProduct | null>(null);
+  const [movementTarget, setMovementTarget] = useState<EnrichedProduct | null>(null);
   const [editTarget, setEditTarget] = useState<EnrichedProduct | "CREATE" | null>(null);
   const [showCsvModal, setShowCsvModal] = useState(false);
   const [catFilter, setCatFilter] = useState("all");
@@ -89,16 +92,21 @@ export function ProductsManager({
             รองรับราคาปลีกแช่แข็ง · ราคาส่ง · โปรยกลัง และการนำเข้าใบราคา CSV
           </p>
         </div>
-        {canEdit && (
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setShowCsvModal(true)} className="sb-btn-ghost text-sm">
-              <Upload className="w-4 h-4" /> นำเข้าใบราคา CSV
-            </button>
-            <button type="button" onClick={() => setEditTarget("CREATE")} className="sb-btn text-sm">
-              <Plus className="w-4 h-4" /> เพิ่มสินค้าใหม่
-            </button>
-          </div>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/purchase-orders" className="sb-btn-dark text-sm">
+            <ClipboardList className="w-4 h-4" /> สร้าง / รับเข้า PO
+          </Link>
+          {canEdit && (
+            <>
+              <button type="button" onClick={() => setShowCsvModal(true)} className="sb-btn-ghost text-sm">
+                <Upload className="w-4 h-4" /> นำเข้าใบราคา CSV
+              </button>
+              <button type="button" onClick={() => setEditTarget("CREATE")} className="sb-btn text-sm">
+                <Plus className="w-4 h-4" /> เพิ่มสินค้าใหม่
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {msg && (
@@ -134,6 +142,7 @@ export function ProductsManager({
         onToggleActive={(id, isActive) => quickPatch(id, { isActive })}
         onEdit={(p) => setEditTarget(p)}
         onAdjustStock={(p) => setStockTarget(p)}
+        onViewMovements={(p) => setMovementTarget(p)}
         onDelete={handleDelete}
       />
 
@@ -142,6 +151,13 @@ export function ProductsManager({
           product={stockTarget}
           onClose={() => setStockTarget(null)}
           onDone={async (m) => { setMsg(m); await refresh(); }}
+        />
+      )}
+      {movementTarget && (
+        <StockMovementModal
+          product={movementTarget}
+          onClose={() => setMovementTarget(null)}
+          onOpenAdjust={(p) => setStockTarget(p)}
         />
       )}
       {editTarget && (

@@ -76,20 +76,39 @@ export const importPriceSheetCsvSchema = z.object({
   defaultStockQty: z.number().int().min(0).max(10000).optional().default(50),
 });
 
-export const adjustStockSchema = z.object({
-  deltaQty: z
-    .number()
-    .int()
-    .max(
-      -1,
-      "การปรับสต็อกด้วยมือรองรับเฉพาะการปรับลด (-) การรับสินค้าเข้าต้องทำผ่านใบสั่งซื้อ (PO)"
-    ),
-  type: z.literal("ADJUST", {
-    errorMap: () => ({
-      message: "การรับสินค้าเข้า (RESTOCK) ต้องทำผ่านใบสั่งซื้อ (PO)",
-    }),
-  }),
-  reason: z.string().trim().min(1, "กรุณาระบุเหตุผล").max(200),
+export const adjustStockSchema = z
+  .object({
+    deltaQty: z
+      .number()
+      .int()
+      .refine((n) => n !== 0, "จำนวนที่ปรับต้องไม่เป็น 0"),
+    type: z.enum(["ADJUST_IN", "ADJUST_OUT", "ADJUST"]),
+    reason: z.string().trim().min(1, "กรุณาระบุเหตุผล").max(200),
+  })
+  .superRefine((data, ctx) => {
+    if (data.type === "ADJUST_IN" && data.deltaQty <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["deltaQty"],
+        message: "Adjust-IN ต้องระบุจำนวนเป็นค่าบวก (+)",
+      });
+    }
+    if (data.type === "ADJUST_OUT" && data.deltaQty >= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["deltaQty"],
+        message: "Adjust-OUT ต้องระบุจำนวนเป็นค่าลบ (-)",
+      });
+    }
+  });
+
+export const stockMovementQuerySchema = z.object({
+  direction: z.enum(["ALL", "IN", "OUT"]).optional().default("ALL"),
+  source: z
+    .enum(["ALL", "PO", "ORDER", "ADJUST_IN", "ADJUST_OUT"])
+    .optional()
+    .default("ALL"),
+  limit: z.coerce.number().int().min(1).max(500).optional().default(200),
 });
 
 export const createCouponSchema = z.object({

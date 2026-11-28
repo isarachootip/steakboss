@@ -1,6 +1,6 @@
 "use client";
 
-import { PackageMinus, Pencil, Trash2 } from "lucide-react";
+import { ArrowUpDown, History, Pencil, Trash2 } from "lucide-react";
 import type { EnrichedProduct } from "@/services/product.service";
 import { formatBaht } from "@/lib/format";
 
@@ -11,6 +11,7 @@ export function ProductsTable({
   onToggleActive,
   onEdit,
   onAdjustStock,
+  onViewMovements,
   onDelete,
 }: {
   products: EnrichedProduct[];
@@ -19,6 +20,7 @@ export function ProductsTable({
   onToggleActive: (id: string, isActive: boolean) => void;
   onEdit: (product: EnrichedProduct) => void;
   onAdjustStock: (product: EnrichedProduct) => void;
+  onViewMovements: (product: EnrichedProduct) => void;
   onDelete: (product: EnrichedProduct) => void;
 }) {
   return (
@@ -77,9 +79,22 @@ export function ProductsTable({
                 </td>
               )}
               <td className="py-3 text-right">
-                <span className={`font-bold ${p.isLowStock ? "text-sb-orange" : "text-sb-ok"}`}>
-                  {p.availableStock}
-                </span>
+                {p.isBundle ? (
+                  <span className={`font-bold ${p.isLowStock ? "text-sb-orange" : "text-sb-ok"}`}>
+                    {p.availableStock}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onViewMovements(p)}
+                    className={`font-bold underline decoration-dotted underline-offset-4 hover:brightness-125 ${
+                      p.isLowStock ? "text-sb-orange" : "text-sb-ok"
+                    }`}
+                    title="คลิกดู Stock Movement (IN / OUT) ของ SKU นี้"
+                  >
+                    {p.availableStock}
+                  </button>
+                )}
               </td>
               <td className="py-3 text-center">
                 <input
@@ -102,14 +117,24 @@ export function ProductsTable({
                     </button>
                   )}
                   {!p.isBundle && (
-                    <button
-                      type="button"
-                      onClick={() => onAdjustStock(p)}
-                      className="sb-btn-dark text-xs px-2.5"
-                      title="ปรับลดสต็อก (ของเสีย/ชำรุด/ตรวจนับ)"
-                    >
-                      <PackageMinus className="w-3.5 h-3.5" /> ปรับลดสต็อก
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onViewMovements(p)}
+                        className="sb-btn-dark text-xs px-2.5"
+                        title="ดูประวัติสต็อกเข้า-ออก (PO / Order / Adjust)"
+                      >
+                        <History className="w-3.5 h-3.5" /> เข้า-ออก
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onAdjustStock(p)}
+                        className="sb-btn-dark text-xs px-2.5"
+                        title="ปรับสต็อกเพิ่มยอด / ตัดยอด / ตรวจนับจริง"
+                      >
+                        <ArrowUpDown className="w-3.5 h-3.5" /> ปรับสต็อก
+                      </button>
+                    </>
                   )}
                   {canEdit && (
                     <button

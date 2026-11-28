@@ -31,30 +31,40 @@ describe("product_backend service", () => {
     expect(kp?.costBaht).toBe(39);
   });
 
-  it("blocks manual restock without PO and allows negative damage adjustment cleanly", async () => {
+  it("supports ADJUST_IN (+) and ADJUST_OUT (-) stock adjustments while guarding sign mismatch and negative stock", async () => {
     const kp = await db.product.findUniqueOrThrow({ where: { slug: "pork-chop-kp" } });
     const before = kp.stockQty;
 
     await expect(
       adjustProductStock({
         productId: kp.id,
-        deltaQty: 5,
-        type: "ADJUST",
-        reason: "manual add attempt",
+        deltaQty: -5,
+        type: "ADJUST_IN",
+        reason: "invalid sign for adjust in",
         actorId: "test-actor",
       })
-    ).rejects.toThrow(/PO/);
+    ).rejects.toThrow();
 
     try {
       await adjustProductStock({
         productId: kp.id,
+        deltaQty: 5,
+        type: "ADJUST_IN",
+        reason: "test adjust in",
+        actorId: "test-actor",
+      });
+      const afterUp = await db.product.findUniqueOrThrow({ where: { id: kp.id } });
+      expect(afterUp.stockQty).toBe(before + 5);
+
+      await adjustProductStock({
+        productId: kp.id,
         deltaQty: -3,
-        type: "ADJUST",
+        type: "ADJUST_OUT",
         reason: "test damage write-off",
         actorId: "test-actor",
       });
       const afterDown = await db.product.findUniqueOrThrow({ where: { id: kp.id } });
-      expect(afterDown.stockQty).toBe(before - 3);
+      expect(afterDown.stockQty).toBe(before + 2);
     } finally {
       await db.product.update({ where: { id: kp.id }, data: { stockQty: before } });
       await db.stockMovement.deleteMany({

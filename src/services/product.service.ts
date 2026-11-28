@@ -94,15 +94,26 @@ export async function updateProduct(
 export async function adjustProductStock(params: {
   productId: string;
   deltaQty: number;
-  type: "ADJUST";
+  type: "ADJUST_IN" | "ADJUST_OUT" | "ADJUST";
   reason: string;
   actorId: string;
 }) {
-  if (params.type !== "ADJUST" || params.deltaQty >= 0) {
-    throw new Error(
-      "การรับสินค้าเข้าคลังต้องดำเนินการผ่านใบสั่งซื้อ (PO) เท่านั้น ปุ่มนี้ใช้สำหรับปรับลดสต็อก/ตัดของเสีย"
-    );
+  if (!Number.isInteger(params.deltaQty) || params.deltaQty === 0) {
+    throw new Error("จำนวนที่ปรับต้องเป็นจำนวนเต็มที่ไม่เป็น 0");
   }
+  if (params.type === "ADJUST_IN" && params.deltaQty <= 0) {
+    throw new Error("Adjust-IN ต้องระบุจำนวนเป็นค่าบวก (+)");
+  }
+  if (params.type === "ADJUST_OUT" && params.deltaQty >= 0) {
+    throw new Error("Adjust-OUT ต้องระบุจำนวนเป็นค่าลบ (-)");
+  }
+
+  const normalizedType =
+    params.type === "ADJUST"
+      ? params.deltaQty > 0
+        ? "ADJUST_IN"
+        : "ADJUST_OUT"
+      : params.type;
 
   return db.$transaction(async (tx) => {
     const prod = await tx.product.findUnique({ where: { id: params.productId } });
@@ -119,7 +130,7 @@ export async function adjustProductStock(params: {
       data: {
         productId: params.productId,
         deltaQty: params.deltaQty,
-        type: params.type,
+        type: normalizedType,
         reason: params.reason,
         actorId: params.actorId,
       },
