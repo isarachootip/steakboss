@@ -12,13 +12,25 @@ import type {
 
 export type { EnrichedProduct } from "./product-mapper";
 
+function isSellableCatalogRow(row: {
+  isActive: boolean;
+  isBundle: boolean;
+  bundleComponents: Array<{ child: { isActive: boolean } }>;
+}): boolean {
+  if (!row.isActive) return false;
+  if (row.isBundle && row.bundleComponents.some((b) => !b.child.isActive)) {
+    return false;
+  }
+  return true;
+}
+
 export async function listCatalogProducts(): Promise<EnrichedProduct[]> {
   const rows = await db.product.findMany({
     where: { isActive: true },
     include: PRODUCT_INCLUDE,
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });
-  return rows.map((r) => enrichProduct(r, false));
+  return rows.filter(isSellableCatalogRow).map((r) => enrichProduct(r, false));
 }
 
 export async function getProductBySlug(
@@ -28,7 +40,7 @@ export async function getProductBySlug(
     where: { slug },
     include: PRODUCT_INCLUDE,
   });
-  if (!row || !row.isActive) return null;
+  if (!row || !isSellableCatalogRow(row)) return null;
   return enrichProduct(row, false);
 }
 

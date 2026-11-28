@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { requireRole, MANAGER_ROLES } from "@/lib/auth/rbac";
 import { deleteProduct, updateProduct } from "@/services/product.service";
 import { updateProductSchema } from "@/schemas/product.schema";
@@ -25,6 +26,9 @@ export async function PATCH(
       delete data.costBaht;
     }
     const product = await updateProduct(id, data);
+    revalidatePath("/");
+    revalidatePath(`/products/${product.slug}`);
+    revalidatePath("/api/store/catalog");
     return NextResponse.json({ product });
   } catch (err) {
     const message = err instanceof Error ? err.message : "แก้ไขสินค้าไม่สำเร็จ";
@@ -42,6 +46,8 @@ export async function DELETE(
   try {
     const { id } = await context.params;
     await deleteProduct(id);
+    revalidatePath("/");
+    revalidatePath("/api/store/catalog");
     return NextResponse.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : "ลบสินค้าไม่สำเร็จ";

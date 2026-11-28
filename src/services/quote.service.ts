@@ -43,6 +43,12 @@ export async function quoteCart(
   const pricingInputs = input.items.map((line) => {
     const product = prodMap.get(line.productId);
     if (!product) throw new Error("มีสินค้าบางรายการไม่พร้อมจำหน่าย");
+    if (
+      product.isBundle &&
+      product.bundleComponents.some((b) => !b.child.isActive)
+    ) {
+      throw new Error(`สินค้า "${product.name}" ปิดการขายชั่วคราว`);
+    }
     return {
       productId: product.id,
       quantity: line.quantity,

@@ -4,9 +4,12 @@ import {
   adjustProductStock,
   createProduct,
   deleteProduct,
+  getProductBySlug,
   listAdminProducts,
+  listCatalogProducts,
   updateProduct,
 } from "@/services/product.service";
+import { quoteCart } from "@/services/quote.service";
 import { createProductSchema } from "@/schemas/product.schema";
 
 describe("product_backend service", () => {
@@ -118,6 +121,21 @@ describe("product_backend service", () => {
       });
       expect(updated.platedImgUrl).toBe("/api/uploads/test-plated-v2.jpg");
       expect(updated.wideImgUrl).toBe("/api/uploads/test-wide.jpg");
+
+      // Turning isActive=false must hide the product from customer catalog, detail page, and checkout quote
+      await updateProduct(created.id, { isActive: false });
+      const activeCatalog = await listCatalogProducts();
+      expect(activeCatalog.some((p) => p.id === created.id)).toBe(false);
+      expect(await getProductBySlug(created.slug)).toBeNull();
+      await expect(
+        quoteCart({
+          items: [{ productId: created.id, quantity: 1 }],
+          deliveryMethod: "FACTORY_PICKUP",
+          postalCode: "",
+          paymentMethod: "PROMPTPAY",
+          couponCode: "",
+        })
+      ).rejects.toThrow("ไม่พร้อมจำหน่าย");
 
       await deleteProduct(created.id);
       const gone = await db.product.findUnique({ where: { id: created.id } });

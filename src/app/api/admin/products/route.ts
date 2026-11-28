@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { requireRole, MANAGER_ROLES, STAFF_ROLES } from "@/lib/auth/rbac";
 import { createProduct, listAdminProducts } from "@/services/product.service";
 import { listCategories } from "@/services/settings.service";
@@ -30,6 +31,8 @@ export async function POST(req: Request) {
       );
     }
     const product = await createProduct(parsed.data);
+    revalidatePath("/");
+    revalidatePath("/api/store/catalog");
     return NextResponse.json({ product }, { status: 201 });
   } catch (err) {
     const message = err instanceof Error ? err.message : "เพิ่มสินค้าไม่สำเร็จ";

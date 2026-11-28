@@ -20,6 +20,11 @@ export function MenuCatalog({
   const [q, setQ] = useState("");
   const [sort, setSort] = useState("pop");
 
+  const visibleCategories = useMemo(() => {
+    const activeSlugs = new Set(products.map((p) => p.categorySlug));
+    return categories.filter((c) => activeSlugs.has(c.slug));
+  }, [products, categories]);
+
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
     const list = products.filter((p) => {
@@ -57,7 +62,7 @@ export function MenuCatalog({
           >
             ทั้งหมด
           </button>
-          {categories.map((c) => (
+          {visibleCategories.map((c) => (
             <button
               key={c.slug}
               type="button"

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Truck } from "lucide-react";
 import { useCart } from "./CartProvider";
+import { fetchActiveCatalogMap } from "@/lib/cart-sync";
 import { CustomerProfileCard, type AccountUser } from "./CustomerProfileCard";
 import { AccountOrderCard, type AccountOrderRow } from "./AccountOrderCard";
 
@@ -55,21 +56,41 @@ export function CustomerAccountView() {
     setOrders([]);
   }
 
-  function handleReorder(o: AccountOrderRow) {
-    o.items.forEach((it) =>
+  async function handleReorder(o: AccountOrderRow) {
+    const activeMap = await fetchActiveCatalogMap();
+    let added = 0;
+    let skipped = 0;
+    for (const it of o.items) {
+      const live = activeMap?.get(it.productId);
+      if (activeMap && !live) {
+        skipped += 1;
+        continue;
+      }
       addItem(
         {
           productId: it.productId,
-          slug: "",
-          name: it.productName,
-          priceBaht: it.unitPriceBaht,
-          weightGrams: 180,
-          imgUrl: "/images/products/kp-plated.jpg",
+          slug: live?.slug ?? "",
+          name: live?.name ?? it.productName,
+          priceBaht: live?.priceBaht ?? it.unitPriceBaht,
+          wholesalePriceBaht: live?.wholesalePriceBaht,
+          bulkPriceBaht: live?.bulkPriceBaht,
+          bulkMinQty: live?.bulkMinQty,
+          packSize: live?.packSize,
+          weightGrams: live?.weightGrams ?? 180,
+          imgUrl: live?.platedImgUrl ?? "/images/products/kp-plated.jpg",
         },
         it.quantity
-      )
-    );
-    setDrawerOpen(true);
+      );
+      added += 1;
+    }
+    if (skipped > 0) {
+      setNotice(
+        added > 0
+          ? `เพิ่มสินค้าที่ยังเปิดขายลงตะกร้าแล้ว ${added} รายการ (ข้ามสินค้าที่ปิดการขาย ${skipped} รายการ)`
+          : "สินค้าในคำสั่งซื้อนี้ปิดการขายทั้งหมดแล้ว"
+      );
+    }
+    if (added > 0) setDrawerOpen(true);
   }
 
   if (loading) {

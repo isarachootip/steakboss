@@ -14,33 +14,14 @@ import {
   type PricingTier,
   type ResolvedCartPriceLine,
 } from "@/domain/pricing";
+import {
+  fetchActiveCatalogMap,
+  reconcileCartWithActiveCatalog,
+  type AddCartItemInput,
+  type CartItem,
+} from "@/lib/cart-sync";
 
-export interface CartItem {
-  productId: string;
-  slug: string;
-  name: string;
-  priceBaht: number;
-  wholesalePriceBaht: number;
-  bulkPriceBaht: number | null;
-  bulkMinQty: number;
-  packSize: number;
-  weightGrams: number;
-  imgUrl: string;
-  quantity: number;
-}
-
-export interface AddCartItemInput {
-  productId: string;
-  slug: string;
-  name: string;
-  priceBaht: number;
-  wholesalePriceBaht?: number;
-  bulkPriceBaht?: number | null;
-  bulkMinQty?: number;
-  packSize?: number;
-  weightGrams: number;
-  imgUrl: string;
-}
+export type { AddCartItemInput, CartItem };
 
 interface CartContextValue {
   items: CartItem[];
@@ -114,6 +95,24 @@ export function CartProvider({
     setToast(msg);
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2400);
   }, []);
+
+  useEffect(() => {
+    if (!hydrated || items.length === 0) return;
+    let cancelled = false;
+    fetchActiveCatalogMap().then((activeMap) => {
+      if (cancelled || !activeMap) return;
+      setItems((prev) => {
+        const { nextItems, removedCount } = reconcileCartWithActiveCatalog(prev, activeMap);
+        if (removedCount > 0) {
+          showToast(`นำสินค้าที่ปิดการขายออก ${removedCount} รายการแล้ว`);
+        }
+        return nextItems;
+      });
+    });
+    return () => { cancelled = true; };
+    // Reconcile once after initial localStorage hydration
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
 
   const addItem = useCallback(
     (item: AddCartItemInput, qty = 1) => {
