@@ -11,11 +11,21 @@ const prisma = new PrismaClient();
 const LEGACY_DEMO_PRODUCT_SLUGS = ["chicken-steak-premium"];
 const LEGACY_DEMO_CATEGORY_SLUGS = ["clean", "premium"];
 
-async function main() {
+async function seedCatalogIfNeeded() {
+  const existingProductCount = await prisma.product.count();
+  const forceReseed = process.env.FORCE_RESEED_CATALOG === "true";
+
+  if (existingProductCount > 0 && !forceReseed) {
+    console.log(
+      `Catalog already initialized (${existingProductCount} products) — skipping product master sync to preserve admin edits.`
+    );
+    return;
+  }
+
   for (const cat of SEED_CATEGORIES) {
     await prisma.category.upsert({
       where: { slug: cat.slug },
-      update: { name: cat.name, sortOrder: cat.sortOrder },
+      update: forceReseed ? { name: cat.name, sortOrder: cat.sortOrder } : {},
       create: cat,
     });
   }
@@ -38,19 +48,21 @@ async function main() {
     const categoryId = catMap.get(p.catSlug)!;
     const { catSlug: _, stockQty, costBaht, ...restData } = p;
     const prev = existingImagesBySlug.get(p.slug);
-    const updateData = {
-      ...restData,
-      categoryId,
-      platedImgUrl: isCustomImage(prev?.platedImgUrl)
-        ? prev!.platedImgUrl
-        : restData.platedImgUrl,
-      packImgUrl: isCustomImage(prev?.packImgUrl)
-        ? prev!.packImgUrl
-        : restData.packImgUrl,
-      wideImgUrl: isCustomImage(prev?.wideImgUrl)
-        ? prev!.wideImgUrl
-        : restData.wideImgUrl,
-    };
+    const updateData = forceReseed
+      ? {
+          ...restData,
+          categoryId,
+          platedImgUrl: isCustomImage(prev?.platedImgUrl)
+            ? prev!.platedImgUrl
+            : restData.platedImgUrl,
+          packImgUrl: isCustomImage(prev?.packImgUrl)
+            ? prev!.packImgUrl
+            : restData.packImgUrl,
+          wideImgUrl: isCustomImage(prev?.wideImgUrl)
+            ? prev!.wideImgUrl
+            : restData.wideImgUrl,
+        }
+      : {};
     await prisma.product.upsert({
       where: { slug: p.slug },
       update: updateData,
@@ -82,9 +94,11 @@ async function main() {
     },
   });
 
-  const setProd = await prisma.product.findUniqueOrThrow({
+  const setProd = await prisma.product.findUnique({
     where: { slug: "best-seller-set-4" },
   });
+  if (!setProd) return;
+
   const childSlugs = [
     "pork-chop-kp",
     "tender-pork-big",
@@ -92,7 +106,8 @@ async function main() {
     "easy-clean-chicken-p",
   ];
   for (const slug of childSlugs) {
-    const child = await prisma.product.findUniqueOrThrow({ where: { slug } });
+    const child = await prisma.product.findUnique({ where: { slug } });
+    if (!child) continue;
     await prisma.bundleItem.upsert({
       where: {
         parentProductId_childProductId: {
@@ -100,7 +115,7 @@ async function main() {
           childProductId: child.id,
         },
       },
-      update: { quantity: 1 },
+      update: {},
       create: {
         parentProductId: setProd.id,
         childProductId: child.id,
@@ -108,6 +123,10 @@ async function main() {
       },
     });
   }
+}
+
+async function main() {
+  await seedCatalogIfNeeded();
 
   const existingSetting = await prisma.storeSetting.findUnique({
     where: { id: "default" },
@@ -237,7 +256,7 @@ async function main() {
   for (const s of accounts) {
     await prisma.user.upsert({
       where: { email: s.email },
-      update: { name: s.name, role: s.role },
+      update: {},
       create: {
         email: s.email,
         name: s.name,
