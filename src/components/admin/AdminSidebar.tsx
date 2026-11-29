@@ -50,9 +50,11 @@ const NAV_ITEMS: readonly NavItem[] = [
 export function AdminSidebar({
   userName,
   userRole,
+  pendingApprovalPoCount = 0,
 }: {
   userName: string;
   userRole: string;
+  pendingApprovalPoCount?: number;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -101,7 +103,12 @@ export function AdminSidebar({
               }`}
             >
               <Icon className="w-4 h-4" />
-              <span>{item.label}</span>
+              <span className="flex-1">{item.label}</span>
+              {item.href === "/admin/purchase-orders" && pendingApprovalPoCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-fuchsia-600 text-white">
+                  {pendingApprovalPoCount}
+                </span>
+              )}
             </Link>
           );
         })}

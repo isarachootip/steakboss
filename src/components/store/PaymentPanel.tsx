@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CheckCircle2, Clock, Copy } from "lucide-react";
 import { formatBaht, STATUS_BADGE_STYLE } from "@/lib/format";
 import { ORDER_STATUS_LABELS, isOrderStatus } from "@/domain/order";
+import { BackorderNotice } from "./BackorderNotice";
 import { SlipUploadForm } from "./SlipUploadForm";
 
 interface PaymentOrderProps {
@@ -23,6 +24,9 @@ export function PaymentPanel(props: PaymentOrderProps) {
   const [status, setStatus] = useState(props.initialStatus);
   const label = isOrderStatus(status) ? ORDER_STATUS_LABELS[status] : status;
   const isPaidOrCod = ["PAID", "CONFIRMED", "PACKING", "SHIPPED", "DELIVERED"].includes(status);
+  const canShowPaymentBox =
+    props.paymentMethod === "PROMPTPAY" &&
+    (status === "PENDING_PAYMENT" || status === "SLIP_SUBMITTED");
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -51,7 +55,15 @@ export function PaymentPanel(props: PaymentOrderProps) {
         </p>
       </div>
 
-      {props.paymentMethod === "PROMPTPAY" && !isPaidOrCod && (
+      {status === "PENDING_APPROVAL" && <BackorderNotice mode="payment" />}
+
+      {status === "CANCELLED" && (
+        <div className="sb-panel bg-neutral-900 border-neutral-700 text-sm text-sb-mute">
+          คำสั่งซื้อนี้ถูกยกเลิกแล้ว หากมีข้อสงสัยสามารถติดต่อแอดมินผ่านบอสบอทหรือ LINE OA ได้เลยครับ
+        </div>
+      )}
+
+      {canShowPaymentBox && (
         <div className="space-y-4">
           <div className="sb-panel bg-amber-950/30 border-amber-700/50 flex items-center gap-3">
             <Clock className="w-6 h-6 text-amber-300 shrink-0" />

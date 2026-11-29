@@ -54,7 +54,7 @@ export async function buildLinePendingPaymentReply(params: {
   const order = await db.order.findFirst({
     where: {
       paymentMethod: "PROMPTPAY",
-      status: { in: ["PENDING_PAYMENT", "SLIP_SUBMITTED"] },
+      status: { in: ["PENDING_APPROVAL", "PENDING_PAYMENT", "SLIP_SUBMITTED"] },
       AND: [
         { OR: ownerFilters },
         { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
@@ -67,6 +67,11 @@ export async function buildLinePendingPaymentReply(params: {
 
   const baseUrl = resolvePublicHttpsBaseUrl();
   const quickReply = buildSteakbossQuickReply(baseUrl);
+
+  if (order.status === "PENDING_APPROVAL") {
+    const text = `ออเดอร์ ${order.orderNo} (ยอด ${formatBaht(order.totalBaht)}) อยู่ระหว่างรอแอดมินยืนยันสต็อกและอนุมัติใบสั่งซื้อครับ\nเมื่อแอดมินอนุมัติแล้ว ระบบจะส่ง QR พร้อมเพย์ให้ทางแชทนี้ทันทีครับ`;
+    return { text, flexMessages: [{ type: "text", text, quickReply }] };
+  }
 
   if (order.status === "SLIP_SUBMITTED") {
     const text = `ออเดอร์ ${order.orderNo} (ยอด ${formatBaht(order.totalBaht)}) ได้รับสลิปแล้วครับ\nสถานะ: รอตรวจสอบสลิป (ยังไม่ยืนยันออเดอร์) เมื่อตรวจสลิปผ่านระบบจะยืนยันและตัดสต็อกให้ทันทีครับ`;

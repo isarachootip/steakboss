@@ -26,6 +26,18 @@ export interface SkuDeduction {
   quantity: number;
 }
 
+export interface SkuShortage {
+  productId: string;
+  neededQty: number;
+  availableQty: number;
+  shortageQty: number;
+}
+
+export interface RemainingSkuDeduction {
+  productId: string;
+  remainingQty: number;
+}
+
 export function computeAvailableStock(product: ProductStockInput): number {
   if (!product.isActive) return 0;
   if (!product.isBundle) {
@@ -76,4 +88,38 @@ export function expandStockDeductions(lines: CartStockLine[]): SkuDeduction[] {
     productId,
     quantity,
   }));
+}
+
+export function computeStockShortages(
+  deductions: readonly SkuDeduction[],
+  stockByProductId: ReadonlyMap<string, number>
+): SkuShortage[] {
+  const shortages: SkuShortage[] = [];
+  for (const d of deductions) {
+    const availableQty = Math.max(0, stockByProductId.get(d.productId) ?? 0);
+    if (d.quantity > availableQty) {
+      shortages.push({
+        productId: d.productId,
+        neededQty: d.quantity,
+        availableQty,
+        shortageQty: d.quantity - availableQty,
+      });
+    }
+  }
+  return shortages;
+}
+
+export function computeRemainingDeductions(
+  required: readonly SkuDeduction[],
+  alreadyDeductedByProductId: ReadonlyMap<string, number>
+): RemainingSkuDeduction[] {
+  const remaining: RemainingSkuDeduction[] = [];
+  for (const req of required) {
+    const deducted = Math.max(0, alreadyDeductedByProductId.get(req.productId) ?? 0);
+    const left = Math.max(0, req.quantity - deducted);
+    if (left > 0) {
+      remaining.push({ productId: req.productId, remainingQty: left });
+    }
+  }
+  return remaining;
 }

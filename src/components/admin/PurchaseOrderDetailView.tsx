@@ -3,9 +3,13 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowLeft, Ban, CheckCircle2, PackageCheck, Pencil, Printer } from "lucide-react";
-import { canReceivePurchaseOrder } from "@/domain/purchase-order";
+import {
+  canEditPurchaseOrder,
+  canReceivePurchaseOrder,
+} from "@/domain/purchase-order";
 import type { PurchaseOrderDetailDto } from "@/services/purchase-order-mapper";
 import type { PoProductOption } from "./po-ui-helpers";
+import { PoApprovalBanner } from "./PoApprovalBanner";
 import { PurchaseOrderDocumentCard } from "./PurchaseOrderDocumentCard";
 import { PurchaseOrderFormModal } from "./PurchaseOrderFormModal";
 import { GoodsReceiptModal } from "./GoodsReceiptModal";
@@ -30,7 +34,7 @@ export function PurchaseOrderDetailView({
   const [busyAction, setBusyAction] = useState(false);
 
   const canReceive = canReceivePurchaseOrder(order.status);
-  const canEdit = canManage && order.status === "OPEN" && order.receiptCount === 0;
+  const canEdit = canManage && canEditPurchaseOrder(order.status, order.receiptCount);
   const canCancel = canManage && order.status === "OPEN" && order.totalReceivedQty === 0;
   const canShortClose = canManage && (order.status === "OPEN" || order.status === "PARTIAL");
 
@@ -42,19 +46,14 @@ export function PurchaseOrderDetailView({
     }
   }
 
-  async function runStatusAction(action: "SHORT_CLOSE" | "CANCEL") {
-    const label =
-      action === "SHORT_CLOSE" ? "ปิดยอดค้าง (Short-close)" : "ยกเลิกใบสั่งซื้อ (Cancel)";
-    const reason = window.prompt(`ระบุหมายเหตุสำหรับ ${label} (ไม่บังคับ):`, "");
-    if (reason === null) return;
-
+  async function runPatch(payload: Record<string, unknown>, successMsg: string, failLabel: string) {
     setErr(null);
     setMsg(null);
     setBusyAction(true);
     const res = await fetch(`/api/admin/purchase-orders/${order.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, reason }),
+      body: JSON.stringify(payload),
     });
     const data = (await res.json()) as {
       purchaseOrder?: PurchaseOrderDetailDto;
@@ -62,11 +61,30 @@ export function PurchaseOrderDetailView({
     };
     setBusyAction(false);
     if (!res.ok || !data.purchaseOrder) {
-      setErr(data.error || `${label} ไม่สำเร็จ`);
+      setErr(data.error || `${failLabel} ไม่สำเร็จ`);
       return;
     }
     setOrder(data.purchaseOrder);
-    setMsg(`ดำเนินการ ${label} สำหรับ ${order.poNo} เรียบร้อยแล้ว`);
+    setMsg(successMsg);
+  }
+
+  async function handleApprove() {
+    if (!window.confirm(`ยืนยันอนุมัติใบสั่งซื้อ ${order.poNo} และเปิดรับชำระเงินจากลูกค้า?`)) return;
+    await runPatch({ action: "APPROVE" }, `อนุมัติใบสั่งซื้อ ${order.poNo} เรียบร้อยแล้ว (เปิดรับชำระเงินลูกค้าแล้ว)`, "อนุมัติใบสั่งซื้อ");
+  }
+
+  async function handleReject() {
+    const reason = window.prompt("ระบุเหตุผลการปฏิเสธ (จะส่งแจ้งลูกค้าและยกเลิกออเดอร์อัตโนมัติ):", "วัตถุดิบหมดชั่วคราว");
+    if (reason === null) return;
+    if (reason.trim().length < 2) return setErr("กรุณาระบุเหตุผลการปฏิเสธอย่างน้อย 2 ตัวอักษร");
+    await runPatch({ action: "REJECT", reason: reason.trim() }, `ปฏิเสธใบสั่งซื้อ ${order.poNo} และยกเลิกออเดอร์ลูกค้าเรียบร้อยแล้ว`, "ปฏิเสธใบสั่งซื้อ");
+  }
+
+  async function runStatusAction(action: "SHORT_CLOSE" | "CANCEL") {
+    const label = action === "SHORT_CLOSE" ? "ปิดยอดค้าง (Short-close)" : "ยกเลิกใบสั่งซื้อ (Cancel)";
+    const reason = window.prompt(`ระบุหมายเหตุสำหรับ ${label} (ไม่บังคับ):`, "");
+    if (reason === null) return;
+    await runPatch({ action, reason }, `ดำเนินการ ${label} สำหรับ ${order.poNo} เรียบร้อยแล้ว`, label);
   }
 
   return (
@@ -126,6 +144,14 @@ export function PurchaseOrderDetailView({
           {err}
         </div>
       )}
+
+      <PoApprovalBanner
+        order={order}
+        canManage={canManage}
+        busy={busyAction}
+        onApprove={handleApprove}
+        onReject={handleReject}
+      />
 
       <PurchaseOrderDocumentCard order={order} includeCost={includeCost} />
 

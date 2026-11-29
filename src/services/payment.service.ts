@@ -21,7 +21,8 @@ export async function getOrderPaymentDetail(orderNo: string) {
   if (!order) return null;
 
   let qrDataUrl: string | null = null;
-  if (order.paymentMethod === "PROMPTPAY" && settings.promptpayId) {
+  const allowQr = order.status !== "PENDING_APPROVAL" && order.status !== "CANCELLED";
+  if (order.paymentMethod === "PROMPTPAY" && settings.promptpayId && allowQr) {
     const payload = buildPromptPayPayload(settings.promptpayId, order.totalBaht);
     qrDataUrl = await QRCode.toDataURL(payload, { width: 280, margin: 1 });
   }
@@ -45,6 +46,9 @@ export async function submitOrderSlip(
   if (!order) throw new Error("ไม่พบคำสั่งซื้อนี้");
   if (order.paymentMethod !== "PROMPTPAY") {
     throw new Error("คำสั่งซื้อนี้เป็นแบบเก็บเงินปลายทาง ไม่ต้องแนบสลิป");
+  }
+  if (order.status === "PENDING_APPROVAL") {
+    throw new Error("คำสั่งซื้อนี้อยู่ระหว่างรอแอดมินตรวจสอบสต็อกและอนุมัติใบสั่งซื้อ ยังไม่สามารถแนบสลิปได้");
   }
   if (!["PENDING_PAYMENT", "SLIP_SUBMITTED"].includes(order.status)) {
     throw new Error("คำสั่งซื้อนี้ไม่อยู่ในสถานะรอชำระเงิน");

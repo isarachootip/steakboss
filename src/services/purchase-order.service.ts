@@ -1,5 +1,9 @@
 import { db } from "@/lib/db";
-import { calculatePoTotals } from "@/domain/purchase-order";
+import {
+  calculatePoTotals,
+  canCancelPurchaseOrder,
+  canEditPurchaseOrder,
+} from "@/domain/purchase-order";
 import type {
   CreatePurchaseOrderInput,
   UpdatePurchaseOrderInput,
@@ -20,6 +24,10 @@ import {
 } from "./purchase-order-helpers";
 
 export { PurchaseOrderConflictError } from "./purchase-order-helpers";
+export {
+  approvePurchaseOrder,
+  rejectPurchaseOrder,
+} from "./purchase-order-approval.service";
 
 export async function listPurchaseOrders(params: {
   includeCost: boolean;
@@ -35,7 +43,9 @@ export async function listPurchaseOrders(params: {
   const q = params.search?.trim().toLowerCase();
   if (!q) return mapped;
   return mapped.filter((po) =>
-    `${po.poNo} ${po.supplierName} ${po.skuList.join(" ")}`.toLowerCase().includes(q)
+    `${po.poNo} ${po.supplierName} ${po.note} ${po.sourceOrder?.orderNo ?? ""} ${po.sourceOrder?.customerName ?? ""} ${po.skuList.join(" ")}`
+      .toLowerCase()
+      .includes(q)
   );
 }
 
@@ -97,8 +107,8 @@ export async function updatePurchaseOrder(
       include: { _count: { select: { receipts: true } } },
     });
     if (!existing) throw new Error("ไม่พบใบสั่งซื้อนี้");
-    if (existing.status !== "OPEN" || existing._count.receipts > 0) {
-      throw new Error("แก้ไขได้เฉพาะใบสั่งซื้อสถานะรอรับที่ยังไม่เคยบันทึกรับสินค้า");
+    if (!canEditPurchaseOrder(existing.status, existing._count.receipts)) {
+      throw new Error("แก้ไขได้เฉพาะใบสั่งซื้อสถานะรออนุมัติหรือรอรับที่ยังไม่เคยบันทึกรับสินค้า");
     }
 
     const productMap = await resolveValidatedPoProducts(
@@ -148,6 +158,15 @@ export async function cancelPurchaseOrder(
   id: string,
   reason: string
 ): Promise<PurchaseOrderDetailDto> {
+  const precheck = await db.purchaseOrder.findUnique({
+    where: { id },
+    select: { status: true, sourceOrderId: true },
+  });
+  if (precheck?.status === "PENDING_APPROVAL" && precheck.sourceOrderId) {
+    const { rejectPurchaseOrder } = await import("./purchase-order-approval.service");
+    return rejectPurchaseOrder(id, reason || "ยกเลิกใบสั่งซื้อ", "SYSTEM");
+  }
+
   return db.$transaction(async (tx) => {
     const existing = await tx.purchaseOrder.findUnique({
       where: { id },
@@ -159,7 +178,7 @@ export async function cancelPurchaseOrder(
     if (!existing) throw new Error("ไม่พบใบสั่งซื้อนี้");
     const hasReceived =
       existing.receipts.length > 0 || existing.items.some((i) => i.receivedQty > 0);
-    if (existing.status !== "OPEN" || hasReceived) {
+    if (!canCancelPurchaseOrder(existing.status, hasReceived)) {
       throw new Error("ยกเลิกได้เฉพาะใบสั่งซื้อที่ยังไม่เคยรับสินค้าเข้าคลัง");
     }
     const appendedNote = reason.trim()

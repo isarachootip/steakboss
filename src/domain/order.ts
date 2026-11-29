@@ -1,4 +1,5 @@
 export const ORDER_STATUSES = [
+  "PENDING_APPROVAL",
   "PENDING_PAYMENT",
   "SLIP_SUBMITTED",
   "CONFIRMED",
@@ -12,6 +13,7 @@ export const ORDER_STATUSES = [
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  PENDING_APPROVAL: "รออนุมัติสั่งซื้อ",
   PENDING_PAYMENT: "รอชำระเงิน",
   SLIP_SUBMITTED: "รอตรวจสอบสลิป",
   CONFIRMED: "ยืนยันออเดอร์ (ปลายทาง)",
@@ -23,6 +25,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
 };
 
 const ALLOWED_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
+  PENDING_APPROVAL: ["PENDING_PAYMENT", "CANCELLED"],
   PENDING_PAYMENT: ["SLIP_SUBMITTED", "CANCELLED"],
   SLIP_SUBMITTED: ["PAID", "PENDING_PAYMENT", "CANCELLED"],
   CONFIRMED: ["PACKING", "SHIPPED", "CANCELLED"],
@@ -50,7 +53,7 @@ export function canTransitionOrder(from: OrderStatus, to: OrderStatus): boolean 
 }
 
 export function shouldReleaseStockOnCancel(from: OrderStatus): boolean {
-  return from !== "CANCELLED" && from !== "DELIVERED";
+  return from !== "CANCELLED" && from !== "DELIVERED" && from !== "PENDING_APPROVAL";
 }
 
 export function normalizePhone(raw: string): string {

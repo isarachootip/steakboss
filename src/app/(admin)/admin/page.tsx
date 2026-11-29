@@ -11,10 +11,11 @@ export default async function AdminOverviewPage() {
   const session = await getSession();
   const isOwner = session?.role === "OWNER";
 
-  const [report, recentOrders, humanThreads] = await Promise.all([
+  const [report, recentOrders, humanThreads, pendingApprovalPoCount] = await Promise.all([
     buildExecutiveReport("30d", isOwner),
     db.order.findMany({ orderBy: { createdAt: "desc" }, take: 8 }),
     db.chatThread.count({ where: { mode: "HUMAN" } }),
+    db.purchaseOrder.count({ where: { status: "PENDING_APPROVAL" } }),
   ]);
 
   const pendingOps = recentOrders.filter((o) =>
@@ -60,6 +61,25 @@ export default async function AdminOverviewPage() {
           </p>
         </div>
       </div>
+
+      {pendingApprovalPoCount > 0 && (
+        <div className="sb-panel bg-fuchsia-950/35 border-fuchsia-600/50 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-xs text-fuchsia-200 font-bold">
+              มีใบสั่งซื้ออัตโนมัติ (Auto-PO) รอแอดมินอนุมัติ {pendingApprovalPoCount} รายการ
+            </p>
+            <p className="text-xs text-sb-mute mt-0.5">
+              ออเดอร์ลูกค้าที่สต็อกไม่พอจะรอจนกว่าแอดมินจะกดอนุมัติใบสั่งซื้อเพื่อเปิดรับชำระเงิน
+            </p>
+          </div>
+          <Link
+            href="/admin/purchase-orders?status=PENDING_APPROVAL"
+            className="sb-btn text-sm"
+          >
+            ตรวจสอบและอนุมัติ PO →
+          </Link>
+        </div>
+      )}
 
       {isOwner && report.summary.grossProfitBaht !== undefined && (
         <div className="sb-panel bg-emerald-950/30 border-emerald-800/40 flex flex-wrap justify-between gap-4">

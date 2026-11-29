@@ -1,5 +1,9 @@
 import { db } from "@/lib/db";
 import {
+  computeStockShortages,
+  expandStockDeductions,
+} from "@/domain/inventory";
+import {
   evaluateCartPricing,
   evaluateCoupon,
   type CouponType,
@@ -104,8 +108,45 @@ export async function quoteCart(
     rates: settings,
   });
 
+  const stockMap = new Map<string, number>();
+  for (const l of resolvedLines) {
+    stockMap.set(l.product.id, l.product.stockQty);
+    for (const b of l.product.bundleComponents) {
+      stockMap.set(b.childProductId, b.child.stockQty);
+    }
+  }
+  const expanded = expandStockDeductions(
+    resolvedLines.map((l) => ({
+      quantity: l.quantity,
+      product: {
+        id: l.product.id,
+        isBundle: l.product.isBundle,
+        isActive: l.product.isActive,
+        stockQty: l.product.stockQty,
+        components: l.product.bundleComponents.map((b) => ({
+          childProductId: b.childProductId,
+          quantity: b.quantity,
+          childStockQty: b.child.stockQty,
+          childPriceBaht: b.child.priceBaht,
+          childIsActive: b.child.isActive,
+        })),
+      },
+    }))
+  );
+  const shortages = computeStockShortages(expanded, stockMap);
+  const shortageSkuIds = new Set(shortages.map((s) => s.productId));
+  const backorderProductIds = resolvedLines
+    .filter((l) =>
+      l.product.isBundle
+        ? l.product.bundleComponents.some((b) => shortageSkuIds.has(b.childProductId))
+        : shortageSkuIds.has(l.product.id)
+    )
+    .map((l) => l.product.id);
+
   return {
     resolvedLines,
+    hasBackorder: shortages.length > 0,
+    backorderProductIds,
     pricingTier: cartPricing.pricingTier,
     qualifiesWholesale: cartPricing.qualifiesWholesale,
     totalPacks: cartPricing.totalPacks,

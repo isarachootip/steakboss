@@ -71,6 +71,13 @@ export const patchPurchaseOrderSchema = z.discriminatedUnion("action", [
     items: uniquePoItemsSchema,
   }),
   z.object({
+    action: z.literal("APPROVE"),
+  }),
+  z.object({
+    action: z.literal("REJECT"),
+    reason: z.string().trim().min(2, "กรุณาระบุเหตุผลการปฏิเสธ").max(300),
+  }),
+  z.object({
     action: z.literal("SHORT_CLOSE"),
     reason: z.string().trim().max(300).optional().default(""),
   }),

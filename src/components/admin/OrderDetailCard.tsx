@@ -29,6 +29,11 @@ export interface AdminOrderRow {
     provider: string;
     rejectReason: string | null;
   }>;
+  autoPurchaseOrder?: {
+    id: string;
+    poNo: string;
+    status: string;
+  } | null;
 }
 
 const SLIP_GATED_STATUSES: readonly OrderStatus[] = ["PAID", "CONFIRMED", "PACKING", "SHIPPED", "DELIVERED"];
@@ -92,6 +97,14 @@ export function OrderDetailCard({
           </p>
           {o.note && (
             <p className="text-xs bg-sb-panel2 rounded-lg p-2">หมายเหตุ: {o.note}</p>
+          )}
+          {o.autoPurchaseOrder && (
+            <Link
+              href={`/admin/purchase-orders/${o.autoPurchaseOrder.id}`}
+              className="block rounded-lg border border-fuchsia-600/50 bg-fuchsia-950/30 px-2.5 py-1.5 text-xs text-fuchsia-200 hover:border-fuchsia-400"
+            >
+              Auto-PO: <b className="font-mono">{o.autoPurchaseOrder.poNo}</b> ({o.autoPurchaseOrder.status}) → เปิดดูเพื่ออนุมัติ/รับของ
+            </Link>
           )}
           <Link
             href={`/admin/orders/${o.orderNo}/print`}

@@ -32,8 +32,9 @@ export async function PATCH(
       );
     }
 
-    const order = await updateOrderByAdmin(orderNo, parsed.data, guard.session.userId);
-    return NextResponse.json({ order });
+    const result = await updateOrderByAdmin(orderNo, parsed.data, guard.session.userId);
+    const { warning, ...order } = result;
+    return NextResponse.json({ order, warning });
   } catch (err) {
     const message = err instanceof Error ? err.message : "อัปเดตออเดอร์ไม่สำเร็จ";
     return NextResponse.json({ error: message }, { status: 400 });

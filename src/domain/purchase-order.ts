@@ -1,6 +1,7 @@
 import { multiplyBaht, roundBaht } from "./money";
 
 export type PurchaseOrderStatus =
+  | "PENDING_APPROVAL"
   | "OPEN"
   | "PARTIAL"
   | "RECEIVED"
@@ -10,12 +11,16 @@ export type PurchaseOrderStatus =
 export type GoodsReceiptStatus = "POSTED" | "VOIDED";
 
 export const PO_STATUS_LABELS: Record<PurchaseOrderStatus, string> = {
+  PENDING_APPROVAL: "รออนุมัติสั่งซื้อ",
   OPEN: "รอรับสินค้า",
   PARTIAL: "รับบางส่วน",
   RECEIVED: "รับครบแล้ว",
   SHORT_CLOSED: "ปิดยอดไม่ครบ",
   CANCELLED: "ยกเลิก",
 };
+
+export const DEFAULT_AUTO_PO_SUPPLIER = "โรงงานอ่างทอง";
+export const DEFAULT_AUTO_PO_LEAD_DAYS = 3;
 
 export interface PoLineCostInput {
   orderedQty: number;
@@ -94,6 +99,29 @@ export function resolvePurchaseOrderStatus(
 
 export function canReceivePurchaseOrder(status: string): boolean {
   return status === "OPEN" || status === "PARTIAL";
+}
+
+export function canEditPurchaseOrder(status: string, receiptCount: number): boolean {
+  return (status === "PENDING_APPROVAL" || status === "OPEN") && receiptCount === 0;
+}
+
+export function canCancelPurchaseOrder(status: string, hasReceived: boolean): boolean {
+  return (status === "PENDING_APPROVAL" || status === "OPEN") && !hasReceived;
+}
+
+export function buildAutoPoNote(
+  orderNo: string,
+  customerName: string,
+  customerPhone: string
+): string {
+  const cleanName = customerName.trim();
+  const cleanPhone = customerPhone.trim();
+  const phonePart = cleanPhone ? ` (${cleanPhone})` : "";
+  return `[Auto-PO] ออเดอร์ ${orderNo} — ลูกค้า: ${cleanName}${phonePart}`;
+}
+
+export function computeDefaultAutoPoExpectedDate(now: Date = new Date()): Date {
+  return new Date(now.getTime() + DEFAULT_AUTO_PO_LEAD_DAYS * 86_400_000);
 }
 
 export function validateReceiptLines(

@@ -48,7 +48,6 @@ export function NewProductSpotlight({ product }: { product: EnrichedProduct }) {
         <div className="flex flex-wrap gap-3 pt-1">
           <button
             type="button"
-            disabled={soldOut}
             onClick={() =>
               addItem({
                 productId: product.id,
@@ -65,7 +64,7 @@ export function NewProductSpotlight({ product }: { product: EnrichedProduct }) {
             }
             className="sb-btn"
           >
-            {soldOut ? "สินค้าหมดชั่วคราว" : "ใส่ตะกร้าเลย"}
+            {soldOut ? "สั่งพรีออเดอร์" : "ใส่ตะกร้าเลย"}
           </button>
           <Link href={`/products/${product.slug}`} className="sb-btn-ghost">
             ดูรายละเอียดสินค้า

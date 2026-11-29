@@ -27,6 +27,7 @@ export async function GET(req: Request) {
       items: true,
       events: { orderBy: { createdAt: "asc" } },
       payments: { orderBy: { createdAt: "desc" } },
+      autoPurchaseOrder: { select: { id: true, poNo: true, status: true } },
     },
     orderBy: { createdAt: "desc" },
     take: 200,

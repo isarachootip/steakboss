@@ -17,7 +17,7 @@ interface TrackedOrder {
 }
 
 const TIMELINE_STEPS = [
-  { key: "CREATED", label: "รับคำสั่งซื้อ", match: ["PENDING_PAYMENT", "SLIP_SUBMITTED", "CONFIRMED", "PAID", "PACKING", "SHIPPED", "DELIVERED"] },
+  { key: "CREATED", label: "รับคำสั่งซื้อ", match: ["PENDING_APPROVAL", "PENDING_PAYMENT", "SLIP_SUBMITTED", "CONFIRMED", "PAID", "PACKING", "SHIPPED", "DELIVERED"] },
   { key: "PAID", label: "ยืนยันชำระเงิน / ตัดสต็อกแล้ว", match: ["CONFIRMED", "PAID", "PACKING", "SHIPPED", "DELIVERED"] },
   { key: "PACKING", label: "แพ็คลงกล่องโฟมเจลเย็น", match: ["PACKING", "SHIPPED", "DELIVERED"] },
   { key: "SHIPPED", label: "ส่งออกรถเย็นแล้ว", match: ["SHIPPED", "DELIVERED"] },
@@ -38,14 +38,10 @@ export function TrackingTimeline({ initialOrderNo = "" }: { initialOrderNo?: str
       .then(async (res) => {
         if (!res.ok) return;
         const data = (await res.json()) as { order?: TrackedOrder };
-        if (active && data.order) {
-          setOrder(data.order);
-        }
+        if (active && data.order) setOrder(data.order);
       })
       .catch(() => {});
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, [initialOrderNo]);
 
   async function onSubmit(e: React.FormEvent) {
@@ -137,6 +133,12 @@ export function TrackingTimeline({ initialOrderNo = "" }: { initialOrderNo?: str
                 เลขพัสดุ: <b className="text-sb-pink2 font-mono">{order.trackingNo}</b>
               </span>
             </div>
+          )}
+
+          {order.status === "PENDING_APPROVAL" && (
+            <p className="rounded-xl bg-fuchsia-950/35 border border-fuchsia-600/50 p-4 text-sm text-fuchsia-200">
+              คำสั่งซื้อนี้อยู่ระหว่างรอแอดมินตรวจสอบสต็อกและอนุมัติใบสั่งซื้อ เมื่ออนุมัติแล้วระบบจะแจ้งให้ชำระเงินทันทีครับ
+            </p>
           )}
 
           {order.status === "CANCELLED" ? (

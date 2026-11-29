@@ -111,14 +111,18 @@ model PurchaseOrder {
   id            String              @id @default(cuid())
   poNo          String              @unique
   supplierName  String              @default("โรงงานอ่างทอง")
-  status        String              @default("OPEN") // OPEN | PARTIAL | RECEIVED | SHORT_CLOSED | CANCELLED
+  status        String              @default("OPEN") // PENDING_APPROVAL | OPEN | PARTIAL | RECEIVED | SHORT_CLOSED | CANCELLED
   expectedDate  DateTime
   note          String              @default("")
   totalCostBaht Float               @default(0)
   createdById   String
+  sourceOrderId String?             @unique
+  approvedById  String?
+  approvedAt    DateTime?
   closedAt      DateTime?
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
+  sourceOrder   Order?              @relation(fields: [sourceOrderId], references: [id], onDelete: SetNull)
   items         PurchaseOrderItem[]
   receipts      GoodsReceipt[]
 
@@ -236,10 +240,11 @@ model Order {
   expiresAt      DateTime?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
-  user           User?        @relation(fields: [userId], references: [id])
-  items          OrderItem[]
-  events         OrderEvent[]
-  payments       Payment[]
+  user              User?          @relation(fields: [userId], references: [id])
+  items             OrderItem[]
+  events            OrderEvent[]
+  payments          Payment[]
+  autoPurchaseOrder PurchaseOrder?
 
   @@index([status, createdAt])
   @@index([customerPhone])

@@ -48,7 +48,14 @@ export function PurchaseOrdersTable({
                   <td className="py-3 pr-3 font-mono font-bold text-sb-pink2 whitespace-nowrap">
                     {po.poNo}
                   </td>
-                  <td className="py-3 pr-3 font-semibold">{po.supplierName}</td>
+                  <td className="py-3 pr-3 font-semibold">
+                    <span>{po.supplierName}</span>
+                    {po.sourceOrder && (
+                      <span className="block text-[11px] font-normal text-fuchsia-300 mt-0.5">
+                        Auto-PO · คุณ{po.sourceOrder.customerName} ({po.sourceOrder.orderNo})
+                      </span>
+                    )}
+                  </td>
                   <td className="py-3 pr-3 whitespace-nowrap">
                     <span className={overdue ? "text-sb-orange font-bold" : ""}>
                       {formatDateTH(po.expectedDate)}
@@ -90,7 +97,8 @@ export function PurchaseOrdersTable({
                       href={`/admin/purchase-orders/${po.id}`}
                       className="sb-btn-dark text-xs px-3 inline-flex items-center gap-1"
                     >
-                      เปิดดู / รับเข้า <ArrowRight className="w-3.5 h-3.5" />
+                      {po.status === "PENDING_APPROVAL" ? "ตรวจสอบ / อนุมัติ" : "เปิดดู / รับเข้า"}{" "}
+                      <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                   </td>
                 </tr>

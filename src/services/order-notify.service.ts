@@ -9,9 +9,16 @@ import {
   resolvePublicHttpsBaseUrl,
 } from "./line-payment-reply.service";
 
+export interface NotifyOrderExtra {
+  poNo?: string;
+  poId?: string;
+  rejectReason?: string;
+}
+
 export async function notifyOrderStatus(
   orderNo: string,
-  status: OrderStatus
+  status: OrderStatus,
+  extra?: NotifyOrderExtra
 ): Promise<void> {
   const order = await db.order.findUnique({
     where: { orderNo },
@@ -21,10 +28,15 @@ export async function notifyOrderStatus(
 
   const baseUrl = resolvePublicHttpsBaseUrl();
   const trackUrl = `${baseUrl}/track?orderNo=${encodeURIComponent(order.orderNo)}`;
-  const detail =
-    status === "SHIPPED" && order.trackingNo
-      ? `ขนส่ง ${order.carrier || "รถเย็น"} เลขพัสดุ ${order.trackingNo}`
-      : `สถานะปัจจุบัน: ${ORDER_STATUS_LABELS[status]}`;
+
+  let detail = `สถานะปัจจุบัน: ${ORDER_STATUS_LABELS[status]}`;
+  if (status === "SHIPPED" && order.trackingNo) {
+    detail = `ขนส่ง ${order.carrier || "รถเย็น"} เลขพัสดุ ${order.trackingNo}`;
+  } else if (status === "PENDING_APPROVAL") {
+    detail = "สินค้าบางรายการต้องรอสั่งผลิต แอดมินกำลังตรวจสอบและจะส่ง QR ชำระเงินให้หลังอนุมัติ";
+  } else if (status === "CANCELLED" && extra?.rejectReason?.trim()) {
+    detail = `ยกเลิกออเดอร์: ${extra.rejectReason.trim()}`;
+  }
 
   if (order.user?.lineUserId) {
     if (status === "PENDING_PAYMENT" && order.paymentMethod === "PROMPTPAY") {
@@ -49,12 +61,27 @@ export async function notifyOrderStatus(
   }
 
   const staffGroupId = process.env.LINE_STAFF_GROUP_ID?.trim();
+  if (!staffGroupId) return;
+
+  if (status === "PENDING_APPROVAL") {
+    const poText = extra?.poNo ? ` · Auto-PO: ${extra.poNo}` : "";
+    const poUrl = extra?.poId
+      ? `\nอนุมัติ PO: ${baseUrl}/admin/purchase-orders/${extra.poId}`
+      : `\nตรวจสอบ PO: ${baseUrl}/admin/purchase-orders`;
+    await pushLineMessage(staffGroupId, [
+      {
+        type: "text",
+        text: `[Steakboss Auto-PO] ออเดอร์ ${order.orderNo} สต็อกไม่พอ (รออนุมัติ)${poText}\nลูกค้า: คุณ${order.customerName} (${order.customerPhone}) ยอด ฿${order.totalBaht.toLocaleString("th-TH")}${poUrl}`,
+      },
+    ]);
+    return;
+  }
+
   if (
-    staffGroupId &&
-    (status === "PENDING_PAYMENT" ||
-      status === "CONFIRMED" ||
-      status === "SLIP_SUBMITTED" ||
-      status === "PAID")
+    status === "PENDING_PAYMENT" ||
+    status === "CONFIRMED" ||
+    status === "SLIP_SUBMITTED" ||
+    status === "PAID"
   ) {
     await pushLineMessage(staffGroupId, [
       {

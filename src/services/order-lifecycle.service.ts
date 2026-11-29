@@ -1,6 +1,10 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { expandStockDeductions } from "@/domain/inventory";
+import {
+  computeRemainingDeductions,
+  expandStockDeductions,
+} from "@/domain/inventory";
+import { syncAutoPoOnOrderCancelInTx } from "./purchase-order-approval.service";
 
 export { notifyOrderStatus } from "./order-notify.service";
 
@@ -34,11 +38,27 @@ function expandOrderItemDeductions(order: OrderWithStockItems) {
   );
 }
 
+async function getNetDeductedByProductId(
+  tx: Prisma.TransactionClient,
+  orderNo: string
+): Promise<Map<string, number>> {
+  const rows = await tx.stockMovement.findMany({
+    where: { orderNo, type: { in: ["DEDUCT", "RELEASE"] } },
+    select: { productId: true, deltaQty: true },
+  });
+  const totals = new Map<string, number>();
+  for (const row of rows) {
+    totals.set(row.productId, (totals.get(row.productId) ?? 0) - row.deltaQty);
+  }
+  return totals;
+}
+
 export async function deductOrderStockInTx(
   tx: Prisma.TransactionClient,
   orderId: string,
   orderNo: string,
-  actorId?: string | null
+  actorId?: string | null,
+  options?: { requireFull?: boolean; reasonPrefix?: string }
 ): Promise<{ deducted: boolean; shortages: string[] }> {
   const order = await tx.order.findUnique({
     where: { id: orderId },
@@ -48,19 +68,55 @@ export async function deductOrderStockInTx(
     return { deducted: false, shortages: [] };
   }
 
+  const required = expandOrderItemDeductions(order);
+  const netDeducted = await getNetDeductedByProductId(tx, orderNo);
+  const remaining = computeRemainingDeductions(required, netDeducted);
+
+  if (remaining.length === 0) {
+    await tx.order.update({ where: { id: order.id }, data: { stockDeducted: true } });
+    return { deducted: false, shortages: [] };
+  }
+
+  const products = await tx.product.findMany({
+    where: { id: { in: remaining.map((r) => r.productId) } },
+    select: { id: true, name: true, sku: true, stockQty: true },
+  });
+  const prodMap = new Map(products.map((p) => [p.id, p]));
+
+  if (options?.requireFull) {
+    const missing: string[] = [];
+    for (const rem of remaining) {
+      const prod = prodMap.get(rem.productId);
+      const avail = Math.max(0, prod?.stockQty ?? 0);
+      if (avail < rem.remainingQty) {
+        missing.push(
+          `${prod?.sku ?? rem.productId} (${prod?.name ?? "สินค้า"}) ต้องการเพิ่ม ${rem.remainingQty} แต่คงเหลือ ${avail}`
+        );
+      }
+    }
+    if (missing.length > 0) {
+      throw new Error(
+        `สต็อกยังไม่เพียงพอสำหรับเริ่มแพ็คสินค้า กรุณารับสินค้าเข้าคลัง (GRN) ก่อน: ${missing.join(", ")}`
+      );
+    }
+  }
+
   const shortages: string[] = [];
-  for (const d of expandOrderItemDeductions(order)) {
-    const prod = await tx.product.findUnique({
-      where: { id: d.productId },
-      select: { id: true, name: true, sku: true, stockQty: true },
-    });
+  let deductedAny = false;
+  const reasonText = `${options?.reasonPrefix ?? "ตัดสต็อกยืนยันชำระเงิน"} ${orderNo}`;
+
+  for (const rem of remaining) {
+    const prod = prodMap.get(rem.productId);
     if (!prod) continue;
 
-    const actualDeduct = Math.min(Math.max(0, prod.stockQty), d.quantity);
-    if (actualDeduct < d.quantity) {
-      shortages.push(`${prod.sku} (${prod.name}) ต้องการ ${d.quantity} แต่มี ${prod.stockQty}`);
+    const actualDeduct = Math.min(Math.max(0, prod.stockQty), rem.remainingQty);
+    if (actualDeduct < rem.remainingQty) {
+      shortages.push(
+        `${prod.sku} (${prod.name}) ค้างตัด ${rem.remainingQty} แต่มี ${Math.max(0, prod.stockQty)}`
+      );
     }
     if (actualDeduct > 0) {
+      deductedAny = true;
       await tx.product.update({
         where: { id: prod.id },
         data: { stockQty: { decrement: actualDeduct } },
@@ -70,7 +126,7 @@ export async function deductOrderStockInTx(
           productId: prod.id,
           deltaQty: -actualDeduct,
           type: "DEDUCT",
-          reason: `ตัดสต็อกยืนยันชำระเงิน ${orderNo}`,
+          reason: reasonText,
           orderNo,
           actorId: actorId ?? null,
         },
@@ -78,8 +134,10 @@ export async function deductOrderStockInTx(
     }
   }
 
-  await tx.order.update({ where: { id: order.id }, data: { stockDeducted: true } });
-  return { deducted: true, shortages };
+  if (shortages.length === 0) {
+    await tx.order.update({ where: { id: order.id }, data: { stockDeducted: true } });
+  }
+  return { deducted: deductedAny, shortages };
 }
 
 export async function releaseOrderStock(
@@ -88,23 +146,20 @@ export async function releaseOrderStock(
   reason: string,
   actorId?: string
 ): Promise<void> {
-  const order = await db.order.findUnique({
-    where: { id: orderId },
-    include: ORDER_STOCK_INCLUDE,
-  });
-  if (!order || !order.stockDeducted) return;
-
-  const deductions = expandOrderItemDeductions(order);
   await db.$transaction(async (tx) => {
-    for (const d of deductions) {
+    const netDeducted = await getNetDeductedByProductId(tx, orderNo);
+    const toRelease = Array.from(netDeducted.entries()).filter(([, qty]) => qty > 0);
+    if (toRelease.length === 0) return;
+
+    for (const [productId, qty] of toRelease) {
       await tx.product.update({
-        where: { id: d.productId },
-        data: { stockQty: { increment: d.quantity } },
+        where: { id: productId },
+        data: { stockQty: { increment: qty } },
       });
       await tx.stockMovement.create({
         data: {
-          productId: d.productId,
-          deltaQty: d.quantity,
+          productId,
+          deltaQty: qty,
           type: "RELEASE",
           reason,
           orderNo,
@@ -112,7 +167,7 @@ export async function releaseOrderStock(
         },
       });
     }
-    await tx.order.update({ where: { id: order.id }, data: { stockDeducted: false } });
+    await tx.order.update({ where: { id: orderId }, data: { stockDeducted: false } });
   });
 }
 
@@ -122,21 +177,22 @@ export async function cancelExpiredUnpaidOrders(): Promise<number> {
   });
 
   for (const order of expired) {
-    await db.order.update({
-      where: { id: order.id },
-      data: {
-        status: "CANCELLED",
-        events: {
-          create: {
-            status: "CANCELLED",
-            note: "ยกเลิกอัตโนมัติเนื่องจากเกินกำหนดชำระเงิน",
+    await db.$transaction(async (tx) => {
+      await tx.order.update({
+        where: { id: order.id },
+        data: {
+          status: "CANCELLED",
+          events: {
+            create: {
+              status: "CANCELLED",
+              note: "ยกเลิกอัตโนมัติเนื่องจากเกินกำหนดชำระเงิน",
+            },
           },
         },
-      },
+      });
+      await syncAutoPoOnOrderCancelInTx(tx, order.id, order.orderNo, "เกินกำหนดชำระเงิน");
     });
-    if (order.stockDeducted) {
-      await releaseOrderStock(order.id, order.orderNo, "คืนสต็อกอัตโนมัติ (เกินกำหนดโอน)");
-    }
+    await releaseOrderStock(order.id, order.orderNo, "คืนสต็อกอัตโนมัติ (เกินกำหนดโอน)");
   }
   return expired.length;
 }

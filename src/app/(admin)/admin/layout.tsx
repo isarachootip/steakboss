@@ -17,10 +17,13 @@ export default async function AdminLayout({
     redirect("/admin-login");
   }
 
-  const liveUser = await db.user.findUnique({
-    where: { id: session.userId },
-    select: { name: true, role: true, isActive: true },
-  });
+  const [liveUser, pendingApprovalPoCount] = await Promise.all([
+    db.user.findUnique({
+      where: { id: session.userId },
+      select: { name: true, role: true, isActive: true },
+    }),
+    db.purchaseOrder.count({ where: { status: "PENDING_APPROVAL" } }),
+  ]);
   const effectiveRole = (liveUser?.role ?? "") as UserRole;
   if (!liveUser || !liveUser.isActive || !isStaffRole(effectiveRole)) {
     redirect("/admin-login");
@@ -28,7 +31,11 @@ export default async function AdminLayout({
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row">
-      <AdminSidebar userName={liveUser.name} userRole={effectiveRole} />
+      <AdminSidebar
+        userName={liveUser.name}
+        userRole={effectiveRole}
+        pendingApprovalPoCount={pendingApprovalPoCount}
+      />
       <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
         {children}
       </main>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { PO_STATUS_LABELS, type PurchaseOrderStatus } from "@/domain/purchase-order";
@@ -11,6 +11,7 @@ import { PurchaseOrderFormModal } from "./PurchaseOrderFormModal";
 
 const STATUS_OPTIONS: readonly (PurchaseOrderStatus | "ALL")[] = [
   "ALL",
+  "PENDING_APPROVAL",
   "OPEN",
   "PARTIAL",
   "RECEIVED",
@@ -44,8 +45,15 @@ export function PurchaseOrdersManager({
     }
   }
 
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const st = sp.get("status");
+    if (st) setStatusFilter(st);
+  }, []);
+
   const stats = useMemo(
     () => ({
+      pendingApproval: orders.filter((o) => o.status === "PENDING_APPROVAL").length,
       open: orders.filter((o) => o.status === "OPEN").length,
       partial: orders.filter((o) => o.status === "PARTIAL").length,
       overdue: orders.filter((o) => isOverduePo(o.status, o.expectedDate)).length,
@@ -59,7 +67,9 @@ export function PurchaseOrdersManager({
     return orders.filter((po) => {
       if (statusFilter !== "ALL" && po.status !== statusFilter) return false;
       if (!q) return true;
-      return `${po.poNo} ${po.supplierName} ${po.skuList.join(" ")}`.toLowerCase().includes(q);
+      return `${po.poNo} ${po.supplierName} ${po.note} ${po.sourceOrder?.orderNo ?? ""} ${po.sourceOrder?.customerName ?? ""} ${po.skuList.join(" ")}`
+        .toLowerCase()
+        .includes(q);
     });
   }, [orders, statusFilter, search]);
 
@@ -81,7 +91,19 @@ export function PurchaseOrdersManager({
         )}
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <button
+          type="button"
+          onClick={() => setStatusFilter(statusFilter === "PENDING_APPROVAL" ? "ALL" : "PENDING_APPROVAL")}
+          className={`sb-panel py-3 text-left transition ${
+            stats.pendingApproval > 0 ? "border-fuchsia-600/60 bg-fuchsia-950/25" : ""
+          }`}
+        >
+          <p className="text-xs text-fuchsia-200">รออนุมัติ (Auto-PO)</p>
+          <p className="font-display font-extrabold text-2xl text-fuchsia-300 mt-1">
+            {stats.pendingApproval}
+          </p>
+        </button>
         <div className="sb-panel py-3">
           <p className="text-xs text-sb-mute">รอรับสินค้า (OPEN)</p>
           <p className="font-display font-extrabold text-2xl text-sky-300 mt-1">{stats.open}</p>
@@ -111,7 +133,7 @@ export function PurchaseOrdersManager({
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="ค้นหาเลขที่ PO, ชื่อผู้ขาย หรือรหัส SKU..."
+          placeholder="ค้นหาเลขที่ PO, ลูกค้า, ออเดอร์, ผู้ขาย หรือรหัส SKU..."
           className="sb-input max-w-sm text-sm"
         />
         <select

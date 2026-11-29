@@ -11,6 +11,7 @@ import {
   notifyOrderStatus,
   releaseOrderStock,
 } from "./order-lifecycle.service";
+import { syncAutoPoOnOrderCancelInTx } from "./purchase-order-approval.service";
 import type { z } from "zod";
 import type { adminUpdateOrderSchema } from "@/schemas/order.schema";
 
@@ -102,7 +103,10 @@ export async function updateOrderByAdmin(
 ) {
   const existing = await db.order.findUnique({
     where: { orderNo },
-    include: { payments: { select: { id: true, status: true } } },
+    include: {
+      payments: { select: { id: true, status: true } },
+      autoPurchaseOrder: { select: { id: true, poNo: true, status: true } },
+    },
   });
   if (!existing) throw new Error("ไม่พบคำสั่งซื้อนี้");
 
@@ -110,6 +114,15 @@ export async function updateOrderByAdmin(
   if (!canTransitionOrder(currentStatus, input.status)) {
     throw new Error(
       `ไม่สามารถเปลี่ยนสถานะจาก ${ORDER_STATUS_LABELS[currentStatus]} เป็น ${ORDER_STATUS_LABELS[input.status]} ได้`
+    );
+  }
+  if (
+    currentStatus === "PENDING_APPROVAL" &&
+    input.status === "PENDING_PAYMENT" &&
+    existing.autoPurchaseOrder?.status === "PENDING_APPROVAL"
+  ) {
+    throw new Error(
+      `ออเดอร์นี้มีใบสั่งซื้อ ${existing.autoPurchaseOrder.poNo} รออนุมัติอยู่ กรุณาไปกดอนุมัติที่หน้าใบสั่งซื้อ (PO) เพื่อเปิดรับชำระเงิน`
     );
   }
 
@@ -125,9 +138,25 @@ export async function updateOrderByAdmin(
     );
   }
 
+  let warning: string | null = null;
   const updated = await db.$transaction(async (tx) => {
     if (input.status === "PAID" && !existing.stockDeducted) {
       await deductOrderStockInTx(tx, existing.id, existing.orderNo, actorId);
+    }
+    if ((input.status === "PACKING" || input.status === "SHIPPED") && !existing.stockDeducted) {
+      await deductOrderStockInTx(tx, existing.id, existing.orderNo, actorId, {
+        requireFull: true,
+        reasonPrefix: "ตัดสต็อกก่อนแพ็คสินค้า",
+      });
+    }
+    if (input.status === "CANCELLED" && currentStatus !== "CANCELLED") {
+      const sync = await syncAutoPoOnOrderCancelInTx(
+        tx,
+        existing.id,
+        existing.orderNo,
+        input.note || "ยกเลิกออเดอร์โดยแอดมิน"
+      );
+      warning = sync.warning;
     }
     return tx.order.update({
       where: { orderNo },
@@ -158,15 +187,10 @@ export async function updateOrderByAdmin(
   });
 
   if (input.status === "CANCELLED" && shouldReleaseStockOnCancel(currentStatus)) {
-    await releaseOrderStock(
-      existing.id,
-      existing.orderNo,
-      "ยกเลิกออเดอร์โดยแอดมิน",
-      actorId
-    );
+    await releaseOrderStock(existing.id, existing.orderNo, "ยกเลิกออเดอร์โดยแอดมิน", actorId);
   }
   if (input.status !== currentStatus) {
     await notifyOrderStatus(orderNo, input.status);
   }
-  return updated;
+  return { ...updated, warning };
 }

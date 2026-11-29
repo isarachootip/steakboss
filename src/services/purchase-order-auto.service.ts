@@ -1,0 +1,104 @@
+import type { Prisma } from "@prisma/client";
+import type { SkuShortage } from "@/domain/inventory";
+import {
+  buildAutoPoNote,
+  calculatePoTotals,
+  computeDefaultAutoPoExpectedDate,
+  DEFAULT_AUTO_PO_SUPPLIER,
+} from "@/domain/purchase-order";
+import {
+  buildPoItemsCreateData,
+  generateNextPoNo,
+} from "./purchase-order-helpers";
+
+export async function createAutoPurchaseOrderInTx(
+  tx: Prisma.TransactionClient,
+  params: {
+    orderId: string;
+    orderNo: string;
+    customerName: string;
+    customerPhone: string;
+    actorId?: string | null;
+    shortages: readonly SkuShortage[];
+  }
+): Promise<{ id: string; poNo: string }> {
+  const productIds = params.shortages.map((s) => s.productId);
+  const products = await tx.product.findMany({
+    where: { id: { in: productIds } },
+    select: { id: true, sku: true, name: true, costBaht: true },
+  });
+  const prodMap = new Map(products.map((p) => [p.id, p]));
+
+  const poItems = params.shortages.map((s) => {
+    const prod = prodMap.get(s.productId);
+    if (!prod) throw new Error(`ไม่พบสินค้าสำหรับสร้างใบสั่งซื้อ (${s.productId})`);
+    return {
+      productId: prod.id,
+      orderedQty: s.shortageQty,
+      unitCostBaht: Math.max(0, prod.costBaht),
+    };
+  });
+
+  const poNo = await generateNextPoNo(tx);
+  const { lineTotals, totalCostBaht } = calculatePoTotals(poItems);
+  return tx.purchaseOrder.create({
+    data: {
+      poNo,
+      supplierName: DEFAULT_AUTO_PO_SUPPLIER,
+      status: "PENDING_APPROVAL",
+      expectedDate: computeDefaultAutoPoExpectedDate(),
+      note: buildAutoPoNote(params.orderNo, params.customerName, params.customerPhone),
+      totalCostBaht,
+      createdById: params.actorId || "SYSTEM",
+      sourceOrderId: params.orderId,
+      items: { create: buildPoItemsCreateData(poItems, lineTotals, prodMap) },
+    },
+    select: { id: true, poNo: true },
+  });
+}
+
+export async function syncAutoPoOnOrderCancelInTx(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+  orderNo: string,
+  reason: string
+): Promise<{ warning: string | null }> {
+  const po = await tx.purchaseOrder.findUnique({
+    where: { sourceOrderId: orderId },
+    select: { id: true, poNo: true, status: true, note: true },
+  });
+  if (!po) return { warning: null };
+
+  const cleanReason = reason.trim();
+  if (po.status === "PENDING_APPROVAL") {
+    const appendedNote = [
+      po.note,
+      `[ยกเลิกอัตโนมัติ] ออเดอร์ ${orderNo} ถูกยกเลิก${cleanReason ? `: ${cleanReason}` : ""}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    await tx.purchaseOrder.update({
+      where: { id: po.id },
+      data: { status: "CANCELLED", closedAt: new Date(), note: appendedNote },
+    });
+    return { warning: null };
+  }
+
+  if (po.status === "OPEN" || po.status === "PARTIAL") {
+    const appendedNote = [
+      po.note,
+      `[แจ้งเตือน] ออเดอร์ ${orderNo} ถูกยกเลิกแล้ว แต่ใบ PO นี้อนุมัติสั่งซื้อไปแล้ว`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    await tx.purchaseOrder.update({
+      where: { id: po.id },
+      data: { note: appendedNote },
+    });
+    return {
+      warning: `ยกเลิกออเดอร์แล้ว แต่ใบสั่งซื้อ ${po.poNo} ถูกอนุมัติสั่งโรงงานไปแล้วจึงยังคงเปิดไว้ กรุณาตรวจสอบที่หน้าใบสั่งซื้อ (PO)`,
+    };
+  }
+
+  return { warning: null };
+}

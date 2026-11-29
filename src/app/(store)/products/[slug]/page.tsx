@@ -51,7 +51,7 @@ export default async function ProductDetailPage({
       availability:
         product.availableStock > 0
           ? "https://schema.org/InStock"
-          : "https://schema.org/OutOfStock",
+          : "https://schema.org/PreOrder",
     },
   };
 

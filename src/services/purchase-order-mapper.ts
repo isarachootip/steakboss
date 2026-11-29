@@ -3,8 +3,30 @@ import type {
   GoodsReceiptStatus,
   PurchaseOrderStatus,
 } from "@/domain/purchase-order";
+import type {
+  PurchaseOrderDetailDto,
+  PurchaseOrderSummaryDto,
+} from "./purchase-order-types";
+
+export type {
+  GoodsReceiptDto,
+  GoodsReceiptItemDto,
+  PurchaseOrderDetailDto,
+  PurchaseOrderItemDto,
+  PurchaseOrderSourceOrderDto,
+  PurchaseOrderSummaryDto,
+} from "./purchase-order-types";
+
+const SOURCE_ORDER_SELECT = {
+  id: true,
+  orderNo: true,
+  customerName: true,
+  customerPhone: true,
+  status: true,
+} satisfies Prisma.OrderSelect;
 
 export const PO_LIST_INCLUDE = {
+  sourceOrder: { select: SOURCE_ORDER_SELECT },
   items: {
     orderBy: { skuSnapshot: "asc" as const },
   },
@@ -14,6 +36,7 @@ export const PO_LIST_INCLUDE = {
 } satisfies Prisma.PurchaseOrderInclude;
 
 export const PO_DETAIL_INCLUDE = {
+  sourceOrder: { select: SOURCE_ORDER_SELECT },
   items: {
     orderBy: { skuSnapshot: "asc" as const },
     include: {
@@ -47,65 +70,6 @@ export type PoDetailRow = Prisma.PurchaseOrderGetPayload<{
   include: typeof PO_DETAIL_INCLUDE;
 }>;
 
-export interface PurchaseOrderItemDto {
-  id: string;
-  productId: string;
-  skuSnapshot: string;
-  productNameSnapshot: string;
-  orderedQty: number;
-  receivedQty: number;
-  remainingQty: number;
-  unitCostBaht?: number;
-  lineTotalBaht?: number;
-  currentStockQty?: number;
-}
-
-export interface GoodsReceiptItemDto {
-  id: string;
-  purchaseOrderItemId: string;
-  productId: string;
-  skuSnapshot: string;
-  receivedQty: number;
-  unitCostBaht?: number;
-}
-
-export interface GoodsReceiptDto {
-  id: string;
-  receiptNo: string;
-  deliveryNoteNo: string;
-  note: string;
-  status: GoodsReceiptStatus;
-  receivedById: string;
-  voidedById: string | null;
-  voidReason: string | null;
-  voidedAt: string | null;
-  receivedAt: string;
-  items: GoodsReceiptItemDto[];
-}
-
-export interface PurchaseOrderSummaryDto {
-  id: string;
-  poNo: string;
-  supplierName: string;
-  status: PurchaseOrderStatus;
-  expectedDate: string;
-  note: string;
-  totalCostBaht?: number;
-  totalOrderedQty: number;
-  totalReceivedQty: number;
-  lineCount: number;
-  receiptCount: number;
-  skuList: string[];
-  createdById: string;
-  closedAt: string | null;
-  createdAt: string;
-}
-
-export interface PurchaseOrderDetailDto extends PurchaseOrderSummaryDto {
-  items: PurchaseOrderItemDto[];
-  receipts: GoodsReceiptDto[];
-}
-
 export function mapPurchaseOrderSummary(
   row: PoListRow,
   includeCost: boolean
@@ -126,6 +90,9 @@ export function mapPurchaseOrderSummary(
     receiptCount: row._count.receipts,
     skuList: row.items.map((i) => i.skuSnapshot),
     createdById: row.createdById,
+    approvedById: row.approvedById,
+    approvedAt: row.approvedAt ? row.approvedAt.toISOString() : null,
+    sourceOrder: row.sourceOrder,
     closedAt: row.closedAt ? row.closedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
   };
@@ -151,6 +118,9 @@ export function mapPurchaseOrderDetail(
     receiptCount: row.receipts.length,
     skuList: row.items.map((i) => i.skuSnapshot),
     createdById: row.createdById,
+    approvedById: row.approvedById,
+    approvedAt: row.approvedAt ? row.approvedAt.toISOString() : null,
+    sourceOrder: row.sourceOrder,
     closedAt: row.closedAt ? row.closedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     items: row.items.map((item) => ({

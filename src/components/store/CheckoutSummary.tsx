@@ -6,6 +6,8 @@ import { ZONE_LABELS, type ShippingZone } from "@/domain/shipping";
 import type { PricingTier } from "@/domain/pricing";
 
 export interface QuoteSummary {
+  hasBackorder?: boolean;
+  backorderProductIds?: string[];
   pricingTier?: PricingTier;
   tierSavingsBaht?: number;
   subtotalBaht: number;
@@ -35,6 +37,7 @@ export function CheckoutSummary({
   quote: QuoteSummary | null;
 }) {
   const lineMap = new Map(quote?.lines?.map((l) => [l.productId, l]) ?? []);
+  const backorderIds = new Set(quote?.backorderProductIds ?? []);
 
   return (
     <aside className="sb-panel bg-sb-panel2 space-y-4">
@@ -54,6 +57,11 @@ export function CheckoutSummary({
             <div key={item.productId} className="flex justify-between gap-2">
               <span className="text-sb-ink/90">
                 {item.name} × {item.quantity}
+                {backorderIds.has(item.productId) && (
+                  <span className="ml-1.5 px-1.5 py-0.5 rounded bg-fuchsia-950 text-fuchsia-200 border border-fuchsia-600/50 text-[10px] font-bold">
+                    พรีออเดอร์
+                  </span>
+                )}
               </span>
               <span className="font-semibold whitespace-nowrap">
                 {formatBaht(lineTotal)}

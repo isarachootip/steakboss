@@ -31,6 +31,11 @@ export function PurchaseOrderDocumentCard({
           <p className="text-sm mt-1">
             ผู้ขาย / โรงงาน: <strong className="text-sb-ink">{order.supplierName}</strong>
           </p>
+          {order.sourceOrder && (
+            <p className="text-xs text-fuchsia-300 mt-1">
+              Auto-PO จากออเดอร์ <span className="font-mono font-bold">{order.sourceOrder.orderNo}</span> · ลูกค้า: คุณ{order.sourceOrder.customerName} ({order.sourceOrder.customerPhone})
+            </p>
+          )}
         </div>
         <div className="text-right space-y-1">
           <span
@@ -42,6 +47,9 @@ export function PurchaseOrderDocumentCard({
             กำหนดส่ง: {formatDateTH(order.expectedDate)} {overdue ? "(เลยกำหนด)" : ""}
           </p>
           <p className="text-xs text-sb-mute">สร้างเมื่อ: {formatDateTimeTH(order.createdAt)}</p>
+          {order.approvedAt && (
+            <p className="text-xs text-sb-ok">อนุมัติเมื่อ: {formatDateTimeTH(order.approvedAt)}</p>
+          )}
         </div>
       </div>
 

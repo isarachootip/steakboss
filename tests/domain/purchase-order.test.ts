@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildAutoPoNote,
   calculatePoTotals,
+  canCancelPurchaseOrder,
+  canEditPurchaseOrder,
+  canReceivePurchaseOrder,
+  computeDefaultAutoPoExpectedDate,
   formatGoodsReceiptNo,
   formatPurchaseOrderNo,
   getYearMonthStamp,
@@ -91,5 +96,22 @@ describe("purchase-order domain", () => {
     );
     expect(fail.ok).toBe(false);
     if (!fail.ok) expect(fail.error).toContain("SB-A");
+  });
+
+  it("enforces PENDING_APPROVAL guards and builds auto-PO note and default lead date", () => {
+    expect(canReceivePurchaseOrder("PENDING_APPROVAL")).toBe(false);
+    expect(canEditPurchaseOrder("PENDING_APPROVAL", 0)).toBe(true);
+    expect(canEditPurchaseOrder("OPEN", 0)).toBe(true);
+    expect(canEditPurchaseOrder("OPEN", 1)).toBe(false);
+    expect(canCancelPurchaseOrder("PENDING_APPROVAL", false)).toBe(true);
+    expect(canCancelPurchaseOrder("OPEN", true)).toBe(false);
+
+    expect(buildAutoPoNote("SB261129-AB12", "คุณสมชาย", "0812345678")).toBe(
+      "[Auto-PO] ออเดอร์ SB261129-AB12 — ลูกค้า: คุณสมชาย (0812345678)"
+    );
+
+    const base = new Date("2026-11-29T10:00:00.000Z");
+    const expected = computeDefaultAutoPoExpectedDate(base);
+    expect(expected.toISOString()).toBe("2026-12-02T10:00:00.000Z");
   });
 });

@@ -9,6 +9,7 @@ export interface PoProductOption {
 }
 
 export const PO_STATUS_BADGE_STYLE: Record<PurchaseOrderStatus, string> = {
+  PENDING_APPROVAL: "bg-fuchsia-950 text-fuchsia-200 border border-fuchsia-600/60",
   OPEN: "bg-sky-950 text-sky-200 border border-sky-700/50",
   PARTIAL: "bg-amber-950 text-amber-200 border border-amber-700/50",
   RECEIVED: "bg-emerald-950 text-emerald-200 border border-emerald-700/50",

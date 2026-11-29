@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useCart } from "./CartProvider";
+import { BackorderNotice } from "./BackorderNotice";
 import { CheckoutPaymentSection } from "./CheckoutPaymentSection";
 import { CheckoutSummary, type QuoteSummary } from "./CheckoutSummary";
 
@@ -108,7 +109,9 @@ export function CheckoutForm() {
 
   const submitLabel = submitting
     ? "กำลังบันทึกคำสั่งซื้อ..."
-    : "สร้างออเดอร์และรับ QR ชำระเงิน";
+    : quote?.hasBackorder
+      ? "ส่งคำสั่งซื้อรอแอดมินยืนยัน"
+      : "สร้างออเดอร์และรับ QR ชำระเงิน";
 
   if (items.length === 0) {
     return (
@@ -171,6 +174,7 @@ export function CheckoutForm() {
           </div>
         )}
 
+        {quote?.hasBackorder && <BackorderNotice mode="checkout" />}
         <CheckoutPaymentSection isLineChannel={isLineChannel} />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -20,6 +20,7 @@ export function formatDateTimeTH(value: string | Date): string {
 }
 
 export const STATUS_BADGE_STYLE: Record<string, string> = {
+  PENDING_APPROVAL: "bg-fuchsia-950 text-fuchsia-200 border border-fuchsia-600/60",
   PENDING_PAYMENT: "bg-orange-950 text-orange-200 border border-orange-700/50",
   SLIP_SUBMITTED: "bg-amber-950 text-amber-200 border border-amber-700/50",
   CONFIRMED: "bg-sky-950 text-sky-200 border border-sky-700/50",

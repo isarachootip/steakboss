@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { MANAGER_ROLES, requireRole, STAFF_ROLES } from "@/lib/auth/rbac";
 import { patchPurchaseOrderSchema } from "@/schemas/purchase-order.schema";
 import {
+  approvePurchaseOrder,
   cancelPurchaseOrder,
   getPurchaseOrderById,
+  rejectPurchaseOrder,
   shortClosePurchaseOrder,
   updatePurchaseOrder,
 } from "@/services/purchase-order.service";
@@ -51,9 +53,13 @@ export async function PATCH(
             note: data.note,
             items: data.items,
           })
-        : data.action === "SHORT_CLOSE"
-          ? await shortClosePurchaseOrder(id, data.reason)
-          : await cancelPurchaseOrder(id, data.reason);
+        : data.action === "APPROVE"
+          ? await approvePurchaseOrder(id, guard.session.userId)
+          : data.action === "REJECT"
+            ? await rejectPurchaseOrder(id, data.reason, guard.session.userId)
+            : data.action === "SHORT_CLOSE"
+              ? await shortClosePurchaseOrder(id, data.reason)
+              : await cancelPurchaseOrder(id, data.reason);
 
     return NextResponse.json({ purchaseOrder });
   } catch (err) {

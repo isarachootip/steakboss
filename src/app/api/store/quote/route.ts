@@ -18,6 +18,8 @@ export async function POST(req: Request) {
       isWholesaleRole: session?.role === "WHOLESALE",
     });
     return NextResponse.json({
+      hasBackorder: q.hasBackorder,
+      backorderProductIds: q.backorderProductIds,
       pricingTier: q.pricingTier,
       qualifiesWholesale: q.qualifiesWholesale,
       totalPacks: q.totalPacks,

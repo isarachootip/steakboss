@@ -20,6 +20,7 @@ export interface FlexProductItem {
   wholesalePriceBaht: number;
   weightGrams: number;
   platedImgUrl: string;
+  availableStock?: number;
 }
 
 export function buildCategoryCarouselFlex(
@@ -81,44 +82,55 @@ export function buildProductCarouselFlex(
   baseUrl: string
 ): LineFlexBubble {
   const cleanBase = baseUrl.replace(/\/$/, "");
-  const productBubbles = products.slice(0, 9).map((p) => ({
-    type: "bubble",
-    size: "kilo",
-    hero: {
-      type: "image",
-      url: toAbsoluteHttpsImage(p.platedImgUrl, cleanBase),
-      size: "full",
-      aspectRatio: "4:3",
-      aspectMode: "cover",
-    },
-    body: {
-      type: "box",
-      layout: "vertical",
-      spacing: "xs",
-      contents: [
-        { type: "text", text: p.name.slice(0, 60), weight: "bold", size: "sm", wrap: true },
-        { type: "text", text: `ปลีก ฿${p.priceBaht} · ส่ง ฿${p.wholesalePriceBaht}`, size: "sm", color: "#c99e2e", weight: "bold" },
-        { type: "text", text: `ขนาด ${p.weightGrams}g · คละครบ 10 แพ็คได้ราคาส่ง`, size: "xxs", color: "#666666", wrap: true },
-      ],
-    },
-    footer: {
-      type: "box",
-      layout: "vertical",
-      contents: [
-        {
-          type: "button",
-          style: "primary",
-          color: "#c99e2e",
-          height: "sm",
-          action: {
-            type: "uri",
-            label: "สั่งซื้อเมนูนี้",
-            uri: `${cleanBase}/liff?next=${encodeURIComponent(`/products/${p.slug}`)}`,
+  const productBubbles = products.slice(0, 9).map((p) => {
+    const isPreorder = p.availableStock !== undefined && p.availableStock <= 0;
+    return {
+      type: "bubble",
+      size: "kilo",
+      hero: {
+        type: "image",
+        url: toAbsoluteHttpsImage(p.platedImgUrl, cleanBase),
+        size: "full",
+        aspectRatio: "4:3",
+        aspectMode: "cover",
+      },
+      body: {
+        type: "box",
+        layout: "vertical",
+        spacing: "xs",
+        contents: [
+          { type: "text", text: p.name.slice(0, 60), weight: "bold", size: "sm", wrap: true },
+          { type: "text", text: `ปลีก ฿${p.priceBaht} · ส่ง ฿${p.wholesalePriceBaht}`, size: "sm", color: "#c99e2e", weight: "bold" },
+          {
+            type: "text",
+            text: isPreorder
+              ? `พรีออเดอร์ / สั่งผลิตตามออเดอร์ (รอแอดมินยืนยัน) · ${p.weightGrams}g`
+              : `ขนาด ${p.weightGrams}g · คละครบ 10 แพ็คได้ราคาส่ง`,
+            size: "xxs",
+            color: isPreorder ? "#a21caf" : "#666666",
+            wrap: true,
           },
-        },
-      ],
-    },
-  }));
+        ],
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        contents: [
+          {
+            type: "button",
+            style: "primary",
+            color: isPreorder ? "#86198f" : "#c99e2e",
+            height: "sm",
+            action: {
+              type: "uri",
+              label: isPreorder ? "สั่งพรีออเดอร์เมนูนี้" : "สั่งซื้อเมนูนี้",
+              uri: `${cleanBase}/liff?next=${encodeURIComponent(`/products/${p.slug}`)}`,
+            },
+          },
+        ],
+      },
+    };
+  });
 
   productBubbles.push({
     type: "bubble",

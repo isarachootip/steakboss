@@ -28,8 +28,10 @@ export async function buildExecutiveReport(
     }),
   ]);
 
-  const liveOrders = orders.filter((o) => o.status !== "CANCELLED");
-  const cancelledCount = orders.length - liveOrders.length;
+  const liveOrders = orders.filter(
+    (o) => o.status !== "CANCELLED" && o.status !== "PENDING_APPROVAL"
+  );
+  const cancelledCount = orders.filter((o) => o.status === "CANCELLED").length;
 
   let grossRevenueBaht = 0;
   let totalCostBaht = 0;

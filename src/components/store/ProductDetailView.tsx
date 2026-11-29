@@ -117,8 +117,12 @@ export function ProductDetailView({
             <span className="font-display font-extrabold text-4xl">
               {formatBaht(previewUnit)}
             </span>
-            <span className="text-sm text-sb-mute">
-              {soldOut ? "สินค้าหมดชั่วคราว" : `พร้อมส่ง ${product.availableStock} แพ็ค`}
+            <span className={`text-sm ${soldOut || qty > product.availableStock ? "text-fuchsia-300 font-semibold" : "text-sb-mute"}`}>
+              {soldOut
+                ? "พรีออเดอร์ / สั่งผลิตตามออเดอร์ (รอแอดมินยืนยัน)"
+                : qty > product.availableStock
+                  ? `พร้อมส่ง ${product.availableStock} แพ็ค (ส่วนที่เกินสั่งผลิตตามออเดอร์)`
+                  : `พร้อมส่ง ${product.availableStock} แพ็ค`}
             </span>
           </div>
 
@@ -128,13 +132,12 @@ export function ProductDetailView({
                 <Minus className="w-4 h-4" />
               </button>
               <span className="min-w-[36px] text-center font-bold">{qty}</span>
-              <button type="button" onClick={() => setQty((q) => Math.min(Math.max(1, product.availableStock), q + 1))} className="w-11 h-11 grid place-items-center" aria-label="เพิ่มจำนวน">
+              <button type="button" onClick={() => setQty((q) => Math.min(100, q + 1))} className="w-11 h-11 grid place-items-center" aria-label="เพิ่มจำนวน">
                 <Plus className="w-4 h-4" />
               </button>
             </div>
             <button
               type="button"
-              disabled={soldOut}
               onClick={() => {
                 addItem(
                   {
@@ -155,7 +158,9 @@ export function ProductDetailView({
               }}
               className="sb-btn flex-1 min-w-[200px]"
             >
-              {soldOut ? "สินค้าหมดชั่วคราว" : `ใส่ตะกร้า (${formatBaht(multiplyBaht(previewUnit, qty))})`}
+              {soldOut || qty > product.availableStock
+                ? `สั่งพรีออเดอร์ (${formatBaht(multiplyBaht(previewUnit, qty))})`
+                : `ใส่ตะกร้า (${formatBaht(multiplyBaht(previewUnit, qty))})`}
             </button>
           </div>
 

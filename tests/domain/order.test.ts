@@ -9,6 +9,10 @@ import { checkoutRequestSchema } from "@/schemas/order.schema";
 
 describe("order domain", () => {
   it("enforces valid order state machine transitions", () => {
+    expect(canTransitionOrder("PENDING_APPROVAL", "PENDING_PAYMENT")).toBe(true);
+    expect(canTransitionOrder("PENDING_APPROVAL", "CANCELLED")).toBe(true);
+    expect(canTransitionOrder("PENDING_APPROVAL", "PAID")).toBe(false);
+    expect(canTransitionOrder("PENDING_APPROVAL", "PACKING")).toBe(false);
     expect(canTransitionOrder("PENDING_PAYMENT", "SLIP_SUBMITTED")).toBe(true);
     expect(canTransitionOrder("PENDING_PAYMENT", "PAID")).toBe(false);
     expect(canTransitionOrder("SLIP_SUBMITTED", "PAID")).toBe(true);

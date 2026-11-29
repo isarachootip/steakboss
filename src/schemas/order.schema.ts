@@ -42,6 +42,7 @@ export const trackQuerySchema = z.object({
 
 export const adminUpdateOrderSchema = z.object({
   status: z.enum([
+    "PENDING_APPROVAL",
     "PENDING_PAYMENT",
     "SLIP_SUBMITTED",
     "CONFIRMED",

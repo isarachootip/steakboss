@@ -8,7 +8,10 @@ import { OrderDetailCard, type AdminOrderRow } from "./OrderDetailCard";
 export function OrdersManager({ userRole }: { userRole: string }) {
   const [orders, setOrders] = useState<AdminOrderRow[]>([]);
   const [statusFilter, setStatusFilter] = useState("all");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return new URLSearchParams(window.location.search).get("q") || "";
+  });
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkCsv, setBulkCsv] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
@@ -38,8 +41,12 @@ export function OrdersManager({ userRole }: { userRole: string }) {
         codSettled: fd.get("codSettled") === "on",
       }),
     });
-    const data = (await res.json()) as { error?: string };
-    setMsg(res.ok ? `อัปเดต ${orderNo} เรียบร้อย` : data.error || "อัปเดตไม่สำเร็จ");
+    const data = (await res.json()) as { error?: string; warning?: string | null };
+    setMsg(
+      res.ok
+        ? data.warning || `อัปเดต ${orderNo} เรียบร้อย`
+        : data.error || "อัปเดตไม่สำเร็จ"
+    );
     if (res.ok) await loadOrders();
   }
 
