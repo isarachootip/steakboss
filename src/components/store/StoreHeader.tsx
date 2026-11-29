@@ -8,14 +8,14 @@ export function StoreHeader() {
   const { count, setDrawerOpen } = useCart();
 
   return (
-    <header className="sticky top-0 z-40 bg-sb-bg/90 backdrop-blur border-b border-sb-line">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-4">
-        <Link href="/" className="block leading-none">
-          <span className="font-display font-extrabold text-2xl tracking-wide text-sb-ink whitespace-nowrap">
+    <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip bg-sb-bg/90 backdrop-blur border-b border-sb-line">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 sm:py-2.5 flex items-center gap-2 sm:gap-4">
+        <Link href="/" className="block leading-none min-w-0">
+          <span className="font-display font-extrabold text-lg sm:text-2xl tracking-wide text-sb-ink whitespace-nowrap block truncate">
             STEAK<span className="text-sb-pink">BOSS</span>{" "}
             <span className="text-[0.65em] font-semibold text-sb-mute">by</span> MAM
           </span>
-          <span className="block font-display text-[11px] text-sb-mute mt-0.5">
+          <span className="block font-display text-[10px] sm:text-[11px] text-sb-mute mt-0.5 truncate">
             ตัวแทนจัดจำหน่าย ย่านรามอินทรา
           </span>
         </Link>
@@ -50,18 +50,18 @@ export function StoreHeader() {
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
-          className="sb-btn relative ml-auto md:ml-2 px-4 min-h-[40px] text-sm"
+          className="sb-btn relative shrink-0 ml-auto md:ml-2 px-3 sm:px-4 min-h-[38px] sm:min-h-[40px] text-xs sm:text-sm"
           aria-label="เปิดตะกร้าสินค้า"
         >
-          <ShoppingBag className="w-4 h-4" />
+          <ShoppingBag className="w-4 h-4 shrink-0" />
           <span>ตะกร้า</span>
-          <span className="min-w-[22px] h-[22px] rounded-full bg-sb-orange text-[#2b1000] text-xs font-extrabold grid place-items-center px-1">
+          <span className="min-w-[20px] h-[20px] sm:min-w-[22px] sm:h-[22px] rounded-full bg-sb-orange text-[#2b1000] text-xs font-extrabold grid place-items-center px-1">
             {count}
           </span>
         </button>
       </div>
 
-      <div className="flex md:hidden gap-1.5 overflow-x-auto px-4 pb-2.5 text-xs font-semibold">
+      <div className="flex md:hidden gap-1.5 overflow-x-auto no-scrollbar px-3 pb-2 text-xs font-semibold">
         <Link href="/#menu" className="shrink-0 px-3 py-1.5 rounded-full bg-sb-panel2">เมนู</Link>
         <Link href="/#cook" className="shrink-0 px-3 py-1.5 rounded-full bg-sb-panel2">วิธีปรุง</Link>
         <Link href="/guides" className="shrink-0 px-3 py-1.5 rounded-full bg-sb-panel2">คู่มือหม้อทอด</Link>

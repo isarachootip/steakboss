@@ -126,7 +126,7 @@ export function HeroSlider({
     <section
       aria-roledescription="carousel"
       aria-label="แบนเนอร์โปรโมชันหน้าแรก"
-      className="relative overflow-hidden bg-[#0d0b0a] group"
+      className="relative w-full max-w-full overflow-hidden bg-[#0d0b0a] group"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onTouchStart={handleTouchStart}
@@ -160,7 +160,7 @@ export function HeroSlider({
             type="button"
             onClick={goPrev}
             aria-label="สไลด์ก่อนหน้า"
-            className="absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/55 hover:bg-black/80 border border-white/15 text-white flex items-center justify-center transition opacity-85 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
+            className="hidden sm:flex absolute left-5 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-black/55 hover:bg-black/80 border border-white/15 text-white items-center justify-center transition opacity-0 group-hover:opacity-100 focus:opacity-100"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
@@ -169,7 +169,7 @@ export function HeroSlider({
             type="button"
             onClick={goNext}
             aria-label="สไลด์ถัดไป"
-            className="absolute right-3 sm:right-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/55 hover:bg-black/80 border border-white/15 text-white flex items-center justify-center transition opacity-85 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
+            className="hidden sm:flex absolute right-5 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-black/55 hover:bg-black/80 border border-white/15 text-white items-center justify-center transition opacity-0 group-hover:opacity-100 focus:opacity-100"
           >
             <ChevronRight className="w-5 h-5" />
           </button>

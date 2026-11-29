@@ -182,7 +182,7 @@ export function CartProvider({
       {toast && (
         <div
           role="status"
-          className="fixed left-1/2 bottom-6 -translate-x-1/2 z-50 rounded-full bg-sb-ink text-sb-bg px-5 py-2.5 text-sm font-bold shadow-2xl"
+          className="fixed left-1/2 bottom-[max(1.5rem,env(safe-area-inset-bottom))] -translate-x-1/2 z-50 max-w-[calc(100vw-2rem)] rounded-full bg-sb-ink text-sb-bg px-5 py-2.5 text-sm font-bold shadow-2xl text-center"
         >
           {toast}
         </div>

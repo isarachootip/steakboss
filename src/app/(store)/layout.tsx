@@ -25,7 +25,7 @@ export default async function StoreLayout({
       isWholesaleRole={session?.role === "WHOLESALE"}
     >
       <StoreHeader />
-      <main className="min-h-[75vh]">{children}</main>
+      <main className="min-h-[75dvh] w-full max-w-full overflow-x-clip">{children}</main>
       <StoreFooter
         phone={settings.phone}
         lineId={settings.lineId}

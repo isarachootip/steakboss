@@ -19,7 +19,7 @@ export function LandingInfoSections(props: LandingInfoProps) {
 
       <section id="ship" className="py-16 sm:py-20 px-4 sm:px-6 bg-sb-bgDeep">
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             <h2 className="font-display font-extrabold text-3xl sm:text-4xl">
               ค่าจัดส่งแบบเย็นตลอดทาง
             </h2>
@@ -44,7 +44,7 @@ export function LandingInfoSections(props: LandingInfoProps) {
             </div>
           </div>
 
-          <div className="sb-panel overflow-x-auto">
+          <div className="sb-panel overflow-x-auto min-w-0">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-sb-line text-sb-mute font-display">

@@ -17,7 +17,7 @@ export function HeroSlideView({
 }) {
   if (slide.mode === "IMAGE_BANNER") {
     const content = (
-      <div className="relative w-full h-full min-h-[60vh] sm:min-h-[72vh] flex items-center justify-center overflow-hidden bg-[#0d0b0a]">
+      <div className="relative w-full h-full aspect-[16/10] sm:aspect-auto sm:min-h-[72vh] flex items-center justify-center overflow-hidden bg-[#0d0b0a]">
         <img
           src={slide.imageUrl}
           alt={slide.title}
@@ -54,7 +54,7 @@ export function HeroSlideView({
   const headlineLines = slide.headline.split(/\r?\n/).filter(Boolean);
 
   return (
-    <div className="relative h-full min-h-[60vh] sm:min-h-[72vh] flex items-end overflow-hidden bg-[#0d0b0a]">
+    <div className="relative h-full min-h-[56dvh] sm:min-h-[72vh] flex items-end overflow-hidden bg-[#0d0b0a]">
       <img
         src={slide.imageUrl}
         alt={slide.title}
@@ -63,14 +63,14 @@ export function HeroSlideView({
       <div className="absolute inset-0 bg-gradient-to-r from-[#0d0b0a]/95 via-[#0d0b0a]/75 to-transparent" />
       <div className="absolute inset-0 bg-gradient-to-t from-[#0d0b0a]/90 via-transparent to-transparent" />
 
-      <div className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 py-16 sm:py-24 space-y-5">
+      <div className="relative z-10 max-w-7xl mx-auto w-full min-w-0 px-4 sm:px-6 pt-12 pb-14 sm:py-24 space-y-4 sm:space-y-5">
         {slide.eyebrow && (
-          <p className="font-display text-xl sm:text-2xl text-sb-pink2 font-semibold">
+          <p className="font-display text-base sm:text-2xl text-sb-pink2 font-semibold break-words">
             {slide.eyebrow}
           </p>
         )}
         {headlineLines.length > 0 && (
-          <h1 className="font-display font-extrabold text-4xl sm:text-6xl lg:text-7xl leading-[1.05]">
+          <h1 className="font-display font-extrabold text-3xl sm:text-6xl lg:text-7xl leading-[1.08] break-words">
             {headlineLines.map((line, idx) => (
               <span key={idx}>
                 {idx > 0 && <br />}

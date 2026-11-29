@@ -14,7 +14,7 @@ export function StoreFooter({
   facebookPage,
 }: StoreFooterProps) {
   return (
-    <footer className="border-t border-sb-line bg-sb-bgDeep py-14 px-4 sm:px-6">
+    <footer className="border-t border-sb-line bg-sb-bgDeep pt-14 pb-[max(3.5rem,env(safe-area-inset-bottom))] px-4 sm:px-6">
       <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8">
         <div className="space-y-2">
           <div className="font-display font-extrabold text-2xl">

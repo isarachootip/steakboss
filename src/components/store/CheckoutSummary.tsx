@@ -40,7 +40,7 @@ export function CheckoutSummary({
   const backorderIds = new Set(quote?.backorderProductIds ?? []);
 
   return (
-    <aside className="sb-panel bg-sb-panel2 space-y-4">
+    <aside className="sb-panel min-w-0 bg-sb-panel2 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-display font-bold text-xl">สรุปคำสั่งซื้อ</h2>
         {quote?.pricingTier && quote.pricingTier !== "RETAIL" && (

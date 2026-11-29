@@ -36,7 +36,7 @@ export function CookingGuidesTabs({
         </Link>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
         {guides.map((g) => {
           const isSelected = g.id === active.id;
           return (

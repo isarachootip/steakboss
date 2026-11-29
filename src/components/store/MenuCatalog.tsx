@@ -50,11 +50,11 @@ export function MenuCatalog({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar max-w-full pb-1 sm:flex-wrap sm:overflow-visible">
           <button
             type="button"
             onClick={() => setCat("all")}
-            className={`px-4 py-2 rounded-full text-sm font-semibold border transition ${
+            className={`shrink-0 px-4 py-2 rounded-full text-sm font-semibold border transition ${
               cat === "all"
                 ? "bg-sb-ink text-sb-bg border-sb-ink"
                 : "border-sb-line text-sb-ink hover:bg-sb-panel2"
@@ -67,7 +67,7 @@ export function MenuCatalog({
               key={c.slug}
               type="button"
               onClick={() => setCat(c.slug)}
-              className={`px-4 py-2 rounded-full text-sm font-semibold border transition ${
+              className={`shrink-0 px-4 py-2 rounded-full text-sm font-semibold border transition ${
                 cat === c.slug
                   ? "bg-sb-ink text-sb-bg border-sb-ink"
                   : "border-sb-line text-sb-ink hover:bg-sb-panel2"
@@ -79,18 +79,18 @@ export function MenuCatalog({
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3">
         <input
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="ค้นหาเมนู เช่น ไก่, พริกไทย, คลีน..."
-          className="sb-input max-w-xs"
+          className="sb-input w-full sm:max-w-xs"
         />
         <select
           value={sort}
           onChange={(e) => setSort(e.target.value)}
-          className="sb-input max-w-[200px]"
+          className="sb-input w-full sm:max-w-[200px]"
           aria-label="เรียงลำดับ"
         >
           <option value="pop">ยอดนิยม</option>

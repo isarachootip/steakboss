@@ -38,7 +38,7 @@ export default async function LandingPage() {
 
       {eventPopup && <EventPopupModal popup={eventPopup} />}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 border-y border-sb-line bg-sb-bg">
+      <div className="grid grid-cols-2 lg:grid-cols-4 border-y border-sb-line bg-sb-bg overflow-x-clip">
         {[
           ["หมักเข้าเนื้อ", "ไม่ต้องปรุงเพิ่ม"],
           ["ย่าง ทอด อบ", "กระทะหรือหม้อทอดไร้น้ำมัน"],
@@ -47,10 +47,10 @@ export default async function LandingPage() {
         ].map(([title, sub]) => (
           <div
             key={title}
-            className="p-5 border-r border-b lg:border-b-0 border-sb-line last:border-r-0"
+            className="min-w-0 p-3.5 sm:p-5 border-r border-b lg:border-b-0 border-sb-line even:border-r-0 lg:even:border-r lg:last:border-r-0"
           >
-            <p className="font-display font-bold text-lg">{title}</p>
-            <p className="text-sm text-sb-mute">{sub}</p>
+            <p className="font-display font-bold text-sm sm:text-lg break-words">{title}</p>
+            <p className="text-xs sm:text-sm text-sb-mute break-words">{sub}</p>
           </div>
         ))}
       </div>

@@ -40,8 +40,8 @@ export function PaymentPanel(props: PaymentOrderProps) {
         <h1 className="font-display font-extrabold text-3xl">
           ขอบคุณ คุณ{props.customerName}
         </h1>
-        <div className="flex items-center justify-center gap-2">
-          <span className="font-display font-extrabold text-2xl sm:text-3xl text-sb-pink2 tracking-wider">
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <span className="font-display font-extrabold text-2xl sm:text-3xl text-sb-pink2 tracking-wider break-all">
             {props.orderNo}
           </span>
           <button

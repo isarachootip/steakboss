@@ -91,14 +91,14 @@ export function BossBotWidget({ lineOaUrl }: { lineOaUrl: string }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="fixed right-5 bottom-5 z-40 w-14 h-14 rounded-full bg-sb-pink text-[#1a1205] shadow-2xl grid place-items-center hover:brightness-110 transition"
+        className="fixed right-4 sm:right-5 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-40 w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-sb-pink text-[#1a1205] shadow-2xl grid place-items-center hover:brightness-110 transition"
         aria-label="แชทกับบอสบอท"
       >
         {open ? <X className="w-6 h-6" /> : <MessageCircle className="w-6 h-6" />}
       </button>
 
       {open && (
-        <section className="fixed right-4 bottom-24 z-40 w-[min(380px,calc(100vw-2rem))] h-[min(540px,calc(100dvh-8rem))] bg-sb-panel border border-sb-line rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+        <section className="fixed right-3 sm:right-4 bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+4rem)] z-40 w-[min(380px,calc(100vw-1.5rem))] h-[min(540px,calc(100dvh-7.5rem))] bg-sb-panel border border-sb-line rounded-2xl shadow-2xl flex flex-col overflow-hidden">
           <div className="flex items-center gap-2.5 px-4 py-3 border-b border-sb-line bg-sb-panel2">
             <div className="w-9 h-9 rounded-full bg-sb-pink text-[#1a1205] font-display font-extrabold text-sm grid place-items-center">
               SB
@@ -144,7 +144,7 @@ export function BossBotWidget({ lineOaUrl }: { lineOaUrl: string }) {
             <div ref={endRef} />
           </div>
 
-          <div className="flex gap-1.5 overflow-x-auto px-3 pb-2">
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar px-3 pb-2">
             {QUICK_REPLIES.map((q) => (
               <button
                 key={q}
@@ -168,9 +168,9 @@ export function BossBotWidget({ lineOaUrl }: { lineOaUrl: string }) {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="พิมพ์ถามเมนู / ค่าส่ง / เลขพัสดุ..."
-              className="sb-input min-h-[40px] py-2 text-sm"
+              className="sb-input min-w-0 flex-1 min-h-[40px] py-2 text-base sm:text-sm"
             />
-            <button type="submit" disabled={busy} className="sb-btn min-h-[40px] px-3.5">
+            <button type="submit" disabled={busy} className="sb-btn shrink-0 min-h-[40px] px-3.5">
               <Send className="w-4 h-4" />
             </button>
           </form>

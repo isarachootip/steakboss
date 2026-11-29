@@ -28,7 +28,7 @@ export function CartDrawer({ freeShipThreshold }: { freeShipThreshold: number })
         className="fixed inset-0 bg-black/65"
         onClick={() => setDrawerOpen(false)}
       />
-      <aside className="relative z-10 w-full max-w-md bg-sb-panel border-l border-sb-line flex flex-col h-full">
+      <aside className="relative z-10 w-full max-w-md bg-sb-panel border-l border-sb-line flex flex-col h-[100dvh]">
         <div className="flex items-center justify-between px-5 py-4 border-b border-sb-line">
           <div className="flex items-center gap-2">
             <h3 className="font-display font-bold text-xl">ตะกร้าของคุณ</h3>
@@ -122,7 +122,7 @@ export function CartDrawer({ freeShipThreshold }: { freeShipThreshold: number })
         </div>
 
         {items.length > 0 && (
-          <div className="p-5 border-t border-sb-line space-y-2.5">
+          <div className="p-4 sm:p-5 pb-safe border-t border-sb-line space-y-2.5">
             {wholesaleMinPacks > 0 && (
               <div className="rounded-xl bg-sb-panel2 border border-sb-line px-3.5 py-2 text-xs">
                 {packsToWholesale > 0 ? (

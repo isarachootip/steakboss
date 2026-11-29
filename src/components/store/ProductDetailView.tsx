@@ -35,18 +35,18 @@ export function ProductDetailView({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-14">
-      <nav className="text-sm text-sb-mute flex gap-2">
+      <nav className="text-sm text-sb-mute flex flex-wrap gap-2">
         <Link href="/" className="hover:text-sb-ink">หน้าแรก</Link>
         <span>/</span>
         <Link href="/#menu" className="hover:text-sb-ink">{product.categoryName}</Link>
         <span>/</span>
-        <span className="text-sb-ink">{product.name}</span>
+        <span className="text-sb-ink break-words">{product.name}</span>
       </nav>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-start">
         <ProductGallery name={product.name} images={gallery} />
 
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <div className="flex flex-wrap gap-2">
             {product.isNew && (
               <span className="px-3 py-1 rounded-full text-xs font-display font-bold bg-sb-pink text-[#1a1205]">
@@ -156,7 +156,7 @@ export function ProductDetailView({
                 );
                 setDrawerOpen(true);
               }}
-              className="sb-btn flex-1 min-w-[200px]"
+              className="sb-btn flex-1 min-w-0"
             >
               {soldOut || qty > product.availableStock
                 ? `สั่งพรีออเดอร์ (${formatBaht(multiplyBaht(previewUnit, qty))})`

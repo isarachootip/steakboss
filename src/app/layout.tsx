@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Kanit, Sarabun } from "next/font/google";
 import "./globals.css";
 
@@ -14,6 +14,13 @@ const sarabun = Sarabun({
   variable: "--font-sarabun",
 });
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#0b0a09",
+};
+
 export const metadata: Metadata = {
   title: {
     default: "Steakboss สเต็กปรุงสำเร็จ — ส่งรถเย็นถึงบ้าน",
@@ -28,7 +35,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="th" className={`${kanit.variable} ${sarabun.variable}`}>
-      <body className="font-sans antialiased min-h-screen">{children}</body>
+      <body className="font-sans antialiased min-h-[100dvh]">{children}</body>
     </html>
   );
 }

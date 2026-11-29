@@ -124,7 +124,7 @@ export function CheckoutForm() {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[1.3fr_1fr] gap-8 items-start">
-      <form onSubmit={onSubmit} className="sb-panel space-y-5">
+      <form onSubmit={onSubmit} className="sb-panel min-w-0 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="font-display font-extrabold text-2xl sm:text-3xl">ข้อมูลจัดส่งและชำระเงิน</h1>
           {!loggedIn && lineLoginEnabled && (
