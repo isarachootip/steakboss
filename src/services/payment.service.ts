@@ -14,6 +14,7 @@ export async function getOrderPaymentDetail(orderNo: string) {
       include: {
         items: true,
         payments: { orderBy: { createdAt: "desc" } },
+        user: { select: { lineUserId: true } },
       },
     }),
     getStoreSettings(),
@@ -32,6 +33,8 @@ export async function getOrderPaymentDetail(orderNo: string) {
     promptpayId: settings.promptpayId,
     promptpayName: settings.promptpayName,
     qrDataUrl,
+    hasLineLinked: Boolean(order.user?.lineUserId),
+    lineOaUrl: settings.lineOaUrl,
   };
 }
 
@@ -61,12 +64,8 @@ export async function submitOrderSlip(
   }
 
   if (input.transRef?.trim()) {
-    const dupRef = await db.payment.findUnique({
-      where: { slipTransRef: input.transRef.trim() },
-    });
-    if (dupRef) {
-      throw new Error("เลขอ้างอิงสลิปนี้ถูกใช้งานในระบบไปแล้ว");
-    }
+    const dupRef = await db.payment.findUnique({ where: { slipTransRef: input.transRef.trim() } });
+    if (dupRef) throw new Error("เลขอ้างอิงสลิปนี้ถูกใช้งานในระบบไปแล้ว");
   }
 
   const result = await verifySlipWithAdapter({

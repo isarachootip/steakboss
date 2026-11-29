@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { setSessionCookie, type UserRole } from "@/lib/auth/session";
 import {
+  claimPendingApprovalOrderForUser,
   exchangeLineCodeForProfile,
   resolveLineRedirectUri,
+  sanitizeClaimOrderNo,
   sanitizeNextPath,
   upsertCustomerFromLineProfile,
 } from "@/services/line-login.service";
@@ -22,11 +24,17 @@ export async function GET(req: Request) {
 
   let expectedState = "";
   let nextPath = "/account";
+  let claimOrderNo: string | null = null;
   if (rawCookie) {
     try {
-      const parsed = JSON.parse(rawCookie) as { state?: string; next?: string };
+      const parsed = JSON.parse(rawCookie) as {
+        state?: string;
+        next?: string;
+        claimOrderNo?: string;
+      };
       expectedState = parsed.state ?? "";
       nextPath = sanitizeNextPath(parsed.next);
+      claimOrderNo = sanitizeClaimOrderNo(parsed.claimOrderNo);
     } catch {
       // invalid cookie payload
     }
@@ -44,6 +52,9 @@ export async function GET(req: Request) {
     const redirectUri = resolveLineRedirectUri(req.url);
     const profile = await exchangeLineCodeForProfile({ code, redirectUri });
     const user = await upsertCustomerFromLineProfile(profile);
+    if (claimOrderNo) {
+      await claimPendingApprovalOrderForUser(claimOrderNo, user.id);
+    }
 
     await setSessionCookie({
       userId: user.id,

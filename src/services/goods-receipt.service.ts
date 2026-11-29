@@ -14,6 +14,7 @@ import {
   PO_DETAIL_INCLUDE,
   type PurchaseOrderDetailDto,
 } from "./purchase-order-mapper";
+import { notifyStaffIfAutoPoOrderReady } from "./order-notify.service";
 
 export { voidGoodsReceipt } from "./goods-receipt-void.service";
 
@@ -35,7 +36,7 @@ export async function receivePurchaseOrder(params: {
   actorId: string;
   includeCost: boolean;
 }): Promise<PurchaseOrderDetailDto> {
-  return db.$transaction(async (tx) => {
+  const { detail, receiptNo, poNo, hasSourceOrder } = await db.$transaction(async (tx) => {
     const po = await tx.purchaseOrder.findUnique({
       where: { id: params.purchaseOrderId },
       include: { items: true },
@@ -130,6 +131,20 @@ export async function receivePurchaseOrder(params: {
       },
       include: PO_DETAIL_INCLUDE,
     });
-    return mapPurchaseOrderDetail(updated, params.includeCost);
+    return {
+      detail: mapPurchaseOrderDetail(updated, params.includeCost),
+      receiptNo,
+      poNo: po.poNo,
+      hasSourceOrder: Boolean(updated.sourceOrder),
+    };
   });
+
+  if (hasSourceOrder) {
+    await notifyStaffIfAutoPoOrderReady({
+      purchaseOrderId: params.purchaseOrderId,
+      poNo,
+      receiptNo,
+    }).catch(() => {});
+  }
+  return detail;
 }

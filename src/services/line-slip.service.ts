@@ -80,6 +80,22 @@ export async function handleIncomingLineImage(params: LineImageHandlerParams) {
 
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://steakboss.odmfood.online").replace(/\/$/, "");
   if (!pendingOrder) {
+    const awaitingApproval = await db.order.findFirst({
+      where: { status: "PENDING_APPROVAL", OR: ownerFilters },
+      orderBy: { createdAt: "desc" },
+      select: { orderNo: true, totalBaht: true },
+    });
+    if (awaitingApproval) {
+      const reply = `ได้รับรูปภาพแล้วครับ (ส่งต่อเข้า Inbox แอดมินเรียบร้อย)\nหมายเหตุ: ออเดอร์ ${awaitingApproval.orderNo} (ยอด ฿${awaitingApproval.totalBaht.toLocaleString("th-TH")}) อยู่ระหว่างรอแอดมินยืนยันสต็อกและอนุมัติใบสั่งซื้อ ยังไม่ต้องโอนเงินนะครับ เมื่อแอดมินอนุมัติแล้วระบบจะส่ง QR พร้อมเพย์ให้ในแชทนี้ทันทีครับ`;
+      await db.chatMessage.create({ data: { threadId: thread.id, sender: "BOT", content: reply } });
+      return {
+        threadId: thread.id,
+        reply,
+        orderNo: awaitingApproval.orderNo,
+        orderStatus: "PENDING_APPROVAL",
+      };
+    }
+
     const reply = `ได้รับรูปภาพแล้วครับ (ส่งต่อเข้า Inbox แอดมินเรียบร้อย)\nหากต้องการสั่งซื้อสเต๊ก สามารถกดดูเมนูได้ที่ ${baseUrl}/liff หรือพิมพ์ "ดูเมนู" ได้เลยครับ`;
     await db.chatMessage.create({ data: { threadId: thread.id, sender: "BOT", content: reply } });
     return { threadId: thread.id, reply, orderNo: null, orderStatus: null };

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getOrderPaymentDetail } from "@/services/payment.service";
+import { isLineLoginConfigured } from "@/services/line-login.service";
 import { PaymentPanel } from "@/components/store/PaymentPanel";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +25,9 @@ export default async function OrderPaymentPage({
         promptpayId={detail.promptpayId}
         promptpayName={detail.promptpayName}
         qrDataUrl={detail.qrDataUrl}
+        hasLineLinked={detail.hasLineLinked}
+        lineLoginEnabled={isLineLoginConfigured()}
+        lineOaUrl={detail.lineOaUrl}
         items={detail.order.items}
       />
     </div>

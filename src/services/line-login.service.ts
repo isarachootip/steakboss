@@ -23,6 +23,25 @@ export function sanitizeNextPath(raw?: string | null): string {
   return raw;
 }
 
+export function sanitizeClaimOrderNo(raw?: string | null): string | null {
+  if (!raw) return null;
+  const clean = raw.trim().toUpperCase();
+  return /^SB\d{6}-[A-Z0-9]{4}$/.test(clean) ? clean : null;
+}
+
+export async function claimPendingApprovalOrderForUser(
+  orderNo: string,
+  userId: string
+): Promise<boolean> {
+  const cleanNo = sanitizeClaimOrderNo(orderNo);
+  if (!cleanNo) return false;
+  const updated = await db.order.updateMany({
+    where: { orderNo: cleanNo, userId: null, status: "PENDING_APPROVAL" },
+    data: { userId },
+  });
+  return updated.count > 0;
+}
+
 export function resolveLineRedirectUri(reqUrl: string): string {
   const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
   const base = configured ? configured.replace(/\/$/, "") : new URL(reqUrl).origin;

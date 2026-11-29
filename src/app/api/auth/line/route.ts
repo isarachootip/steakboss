@@ -5,6 +5,7 @@ import {
   buildLineAuthorizeUrl,
   isLineLoginConfigured,
   resolveLineRedirectUri,
+  sanitizeClaimOrderNo,
   sanitizeNextPath,
 } from "@/services/line-login.service";
 
@@ -13,6 +14,7 @@ const OAUTH_COOKIE = "sb_line_oauth";
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const nextPath = sanitizeNextPath(searchParams.get("next"));
+  const claimOrderNo = sanitizeClaimOrderNo(searchParams.get("claimOrderNo"));
 
   if (!isLineLoginConfigured()) {
     const fallbackUrl = new URL(nextPath, req.url);
@@ -25,7 +27,10 @@ export async function GET(req: Request) {
   const authorizeUrl = buildLineAuthorizeUrl({ state, redirectUri });
 
   const jar = await cookies();
-  jar.set(OAUTH_COOKIE, JSON.stringify({ state, next: nextPath }), {
+  jar.set(
+    OAUTH_COOKIE,
+    JSON.stringify({ state, next: nextPath, ...(claimOrderNo ? { claimOrderNo } : {}) }),
+    {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",

@@ -17,6 +17,9 @@ interface PaymentOrderProps {
   promptpayId: string;
   promptpayName: string;
   qrDataUrl: string | null;
+  hasLineLinked?: boolean;
+  lineLoginEnabled?: boolean;
+  lineOaUrl?: string;
   items: Array<{ productName: string; quantity: number; lineTotalBaht: number }>;
 }
 
@@ -55,7 +58,15 @@ export function PaymentPanel(props: PaymentOrderProps) {
         </p>
       </div>
 
-      {status === "PENDING_APPROVAL" && <BackorderNotice mode="payment" />}
+      {status === "PENDING_APPROVAL" && (
+        <BackorderNotice
+          mode="payment"
+          orderNo={props.orderNo}
+          hasLineLinked={props.hasLineLinked}
+          lineLoginEnabled={props.lineLoginEnabled}
+          lineOaUrl={props.lineOaUrl}
+        />
+      )}
 
       {status === "CANCELLED" && (
         <div className="sb-panel bg-neutral-900 border-neutral-700 text-sm text-sb-mute">
