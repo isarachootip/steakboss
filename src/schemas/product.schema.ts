@@ -76,6 +76,11 @@ export const importPriceSheetCsvSchema = z.object({
   defaultStockQty: z.number().int().min(0).max(10000).optional().default(50),
 });
 
+export const exportProductsCsvQuerySchema = z.object({
+  category: z.string().trim().max(80).optional(),
+  q: z.string().trim().max(140).optional(),
+});
+
 export const adjustStockSchema = z
   .object({
     deltaQty: z

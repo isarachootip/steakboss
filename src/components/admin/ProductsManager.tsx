@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ClipboardList, Plus, Upload } from "lucide-react";
+import { ClipboardList, Download, Plus, Upload } from "lucide-react";
 import type { EnrichedProduct } from "@/services/product.service";
+import { filterProductsForExport } from "@/domain/product-csv-export";
 import { StockAdjustModal } from "./StockAdjustModal";
 import { StockMovementModal } from "./StockMovementModal";
 import { CsvPriceImportModal } from "./CsvPriceImportModal";
@@ -72,14 +73,19 @@ export function ProductsManager({
     await refresh();
   }
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return products.filter((p) => {
-      if (catFilter !== "all" && p.categorySlug !== catFilter) return false;
-      if (!q) return true;
-      return `${p.name} ${p.sku} ${p.subtitle}`.toLowerCase().includes(q);
-    });
-  }, [products, catFilter, search]);
+  const filtered = useMemo(
+    () => filterProductsForExport(products, { category: catFilter, q: search }),
+    [products, catFilter, search]
+  );
+
+  const hasFilter = catFilter !== "all" || search.trim().length > 0;
+  const exportHref = useMemo(() => {
+    const params = new URLSearchParams();
+    if (catFilter !== "all") params.set("category", catFilter);
+    if (search.trim()) params.set("q", search.trim());
+    const qs = params.toString();
+    return qs ? `/api/admin/products/export-csv?${qs}` : "/api/admin/products/export-csv";
+  }, [catFilter, search]);
 
   return (
     <div className="space-y-5">
@@ -89,7 +95,7 @@ export function ProductsManager({
             จัดการสินค้าและใบราคา ({products.length} รายการ)
           </h1>
           <p className="text-sm text-sb-mute">
-            รองรับราคาปลีกแช่แข็ง · ราคาส่ง · โปรยกลัง และการนำเข้าใบราคา CSV
+            รองรับราคาปลีกแช่แข็ง · ราคาส่ง · โปรยกลัง และการนำเข้า/ส่งออกใบราคา CSV
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -98,6 +104,15 @@ export function ProductsManager({
           </Link>
           {canEdit && (
             <>
+              <a
+                href={exportHref}
+                download
+                className="sb-btn-ghost text-sm"
+                title="ส่งออกใบราคาสินค้าเป็นไฟล์ CSV สำหรับเปิดตรวจเช็คใน Excel"
+              >
+                <Download className="w-4 h-4" />{" "}
+                {hasFilter ? `Export CSV (${filtered.length})` : "Export CSV"}
+              </a>
               <button type="button" onClick={() => setShowCsvModal(true)} className="sb-btn-ghost text-sm">
                 <Upload className="w-4 h-4" /> นำเข้าใบราคา CSV
               </button>
