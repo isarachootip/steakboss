@@ -75,7 +75,7 @@ export async function POST(req: Request) {
 
     if (ev.type === "follow") {
       const welcome =
-        "สวัสดีครับ ยินดีต้อนรับสู่ STEAKBOSS by MAM ศูนย์จัดส่งทั่วประเทศ (DC-HUB) ภายใต้ Brand SteakBoss 🥩\nเลือกเมนูหรือบริการที่ต้องการจากปุ่มด้านล่างได้เลยครับ 👇";
+        "สวัสดีครับ ยินดีต้อนรับสู่ STEAKBOSS DC ศูนย์จัดส่งทั่วประเทศ (DC-HUB) ภายใต้ Brand SteakBoss 🥩\nเลือกเมนูหรือบริการที่ต้องการจากปุ่มด้านล่างได้เลยครับ 👇";
       if (canReply) {
         await replyLineMessage(ev.replyToken!, [{ type: "text", text: welcome, quickReply }]);
       }

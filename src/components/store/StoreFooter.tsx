@@ -18,8 +18,7 @@ export function StoreFooter({
       <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8">
         <div className="space-y-2">
           <div className="font-display font-extrabold text-2xl">
-            STEAK<span className="text-sb-pink">BOSS</span>{" "}
-            <span className="text-[0.65em] font-semibold text-sb-mute">by</span> MAM
+            STEAK<span className="text-sb-pink">BOSS</span> DC
           </div>
           <p className="text-sm text-sb-mute">
             ศูนย์จัดส่งทั่วประเทศ (DC-HUB) ภายใต้ Brand SteakBoss

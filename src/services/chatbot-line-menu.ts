@@ -32,7 +32,7 @@ export async function buildLineMenuFlexIfMatched(
 
   if (GREETING_REGEX.test(clean)) {
     const replyText =
-      "สวัสดีครับ ยินดีต้อนรับสู่ STEAKBOSS by MAM ศูนย์จัดส่งทั่วประเทศ (DC-HUB) ภายใต้ Brand SteakBoss 🥩\nเลือกเมนูหรือบริการที่ต้องการจากปุ่มด้านล่างได้เลยครับ 👇";
+      "สวัสดีครับ ยินดีต้อนรับสู่ STEAKBOSS DC ศูนย์จัดส่งทั่วประเทศ (DC-HUB) ภายใต้ Brand SteakBoss 🥩\nเลือกเมนูหรือบริการที่ต้องการจากปุ่มด้านล่างได้เลยครับ 👇";
     return {
       text: replyText,
       flexMessages: [{ type: "text", text: replyText, quickReply }],

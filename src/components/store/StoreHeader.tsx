@@ -12,8 +12,7 @@ export function StoreHeader() {
       <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 sm:py-2.5 flex items-center gap-2 sm:gap-4">
         <Link href="/" className="block leading-none min-w-0">
           <span className="font-display font-extrabold text-lg sm:text-2xl tracking-wide text-sb-ink whitespace-nowrap block truncate">
-            STEAK<span className="text-sb-pink">BOSS</span>{" "}
-            <span className="text-[0.65em] font-semibold text-sb-mute">by</span> MAM
+            STEAK<span className="text-sb-pink">BOSS</span> DC
           </span>
           <span className="block font-display text-[10px] sm:text-[11px] text-sb-mute mt-0.5 truncate">
             ศูนย์จัดส่งทั่วประเทศ (DC-HUB)
