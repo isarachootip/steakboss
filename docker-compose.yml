@@ -1,16 +1,36 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-steakboss}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-steakboss_change_this_password}
+      - POSTGRES_DB=${POSTGRES_DB:-steakboss}
+    volumes:
+      - steakboss_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-steakboss} -d ${POSTGRES_DB:-steakboss}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
   web:
     build:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     expose:
       - "3000"
     environment:
       - NODE_ENV=production
       - PORT=3000
       - HOSTNAME=0.0.0.0
-      - DATABASE_URL=${DATABASE_URL:-file:/app/data/steakboss.db}
+      - DATABASE_URL=${DATABASE_URL:-postgresql://${POSTGRES_USER:-steakboss}:${POSTGRES_PASSWORD:-steakboss_change_this_password}@postgres:5432/${POSTGRES_DB:-steakboss}?schema=public}
+      - LEGACY_SQLITE_PATH=${LEGACY_SQLITE_PATH:-/app/data/steakboss.db}
       - SESSION_SECRET=${SESSION_SECRET:-change-this-steakboss-session-secret-32chars}
       - CRON_SECRET=${CRON_SECRET:-change-this-cron-secret}
       - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-https://steakboss.odmfood.online}
@@ -37,3 +57,4 @@ services:
 
 volumes:
   steakboss_data:
+  steakboss_pgdata:

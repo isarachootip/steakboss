@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { AdminLineStatus } from "@/services/line-admin.service";
 import type { SystemResetSummary } from "@/services/system-reset.service";
 import { LineIntegrationCard } from "./LineIntegrationCard";
+import { MasterDataTransferCard } from "./MasterDataTransferCard";
 import { SystemResetCard } from "./SystemResetCard";
 
 interface SettingsData {
@@ -36,12 +37,14 @@ export function SettingsManager({
   initialCoupons,
   initialLineStatus,
   initialResetSummary,
+  legacySqlitePath,
   isOwner,
 }: {
   initialSettings: SettingsData;
   initialCoupons: CouponItem[];
   initialLineStatus: AdminLineStatus;
   initialResetSummary: SystemResetSummary | null;
+  legacySqlitePath: string;
   isOwner: boolean;
 }) {
   const [settings, setSettings] = useState(initialSettings);
@@ -169,6 +172,10 @@ export function SettingsManager({
           ))}
         </div>
       </div>
+
+      {isOwner && (
+        <MasterDataTransferCard legacySqlitePath={legacySqlitePath} />
+      )}
 
       {isOwner && initialResetSummary && (
         <SystemResetCard initialSummary={initialResetSummary} />

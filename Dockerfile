@@ -10,10 +10,9 @@ RUN npm ci
 FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-ENV DATABASE_URL="file:/tmp/build.db"
+ENV DATABASE_URL="postgresql://build:build@localhost:5432/build?schema=public"
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npx prisma generate
-RUN npx prisma db push --skip-generate --accept-data-loss
 RUN npm run build
 
 FROM base AS runner
@@ -28,13 +27,15 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/prisma ./prisma
+COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/src/lib ./src/lib
 COPY --from=builder /app/src/domain ./src/domain
 COPY --from=builder /app/src/schemas ./src/schemas
+COPY --from=builder /app/src/services ./src/services
 COPY --from=builder /app/tsconfig.json ./tsconfig.json
 COPY --from=builder /app/next.config.ts ./next.config.ts
 
 RUN mkdir -p /app/data
 EXPOSE 3000
 
-CMD ["sh", "-c", "npx prisma db push --skip-generate --accept-data-loss && npx tsx prisma/seed.ts && npm run start"]
+CMD ["sh", "-c", "npx prisma db push --skip-generate && npx tsx prisma/seed.ts && npm run start"]

@@ -1,21 +1,26 @@
 import { execFileSync } from "node:child_process";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { listCrmCustomers } from "@/services/customer-crm.service";
+import { exportMasterDataSnapshot } from "@/services/master-data-export.service";
+import { importMasterDataSnapshot } from "@/services/master-data-import.service";
 import {
   getSystemResetSummary,
   resetTestTransactionsAndZeroStock,
 } from "@/services/system-reset.service";
 
+function buildIsolatedPostgresUrl(baseUrl: string, schemaName: string): string {
+  const url = new URL(baseUrl);
+  url.searchParams.set("schema", schemaName);
+  return url.toString();
+}
+
 describe("system reset (zero stock + delete test transactions, preserve customers)", () => {
-  const dbPath = path.join(
-    os.tmpdir(),
-    `steakboss-reset-test-${Date.now()}-${Math.random().toString(36).slice(2)}.db`
-  );
-  const dbUrl = `file:${dbPath.replace(/\\/g, "/")}`;
+  const schemaName = `test_reset_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const baseUrl =
+    process.env.DATABASE_URL ??
+    "postgresql://steakboss:steakboss_dev_password@localhost:5432/steakboss_ecommerce?schema=public";
+  const dbUrl = buildIsolatedPostgresUrl(baseUrl, schemaName);
   let prisma: PrismaClient;
 
   beforeAll(() => {
@@ -30,10 +35,9 @@ describe("system reset (zero stock + delete test transactions, preserve customer
   });
 
   afterAll(async () => {
-    await prisma.$disconnect();
-    for (const suffix of ["", "-journal", "-wal", "-shm"]) {
-      const f = `${dbPath}${suffix}`;
-      if (fs.existsSync(f)) fs.unlinkSync(f);
+    if (prisma) {
+      await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schemaName}" CASCADE`);
+      await prisma.$disconnect();
     }
   });
 
@@ -280,5 +284,14 @@ describe("system reset (zero stock + delete test transactions, preserve customer
     expect(lineCrm?.hasLine).toBe(true);
     expect(lineCrm?.orderCount).toBe(0);
     expect(lineCrm?.totalSpentBaht).toBe(0);
+
+    // Verify Master Data export & idempotent import round-trip
+    const snapshot = await exportMasterDataSnapshot(prisma);
+    expect(snapshot.products).toHaveLength(1);
+    expect(snapshot.users).toHaveLength(4); // 1 owner + 3 customers
+    const imported = await importMasterDataSnapshot(snapshot, { zeroStock: true }, prisma);
+    expect(imported.products).toBe(1);
+    expect(imported.users).toBe(4);
+    expect(await prisma.user.count()).toBe(4);
   });
 });
