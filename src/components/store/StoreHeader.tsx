@@ -16,7 +16,7 @@ export function StoreHeader() {
             <span className="text-[0.65em] font-semibold text-sb-mute">by</span> MAM
           </span>
           <span className="block font-display text-[10px] sm:text-[11px] text-sb-mute mt-0.5 truncate">
-            ตัวแทนจัดจำหน่าย ย่านรามอินทรา
+            ศูนย์จัดส่งทั่วประเทศ (DC-HUB)
           </span>
         </Link>
 

@@ -22,7 +22,7 @@ export function StoreFooter({
             <span className="text-[0.65em] font-semibold text-sb-mute">by</span> MAM
           </div>
           <p className="text-sm text-sb-mute">
-            ตัวแทนจัดจำหน่ายและจัดส่ง ย่านรามอินทรา ภายใต้ Brand SteakBoss
+            ศูนย์จัดส่งทั่วประเทศ (DC-HUB) ภายใต้ Brand SteakBoss
             <br />
             208 ถนนรามอินทรา ซอยรามอินทรา 57 แยก 8 ท่าแร้ง บางเขน กรุงเทพมหานคร
           </p>

@@ -127,7 +127,7 @@ export function PaymentPanel(props: PaymentOrderProps) {
           <div className="text-sm">
             <p className="font-bold text-sb-ok">รับคำสั่งซื้อเรียบร้อยแล้ว!</p>
             <p className="text-sb-mute">
-              ทีมงานจัดส่งย่านรามอินทรา ภายใต้ Brand SteakBoss จะจัดแพ็คและแจ้งเลขพัสดุรถเย็นให้คุณทันทีที่ส่งออก
+              ทีมงานศูนย์จัดส่งทั่วประเทศ (DC-HUB) ภายใต้ Brand SteakBoss จะจัดแพ็คและแจ้งเลขพัสดุรถเย็นให้คุณทันทีที่ส่งออก
             </p>
           </div>
         </div>

@@ -28,7 +28,7 @@ export default async function PrintOrderLabelPage({
         <div className="flex justify-between items-start border-b border-neutral-300 pb-4">
           <div>
             <p className="font-display font-extrabold text-2xl">STEAKBOSS by MAM</p>
-            <p className="text-xs">ตัวแทนจัดจำหน่ายและจัดส่ง ย่านรามอินทรา ภายใต้ Brand SteakBoss</p>
+            <p className="text-xs">ศูนย์จัดส่งทั่วประเทศ (DC-HUB) ภายใต้ Brand SteakBoss</p>
             <p className="text-xs">208 ถนนรามอินทรา ซอยรามอินทรา 57 แยก 8 ท่าแร้ง บางเขน กรุงเทพมหานคร</p>
           </div>
           <div className="text-right">
