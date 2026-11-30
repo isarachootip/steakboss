@@ -51,7 +51,7 @@ export const SEED_PRODUCTS: SeedProductEntry[] = [
     bulkMinQty: p.bulkMinQty,
     packSize: p.packSize,
     costBaht: Math.round(p.wholesalePriceBaht * 0.75 * 100) / 100,
-    stockQty: p.isActive ? 80 : 0,
+    stockQty: 0,
     tag: p.tag,
     isNew: p.isNew,
     isBundle: false,

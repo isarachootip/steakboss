@@ -14,24 +14,50 @@ import { createProductSchema } from "@/schemas/product.schema";
 
 describe("product_backend service", () => {
   it("computes bundle stock dynamically from child SKUs, exposes wholesale/bulk tiers, and respects cost visibility", async () => {
-    const withoutCost = await listAdminProducts(false);
-    expect(withoutCost.length).toBe(89);
+    const bundleRecord = await db.product.findUniqueOrThrow({
+      where: { slug: "best-seller-set-4" },
+      include: { bundleComponents: { include: { child: true } } },
+    });
+    const origChildStocks = new Map(
+      bundleRecord.bundleComponents.map((c) => [c.childProductId, c.child.stockQty])
+    );
 
-    const setProd = withoutCost.find((p) => p.slug === "best-seller-set-4");
-    expect(setProd).toBeDefined();
-    expect(setProd?.isBundle).toBe(true);
-    expect(setProd?.availableStock).toBeGreaterThan(0);
-    // Child retail sum: 65 + 45 + 45 + 36.25 = 191.25; set retail: 179 -> savings 12.25
-    expect(setProd?.bundleSavingsBaht).toBe(12.25);
-    expect(setProd?.costBaht).toBeUndefined();
+    try {
+      for (const c of bundleRecord.bundleComponents) {
+        if (c.child.stockQty < 12) {
+          await db.product.update({
+            where: { id: c.childProductId },
+            data: { stockQty: 12 },
+          });
+        }
+      }
 
-    const withCost = await listAdminProducts(true);
-    const kp = withCost.find((p) => p.slug === "pork-chop-kp");
-    expect(kp?.priceBaht).toBe(65);
-    expect(kp?.wholesalePriceBaht).toBe(52);
-    expect(kp?.bulkPriceBaht).toBe(50);
-    expect(kp?.bulkMinQty).toBe(10);
-    expect(kp?.costBaht).toBe(39);
+      const withoutCost = await listAdminProducts(false);
+      expect(withoutCost.length).toBe(89);
+
+      const setProd = withoutCost.find((p) => p.slug === "best-seller-set-4");
+      expect(setProd).toBeDefined();
+      expect(setProd?.isBundle).toBe(true);
+      expect(setProd?.availableStock).toBeGreaterThan(0);
+      // Child retail sum: 65 + 45 + 45 + 36.25 = 191.25; set retail: 179 -> savings 12.25
+      expect(setProd?.bundleSavingsBaht).toBe(12.25);
+      expect(setProd?.costBaht).toBeUndefined();
+
+      const withCost = await listAdminProducts(true);
+      const kp = withCost.find((p) => p.slug === "pork-chop-kp");
+      expect(kp?.priceBaht).toBe(65);
+      expect(kp?.wholesalePriceBaht).toBe(52);
+      expect(kp?.bulkPriceBaht).toBe(50);
+      expect(kp?.bulkMinQty).toBe(10);
+      expect(kp?.costBaht).toBe(39);
+    } finally {
+      for (const [childId, origQty] of origChildStocks) {
+        await db.product.update({
+          where: { id: childId },
+          data: { stockQty: origQty },
+        });
+      }
+    }
   });
 
   it("supports ADJUST_IN (+) and ADJUST_OUT (-) stock adjustments while guarding sign mismatch and negative stock", async () => {

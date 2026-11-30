@@ -61,6 +61,10 @@ describe("Hybrid LINE ordering (Flex menu, chat slip upload, confirm delivered, 
     const stamp = Date.now();
     const lineId = `U_LINE_ORD_${stamp}`;
     const kp = await db.product.findUniqueOrThrow({ where: { slug: "pork-chop-kp" } });
+    const origKpStock = kp.stockQty;
+    if (origKpStock < 10) {
+      await db.product.update({ where: { id: kp.id }, data: { stockQty: 10 } });
+    }
     const tmpUploadDir = await fs.mkdtemp(path.join(os.tmpdir(), "sb-line-slip-"));
     let userId = "";
     let orderId = "";
@@ -272,11 +276,12 @@ describe("Hybrid LINE ordering (Flex menu, chat slip upload, confirm delivered, 
       expect(afterConfirm.status).toBe("DELIVERED");
     } finally {
       await fs.rm(tmpUploadDir, { recursive: true, force: true });
+      await db.product.update({ where: { id: kp.id }, data: { stockQty: origKpStock } });
       if (orderId) {
         const latest = await db.order.findUnique({ where: { id: orderId } });
-        if (latest?.stockDeducted) {
-          await db.product.update({ where: { id: kp.id }, data: { stockQty: { increment: 1 } } });
+        if (latest) {
           await db.stockMovement.deleteMany({ where: { orderNo: latest.orderNo } });
+          await db.purchaseOrder.deleteMany({ where: { sourceOrderId: latest.id } });
         }
         await db.order.deleteMany({ where: { id: orderId } });
       }

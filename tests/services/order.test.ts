@@ -10,7 +10,21 @@ import {
 
 describe("order, multi-tier pricing & payment-confirmed stock deduction", () => {
   it("holds off stock deduction until slip payment is verified/approved, blocks duplicate slip & sandbox bypass, and avoids inflating stock on unpaid cancel", async () => {
-    const setProd = await db.product.findUniqueOrThrow({ where: { slug: "best-seller-set-4" } });
+    const setProd = await db.product.findUniqueOrThrow({
+      where: { slug: "best-seller-set-4" },
+      include: { bundleComponents: { include: { child: true } } },
+    });
+    const origStocks = new Map(
+      setProd.bundleComponents.map((c) => [c.childProductId, c.child.stockQty])
+    );
+    for (const c of setProd.bundleComponents) {
+      if (c.child.stockQty < 10) {
+        await db.product.update({
+          where: { id: c.childProductId },
+          data: { stockQty: 10 },
+        });
+      }
+    }
     const kpBefore = (await db.product.findUniqueOrThrow({ where: { slug: "pork-chop-kp" } })).stockQty;
 
     // 2 sets @ 179 = 358, coupon BOSS50 = -50, net 308 + BKK ship 60 = 368
@@ -106,20 +120,14 @@ describe("order, multi-tier pricing & payment-confirmed stock deduction", () => 
         await db.order.deleteMany({ where: { id: unpaidOrder.id } });
       }
     } finally {
-      // Restore bundle child SKUs touched by order
-      const setWithChildren = await db.product.findUniqueOrThrow({
-        where: { id: setProd.id },
-        include: { bundleComponents: true },
-      });
-      const latestOrder = await db.order.findUnique({ where: { id: order.id } });
-      if (latestOrder?.stockDeducted) {
-        for (const comp of setWithChildren.bundleComponents) {
-          await db.product.update({
-            where: { id: comp.childProductId },
-            data: { stockQty: { increment: comp.quantity * 2 } },
-          });
-        }
+      // Restore original bundle child SKU stocks exactly
+      for (const [childId, origQty] of origStocks) {
+        await db.product.update({
+          where: { id: childId },
+          data: { stockQty: origQty },
+        });
       }
+      await db.purchaseOrder.deleteMany({ where: { sourceOrderId: order.id } });
       await db.order.deleteMany({ where: { id: order.id } });
       await db.stockMovement.deleteMany({ where: { orderNo: order.orderNo } });
       await db.coupon.update({ where: { code: "BOSS50" }, data: { usedCount: 0 } });
@@ -133,6 +141,10 @@ describe("order, multi-tier pricing & payment-confirmed stock deduction", () => 
     const kp = await db.product.findUniqueOrThrow({
       where: { slug: "pork-chop-kp" },
     });
+    const origCleanStock = cleanChicken.stockQty;
+    if (origCleanStock < 10) {
+      await db.product.update({ where: { id: cleanChicken.id }, data: { stockQty: 10 } });
+    }
 
     // Retail satang quote: 3 packs of 36.25 = 108.75 + BKK 60 = 168.75
     const retailOrder = await createOrder({
@@ -171,6 +183,8 @@ describe("order, multi-tier pricing & payment-confirmed stock deduction", () => 
       expect(mixedQuote.pricingTier).toBe("WHOLESALE");
       expect(mixedQuote.subtotalBaht).toBe(6 * 29 + 4 * 52);
     } finally {
+      await db.product.update({ where: { id: cleanChicken.id }, data: { stockQty: origCleanStock } });
+      await db.purchaseOrder.deleteMany({ where: { sourceOrderId: retailOrder.id } });
       await db.order.deleteMany({ where: { id: retailOrder.id } });
       await db.stockMovement.deleteMany({ where: { orderNo: retailOrder.orderNo } });
     }
