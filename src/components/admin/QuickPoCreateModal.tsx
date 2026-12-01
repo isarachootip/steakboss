@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import { DEFAULT_QUICK_PO_SUPPLIER, type CustomerType } from "@/domain/quick-po";
 import type { PurchaseOrderDetailDto } from "@/services/purchase-order-mapper";
 import { toDateInputValue, type PoProductOption } from "./po-ui-helpers";
+import { PoProductSearchPicker } from "./PoProductSearchPicker";
 
 interface QuickDraftRow {
   key: string;
@@ -44,15 +45,19 @@ export function QuickPoCreateModal({
   const [taxId, setTaxId] = useState("");
   const [taxAddress, setTaxAddress] = useState("");
   const [note, setNote] = useState("");
-  const [selectedProdId, setSelectedProdId] = useState("");
   const [rows, setRows] = useState<QuickDraftRow[]>([createEmptyCustomRow()]);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  function addCatalogRow() {
-    if (!selectedProdId) return;
-    const prod = productOptions.find((p) => p.id === selectedProdId);
-    if (!prod) return;
+  const selectedProductIds = useMemo(
+    () =>
+      new Set(
+        rows.map((r) => r.productId).filter((id): id is string => Boolean(id))
+      ),
+    [rows]
+  );
+
+  function addCatalogRow(prod: PoProductOption) {
     if (rows.some((r) => r.productId === prod.id)) {
       setErr(`สินค้า ${prod.sku} อยู่ในรายการแล้ว`);
       return;
@@ -69,7 +74,17 @@ export function QuickPoCreateModal({
         itemNote: "",
       },
     ]);
-    setSelectedProdId("");
+  }
+
+  function addCustomRow(customName = "") {
+    setErr(null);
+    setRows((prev) => [
+      ...prev.filter((r) => r.productId !== null || r.customName.trim().length > 0 || !customName),
+      {
+        ...createEmptyCustomRow(),
+        customName,
+      },
+    ]);
   }
 
   function updateRow(key: string, patch: Partial<QuickDraftRow>) {
@@ -185,20 +200,23 @@ export function QuickPoCreateModal({
           )}
         </div>
 
-        <div className="space-y-2">
-          <div className="flex flex-wrap gap-2 items-center">
-            <select value={selectedProdId} onChange={(e) => setSelectedProdId(e.target.value)} className="sb-input text-sm flex-1 min-w-[220px]">
-              <option value="">+ เลือกสินค้าจากระบบ...</option>
-              {productOptions.map((p) => (
-                <option key={p.id} value={p.id}>{p.sku} — {p.name}</option>
-              ))}
-            </select>
-            <button type="button" onClick={addCatalogRow} className="sb-btn-dark text-xs">
-              <Plus className="w-3.5 h-3.5" /> เพิ่มจากระบบ
-            </button>
-            <button type="button" onClick={() => setRows((p) => [...p, createEmptyCustomRow()])} className="sb-btn-dark text-xs text-sb-pink2">
-              <Plus className="w-3.5 h-3.5" /> เพิ่มรายการพิมพ์เอง
-            </button>
+        <div className="space-y-3">
+          <div className="rounded-xl bg-sb-bgDeep/60 border border-sb-line p-3 space-y-2.5">
+            <PoProductSearchPicker
+              productOptions={productOptions}
+              selectedProductIds={selectedProductIds}
+              onSelectProduct={addCatalogRow}
+              onAddCustom={(name) => addCustomRow(name)}
+            />
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => addCustomRow("")}
+                className="sb-btn-dark text-xs text-sb-pink2"
+              >
+                <Plus className="w-3.5 h-3.5" /> เพิ่มรายการพิมพ์เอง (Free-text)
+              </button>
+            </div>
           </div>
 
           <div className="space-y-2">

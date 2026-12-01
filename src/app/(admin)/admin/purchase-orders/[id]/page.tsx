@@ -29,7 +29,14 @@ export default async function AdminPurchaseOrderDetailPage({
     canManage
       ? db.product.findMany({
           where: { isBundle: false },
-          select: { id: true, sku: true, name: true, stockQty: true, costBaht: true },
+          select: {
+            id: true,
+            sku: true,
+            name: true,
+            stockQty: true,
+            costBaht: true,
+            category: { select: { id: true, name: true, sortOrder: true } },
+          },
           orderBy: [{ sku: "asc" }],
         })
       : Promise.resolve([]),
@@ -44,6 +51,9 @@ export default async function AdminPurchaseOrderDetailPage({
     sku: p.sku,
     name: p.name,
     stockQty: p.stockQty,
+    categoryId: p.category.id,
+    categoryName: p.category.name,
+    categorySortOrder: p.category.sortOrder,
     ...(includeCost ? { costBaht: p.costBaht } : {}),
   }));
 

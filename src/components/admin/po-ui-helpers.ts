@@ -6,6 +6,9 @@ export interface PoProductOption {
   name: string;
   stockQty: number;
   costBaht?: number;
+  categoryId?: string;
+  categoryName?: string;
+  categorySortOrder?: number;
 }
 
 export const PO_STATUS_BADGE_STYLE: Record<PurchaseOrderStatus, string> = {

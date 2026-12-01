@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { useMemo } from "react";
+import { Trash2 } from "lucide-react";
 import { multiplyBaht } from "@/domain/money";
 import { formatBaht } from "@/lib/format";
 import type { PoProductOption } from "./po-ui-helpers";
+import { PoProductSearchPicker } from "./PoProductSearchPicker";
 
 export interface PoDraftLine {
   productId: string;
@@ -23,16 +24,7 @@ export function PoLineItemsEditor({
   lines: PoDraftLine[];
   onChange: (next: PoDraftLine[]) => void;
 }) {
-  const [skuSearch, setSkuSearch] = useState("");
   const selectedIds = useMemo(() => new Set(lines.map((l) => l.productId)), [lines]);
-
-  const matchedProducts = useMemo(() => {
-    const q = skuSearch.trim().toLowerCase();
-    return productOptions
-      .filter((p) => !selectedIds.has(p.id))
-      .filter((p) => !q || `${p.sku} ${p.name}`.toLowerCase().includes(q))
-      .slice(0, 8);
-  }, [productOptions, selectedIds, skuSearch]);
 
   function addProduct(prod: PoProductOption) {
     onChange([
@@ -45,7 +37,6 @@ export function PoLineItemsEditor({
         unitCostBaht: prod.costBaht ?? 0,
       },
     ]);
-    setSkuSearch("");
   }
 
   function updateLine(
@@ -61,33 +52,12 @@ export function PoLineItemsEditor({
         <label className="block text-xs font-semibold">
           เพิ่มสินค้าเข้าใบ PO (ค้นหาจาก SKU หรือชื่อสินค้า · เฉพาะสินค้าเดี่ยว)
         </label>
-        <input
-          type="search"
-          value={skuSearch}
-          onChange={(e) => setSkuSearch(e.target.value)}
-          placeholder="พิมพ์รหัส SKU เช่น SB-RM- หรือชื่อสินค้าเพื่อเลือกเพิ่ม..."
-          className="sb-input text-sm"
+        <PoProductSearchPicker
+          productOptions={productOptions}
+          selectedProductIds={selectedIds}
+          onSelectProduct={addProduct}
+          placeholder="พิมพ์รหัส SKU หรือชื่อสินค้า เช่น ริบอาย, ไก่นุ่ม, SB-BF..."
         />
-        {matchedProducts.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto p-1 rounded-xl bg-sb-bgDeep border border-sb-line">
-            {matchedProducts.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => addProduct(p)}
-                className="text-left px-2.5 py-2 rounded-lg hover:bg-sb-panel2 flex items-center justify-between gap-2 text-xs"
-              >
-                <div className="min-w-0">
-                  <span className="font-mono text-sb-pink2 font-bold">{p.sku}</span>
-                  <p className="truncate text-sb-ink">{p.name}</p>
-                </div>
-                <span className="shrink-0 inline-flex items-center gap-1 text-sb-ok font-semibold">
-                  <Plus className="w-3.5 h-3.5" /> เพิ่ม
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       <div className="rounded-xl border border-sb-line overflow-x-auto">
