@@ -38,4 +38,4 @@ COPY --from=builder /app/next.config.ts ./next.config.ts
 RUN mkdir -p /app/data
 EXPOSE 3000
 
-CMD ["sh", "-c", "npx prisma db push --skip-generate && npx tsx prisma/seed.ts && npm run start"]
+CMD ["sh", "-c", "npx prisma db push --skip-generate --accept-data-loss && npx tsx prisma/seed.ts && npm run start"]
