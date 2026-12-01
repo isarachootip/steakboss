@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Zap } from "lucide-react";
@@ -8,7 +9,6 @@ import type { PurchaseOrderSummaryDto } from "@/services/purchase-order-mapper";
 import { isOverduePo, type PoProductOption } from "./po-ui-helpers";
 import { PurchaseOrdersTable } from "./PurchaseOrdersTable";
 import { PurchaseOrderFormModal } from "./PurchaseOrderFormModal";
-import { QuickPoCreateModal } from "./QuickPoCreateModal";
 
 const STATUS_OPTIONS: readonly (PurchaseOrderStatus | "ALL")[] = [
   "ALL",
@@ -39,7 +39,6 @@ export function PurchaseOrdersManager({
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [search, setSearch] = useState("");
   const [showCreate, setShowCreate] = useState(false);
-  const [showQuickCreate, setShowQuickCreate] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
   async function refresh() {
@@ -91,9 +90,9 @@ export function PurchaseOrdersManager({
         </div>
         {canManage && (
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setShowQuickCreate(true)} className="sb-btn text-sm">
+            <Link href="/admin/purchase-orders/quick" className="sb-btn text-sm">
               <Zap className="w-4 h-4" /> เปิด Quick PO (ขอราคา SteakBoss)
-            </button>
+            </Link>
             <button type="button" onClick={() => setShowCreate(true)} className="sb-btn-dark text-sm">
               <Plus className="w-4 h-4" /> เปิดใบสั่งซื้อ (PO ปกติ)
             </button>
@@ -160,19 +159,6 @@ export function PurchaseOrdersManager({
       </div>
 
       <PurchaseOrdersTable orders={filtered} includeCost={includeCost} />
-
-      {showQuickCreate && (
-        <QuickPoCreateModal
-          productOptions={productOptions}
-          onClose={() => setShowQuickCreate(false)}
-          onSaved={async (poId, poNo) => {
-            setShowQuickCreate(false);
-            setMsg(`เปิด Quick PO ${poNo} เรียบร้อยแล้ว`);
-            await refresh();
-            router.push(`/admin/purchase-orders/${poId}`);
-          }}
-        />
-      )}
 
       {showCreate && (
         <PurchaseOrderFormModal

@@ -11,6 +11,49 @@ export type CustomerPaymentStatus =
 
 export const CORPORATE_VAT_RATE = 0.07;
 export const DEFAULT_QUICK_PO_SUPPLIER = "บริษัท SteakBoss";
+export const PO_UNIT_OPTIONS = ["ชิ้น", "แพ็ค"] as const;
+export type PoUnitOption = (typeof PO_UNIT_OPTIONS)[number];
+export const DEFAULT_QUICK_PO_UNIT: PoUnitOption = "ชิ้น";
+
+export function resolveStockDeltaPieces(
+  receivedQty: number,
+  unitLabel: string,
+  packSize?: number | null
+): number {
+  const safeQty = Math.max(0, Math.floor(receivedQty));
+  if (unitLabel.trim() === "แพ็ค" && packSize && packSize > 1) {
+    return safeQty * Math.floor(packSize);
+  }
+  return safeQty;
+}
+
+export interface QuickPoUnitSummary {
+  lineCount: number;
+  totalPieces: number;
+  totalPacks: number;
+  otherCount: number;
+}
+
+export function summarizeQuickPoUnits(
+  items: ReadonlyArray<{ orderedQty: number; unitLabel: string }>
+): QuickPoUnitSummary {
+  let totalPieces = 0;
+  let totalPacks = 0;
+  let otherCount = 0;
+  for (const item of items) {
+    const qty = Math.max(0, Math.floor(item.orderedQty || 0));
+    const unit = item.unitLabel.trim();
+    if (unit === "ชิ้น") totalPieces += qty;
+    else if (unit === "แพ็ค") totalPacks += qty;
+    else otherCount += qty;
+  }
+  return {
+    lineCount: items.length,
+    totalPieces,
+    totalPacks,
+    otherCount,
+  };
+}
 
 export interface QuickPoSellLineInput {
   orderedQty: number;

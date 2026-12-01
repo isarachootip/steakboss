@@ -3,6 +3,7 @@ import {
   resolvePurchaseOrderStatus,
   validateVoidStockAvailability,
 } from "@/domain/purchase-order";
+import { resolveStockDeltaPieces } from "@/domain/quick-po";
 import {
   mapPurchaseOrderDetail,
   PO_DETAIL_INCLUDE,
@@ -25,7 +26,14 @@ export async function voidGoodsReceipt(params: {
 
     const receipt = await tx.goodsReceipt.findUnique({
       where: { id: params.receiptId },
-      include: { items: true },
+      include: {
+        items: {
+          include: {
+            purchaseOrderItem: { select: { unitLabel: true } },
+            product: { select: { packSize: true } },
+          },
+        },
+      },
     });
     if (!receipt || receipt.purchaseOrderId !== po.id) {
       throw new Error("ไม่พบใบรับสินค้านี้ในใบสั่งซื้อ");
@@ -45,7 +53,16 @@ export async function voidGoodsReceipt(params: {
           })
         : [];
     const stockMap = new Map(products.map((p) => [p.id, p.stockQty]));
-    const stockCheck = validateVoidStockAvailability(receipt.items, stockMap);
+    const voidChecks = receipt.items.map((ri) => ({
+      productId: ri.productId,
+      skuSnapshot: ri.skuSnapshot,
+      receivedQty: resolveStockDeltaPieces(
+        ri.receivedQty,
+        ri.purchaseOrderItem?.unitLabel ?? "ชิ้น",
+        ri.product?.packSize
+      ),
+    }));
+    const stockCheck = validateVoidStockAvailability(voidChecks, stockMap);
     if (!stockCheck.ok) throw new Error(stockCheck.error);
 
     await tx.goodsReceipt.update({
@@ -80,14 +97,19 @@ export async function voidGoodsReceipt(params: {
         data: { receivedQty: nextReceived },
       });
       if (ri.productId) {
+        const stockDelta = resolveStockDeltaPieces(
+          ri.receivedQty,
+          ri.purchaseOrderItem?.unitLabel ?? "ชิ้น",
+          ri.product?.packSize
+        );
         await tx.product.update({
           where: { id: ri.productId },
-          data: { stockQty: { decrement: ri.receivedQty } },
+          data: { stockQty: { decrement: stockDelta } },
         });
         await tx.stockMovement.create({
           data: {
             productId: ri.productId,
-            deltaQty: -ri.receivedQty,
+            deltaQty: -stockDelta,
             type: "ADJUST",
             reason: `ยกเลิกใบรับ ${receipt.receiptNo} (${po.poNo}): ${params.reason}`,
             purchaseOrderNo: po.poNo,

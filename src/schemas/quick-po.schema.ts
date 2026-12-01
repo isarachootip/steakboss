@@ -20,7 +20,7 @@ export const quickPoItemInputSchema = z
   .object({
     productId: z.string().trim().min(1).optional().nullable(),
     customName: z.string().trim().max(160).optional().default(""),
-    unitLabel: z.string().trim().min(1).max(40).default("แพ็ค"),
+    unitLabel: z.string().trim().min(1).max(40).default("ชิ้น"),
     itemNote: z.string().trim().max(240).default(""),
     orderedQty: z.number().int().min(1, "จำนวนต้องอย่างน้อย 1").max(100_000),
   })

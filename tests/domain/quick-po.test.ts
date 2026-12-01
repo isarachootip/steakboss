@@ -6,6 +6,8 @@ import {
   canCustomerSubmitPoSlip,
   canSupplierSubmitPrice,
   CORPORATE_VAT_RATE,
+  resolveStockDeltaPieces,
+  summarizeQuickPoUnits,
 } from "@/domain/quick-po";
 import {
   canCancelPurchaseOrder,
@@ -108,5 +110,25 @@ describe("quick-po domain logic", () => {
       items: [{ customName: "เนื้อริบอายพิเศษ", orderedQty: 2 }],
     });
     expect(missingTaxCompany.success).toBe(false);
+  });
+
+  it("converts pack units to pieces using packSize and summarizes ชิ้น/แพ็ค counts", () => {
+    expect(resolveStockDeltaPieces(3, "ชิ้น", 5)).toBe(3);
+    expect(resolveStockDeltaPieces(2, "แพ็ค", 5)).toBe(10);
+    expect(resolveStockDeltaPieces(4, "แพ็ค", 1)).toBe(4);
+    expect(resolveStockDeltaPieces(4, "แพ็ค", null)).toBe(4);
+
+    const summary = summarizeQuickPoUnits([
+      { orderedQty: 10, unitLabel: "ชิ้น" },
+      { orderedQty: 3, unitLabel: "แพ็ค" },
+      { orderedQty: 5, unitLabel: "ชิ้น" },
+      { orderedQty: 2, unitLabel: "กก." },
+    ]);
+    expect(summary).toEqual({
+      lineCount: 4,
+      totalPieces: 15,
+      totalPacks: 3,
+      otherCount: 2,
+    });
   });
 });

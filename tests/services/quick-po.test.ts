@@ -318,4 +318,43 @@ describe("quick-po & portal services", () => {
     expect(mockTx.product.update).toHaveBeenCalledTimes(1);
     expect(mockTx.stockMovement.create).toHaveBeenCalledTimes(1);
   });
+
+  it("converts แพ็ค to pieces using packSize when receiving stock into inventory", async () => {
+    const base = makeBasePoRow({ status: "OPEN" });
+    base.items[0]!.unitLabel = "แพ็ค";
+    base.items[0]!.product = {
+      ...base.items[0]!.product!,
+      packSize: 5,
+    };
+    mockTx.purchaseOrder.findUnique.mockResolvedValue(base);
+    mockTx.goodsReceipt.findFirst.mockResolvedValue(null);
+    mockTx.goodsReceipt.create.mockResolvedValue({});
+    mockTx.purchaseOrderItem.update.mockResolvedValue({});
+    mockTx.product.update.mockResolvedValue({});
+    mockTx.stockMovement.create.mockResolvedValue({});
+    mockTx.purchaseOrder.update.mockResolvedValue(makeBasePoRow({ status: "PARTIAL" }));
+
+    await receivePurchaseOrder({
+      purchaseOrderId: "po-1",
+      input: {
+        deliveryNoteNo: "DO-2",
+        note: "",
+        items: [{ purchaseOrderItemId: "item-1", receivedQty: 2 }],
+      },
+      actorId: "admin-1",
+      includeCost: true,
+    });
+
+    expect(mockTx.product.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "prod-1" },
+        data: expect.objectContaining({ stockQty: { increment: 10 } }),
+      })
+    );
+    expect(mockTx.stockMovement.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ deltaQty: 10 }),
+      })
+    );
+  });
 });

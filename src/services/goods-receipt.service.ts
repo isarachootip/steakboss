@@ -8,6 +8,7 @@ import {
   resolvePurchaseOrderStatus,
   validateReceiptLines,
 } from "@/domain/purchase-order";
+import { resolveStockDeltaPieces } from "@/domain/quick-po";
 import type { CreateGoodsReceiptInput } from "@/schemas/purchase-order.schema";
 import {
   mapPurchaseOrderDetail,
@@ -39,7 +40,11 @@ export async function receivePurchaseOrder(params: {
   const { detail, receiptNo, poNo, hasSourceOrder } = await db.$transaction(async (tx) => {
     const po = await tx.purchaseOrder.findUnique({
       where: { id: params.purchaseOrderId },
-      include: { items: true },
+      include: {
+        items: {
+          include: { product: { select: { packSize: true } } },
+        },
+      },
     });
     if (!po) throw new Error("ไม่พบใบสั่งซื้อนี้");
     if (!canReceivePurchaseOrder(po.status)) {
@@ -103,19 +108,29 @@ export async function receivePurchaseOrder(params: {
         data: { receivedQty: newReceivedQty },
       });
       if (poItem.productId) {
+        const packSize = poItem.product?.packSize ?? 1;
+        const stockDelta = resolveStockDeltaPieces(
+          req.receivedQty,
+          poItem.unitLabel,
+          packSize
+        );
+        const unitDetail =
+          stockDelta !== req.receivedQty
+            ? ` · รับ ${req.receivedQty} แพ็ค (×${packSize} = ${stockDelta} ชิ้น)`
+            : "";
         await tx.product.update({
           where: { id: poItem.productId },
           data: {
-            stockQty: { increment: req.receivedQty },
+            stockQty: { increment: stockDelta },
             ...(poItem.unitCostBaht > 0 ? { costBaht: poItem.unitCostBaht } : {}),
           },
         });
         await tx.stockMovement.create({
           data: {
             productId: poItem.productId,
-            deltaQty: req.receivedQty,
+            deltaQty: stockDelta,
             type: "RESTOCK",
-            reason: reasonText,
+            reason: `${reasonText}${unitDetail}`,
             purchaseOrderNo: po.poNo,
             goodsReceiptNo: receiptNo,
             actorId: params.actorId,
