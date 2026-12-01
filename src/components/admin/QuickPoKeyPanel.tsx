@@ -146,13 +146,13 @@ export function QuickPoKeyPanel({
         )}
       </div>
 
-      <div className="rounded-xl bg-sb-bgDeep border border-sb-line p-2 max-h-[420px] overflow-y-auto space-y-1.5">
+      <div className="rounded-xl bg-sb-bgDeep border border-sb-line p-1.5 max-h-[460px] overflow-y-auto space-y-1">
         {!hasCategory ? (
-          <p className="py-10 text-center text-sm text-sb-mute">
+          <p className="py-10 text-center text-xs text-sb-mute">
             กรุณาคลิกเลือกหมวดหมู่สินค้าด้านบน เพื่อแสดงรายการสินค้าสำหรับ Key
           </p>
         ) : visibleProducts.length === 0 ? (
-          <p className="py-10 text-center text-sm text-sb-mute">
+          <p className="py-10 text-center text-xs text-sb-mute">
             ไม่พบสินค้าที่ตรงกับ &ldquo;{query.trim()}&rdquo; ในหมวดนี้
           </p>
         ) : (
@@ -161,48 +161,42 @@ export function QuickPoKeyPanel({
             return (
               <div
                 key={prod.id}
-                className={`rounded-lg px-3 py-2.5 border flex flex-wrap items-center justify-between gap-2 transition ${
+                className={`rounded-lg px-2.5 py-1.5 border flex items-center justify-between gap-2 transition ${
                   keyed
                     ? "bg-sb-panel border-sb-pink/50"
-                    : "bg-sb-panel/50 border-sb-line/60 hover:border-sb-line"
+                    : "bg-sb-panel/40 border-sb-line/50 hover:border-sb-line"
                 }`}
               >
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-mono text-[11px] font-bold text-sb-pink2">
-                      {prod.sku}
-                    </span>
-                    <span className="text-[11px] text-sb-mute">
-                      สต็อก {prod.stockQty} ชิ้น
-                    </span>
+                  <p className="text-xs font-semibold text-sb-ink truncate">
+                    {prod.name}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-sb-mute">
+                    <span className="font-mono text-sb-pink2/90">{prod.sku}</span>
+                    <span>· สต็อก {prod.stockQty}</span>
                     {prod.packSize && prod.packSize > 1 && (
-                      <span className="text-[11px] px-1.5 py-0.5 rounded bg-sb-panel2 text-amber-300">
-                        1 แพ็ค = {prod.packSize} ชิ้น
-                      </span>
+                      <span className="text-amber-300">· {prod.packSize}ชิ้น/แพ็ค</span>
                     )}
                     {keyed && (
-                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-sb-pink/20 text-sb-pink2 font-bold">
-                        ในยอดสั่ง: {keyed.qty} {keyed.unitLabel}
+                      <span className="px-1.5 py-0.2 rounded-full bg-sb-pink/20 text-sb-pink2 font-bold">
+                        ×{keyed.qty} {keyed.unitLabel}
                       </span>
                     )}
                   </div>
-                  <p className="text-sm font-semibold text-sb-ink mt-0.5 truncate">
-                    {prod.name}
-                  </p>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
                   {PO_UNIT_OPTIONS.map((unit) => (
                     <button
                       key={unit}
                       type="button"
                       onClick={() => onAddCatalogProduct(prod, unit)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border inline-flex items-center gap-1 transition ${
+                      className={`px-2 py-1 rounded-md text-[11px] font-bold border inline-flex items-center gap-0.5 transition ${
                         unit === "ชิ้น"
                           ? "bg-sb-panel2 border-sb-pink/50 text-sb-pink2 hover:bg-sb-pink/20"
                           : "bg-sb-panel2 border-amber-500/40 text-amber-300 hover:bg-amber-950/50"
                       }`}
                     >
-                      <Plus className="w-3.5 h-3.5" /> {unit}
+                      <Plus className="w-3 h-3" /> {unit}
                     </button>
                   ))}
                 </div>

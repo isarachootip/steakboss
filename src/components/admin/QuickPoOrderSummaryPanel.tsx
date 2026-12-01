@@ -78,103 +78,117 @@ export function QuickPoOrderSummaryPanel({
         </div>
       </div>
 
-      <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+      <div className="rounded-xl border border-sb-line bg-sb-bgDeep max-h-[460px] overflow-auto">
         {rows.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-sb-line py-10 text-center text-sm text-sb-mute">
+          <div className="py-12 text-center text-sm text-sb-mute">
             ยังไม่มีรายการ — เลือกหมวดหมู่และกดเพิ่มสินค้าจากฝั่งซ้ายได้เลยครับ
           </div>
         ) : (
-          rows.map((row, idx) => (
-            <div
-              key={row.key}
-              className="rounded-xl bg-sb-bgDeep border border-sb-line p-2.5 space-y-2"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-mono text-sb-mute">{idx + 1}.</span>
-                    <span className="font-mono text-[11px] text-sb-pink2 font-bold">
+          <table className="w-full text-xs">
+            <thead className="sticky top-0 z-10 bg-sb-panel border-b border-sb-line text-sb-mute">
+              <tr>
+                <th className="py-2 pl-2.5 pr-1 text-left w-7">#</th>
+                <th className="py-2 px-1.5 text-left">รายการสินค้า</th>
+                <th className="py-2 px-1.5 text-center w-24">จำนวน</th>
+                <th className="py-2 px-1.5 text-center w-24">หน่วย</th>
+                <th className="py-2 px-1.5 text-left w-32">หมายเหตุ</th>
+                <th className="py-2 pl-1 pr-2 text-center w-8" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-sb-line/70">
+              {rows.map((row, idx) => (
+                <tr key={row.key} className="hover:bg-sb-panel/40">
+                  <td className="py-2 pl-2.5 pr-1 font-mono text-sb-mute align-middle">
+                    {idx + 1}
+                  </td>
+                  <td className="py-2 px-1.5 align-middle min-w-[160px]">
+                    <p className="text-xs font-semibold text-sb-ink leading-snug">
+                      {row.name}
+                    </p>
+                    <p className="text-[10px] font-mono text-sb-mute">
                       {row.sku}
-                    </span>
-                    {row.unitLabel === "แพ็ค" && row.packSize && row.packSize > 1 && (
-                      <span className="text-[11px] text-amber-300">
-                        (= {row.orderedQty * row.packSize} ชิ้น)
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-sm font-semibold text-sb-ink truncate">{row.name}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onRemoveRow(row.key)}
-                  className="text-sb-orange hover:opacity-80 p-1"
-                  aria-label={`ลบ ${row.name}`}
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center rounded-lg border border-sb-line bg-sb-panel">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateRow(row.key, {
-                        orderedQty: Math.max(1, row.orderedQty - 1),
-                      })
-                    }
-                    className="px-2 py-1 text-sb-mute hover:text-sb-ink"
-                  >
-                    <Minus className="w-3.5 h-3.5" />
-                  </button>
-                  <input
-                    type="number"
-                    min={1}
-                    value={row.orderedQty}
-                    onChange={(e) =>
-                      onUpdateRow(row.key, {
-                        orderedQty: Math.max(1, Number(e.target.value)),
-                      })
-                    }
-                    className="w-14 bg-transparent text-center text-sm font-bold focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateRow(row.key, { orderedQty: row.orderedQty + 1 })
-                    }
-                    className="px-2 py-1 text-sb-mute hover:text-sb-ink"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                <div className="inline-flex rounded-lg border border-sb-line overflow-hidden">
-                  {PO_UNIT_OPTIONS.map((unit) => (
+                      {row.unitLabel === "แพ็ค" && row.packSize && row.packSize > 1 && (
+                        <span className="text-amber-300 font-sans ml-1">
+                          (= {row.orderedQty * row.packSize} ชิ้น)
+                        </span>
+                      )}
+                    </p>
+                  </td>
+                  <td className="py-2 px-1.5 align-middle">
+                    <div className="inline-flex items-center rounded-md border border-sb-line bg-sb-panel mx-auto">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateRow(row.key, {
+                            orderedQty: Math.max(1, row.orderedQty - 1),
+                          })
+                        }
+                        className="px-1.5 py-1 text-sb-mute hover:text-sb-ink"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <input
+                        type="number"
+                        min={1}
+                        value={row.orderedQty}
+                        onChange={(e) =>
+                          onUpdateRow(row.key, {
+                            orderedQty: Math.max(1, Number(e.target.value)),
+                          })
+                        }
+                        className="w-10 bg-transparent text-center text-xs font-bold focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateRow(row.key, { orderedQty: row.orderedQty + 1 })
+                        }
+                        className="px-1.5 py-1 text-sb-mute hover:text-sb-ink"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </td>
+                  <td className="py-2 px-1.5 align-middle text-center">
+                    <div className="inline-flex rounded-md border border-sb-line overflow-hidden">
+                      {PO_UNIT_OPTIONS.map((unit) => (
+                        <button
+                          key={unit}
+                          type="button"
+                          onClick={() => onUpdateRow(row.key, { unitLabel: unit })}
+                          className={`px-2 py-1 text-[11px] font-bold transition ${
+                            row.unitLabel === unit
+                              ? "bg-sb-pink text-black"
+                              : "bg-sb-panel text-sb-mute hover:text-sb-ink"
+                          }`}
+                        >
+                          {unit}
+                        </button>
+                      ))}
+                    </div>
+                  </td>
+                  <td className="py-2 px-1.5 align-middle">
+                    <input
+                      value={row.itemNote}
+                      onChange={(e) => onUpdateRow(row.key, { itemNote: e.target.value })}
+                      placeholder="หมายเหตุ..."
+                      className="sb-input text-[11px] py-1 px-2 w-full"
+                    />
+                  </td>
+                  <td className="py-2 pl-1 pr-2 align-middle text-center">
                     <button
-                      key={unit}
                       type="button"
-                      onClick={() => onUpdateRow(row.key, { unitLabel: unit })}
-                      className={`px-2.5 py-1 text-xs font-bold transition ${
-                        row.unitLabel === unit
-                          ? "bg-sb-pink text-black"
-                          : "bg-sb-panel text-sb-mute hover:text-sb-ink"
-                      }`}
+                      onClick={() => onRemoveRow(row.key)}
+                      className="text-sb-orange hover:opacity-80 p-1"
+                      aria-label={`ลบ ${row.name}`}
                     >
-                      {unit}
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
-                  ))}
-                </div>
-
-                <input
-                  value={row.itemNote}
-                  onChange={(e) => onUpdateRow(row.key, { itemNote: e.target.value })}
-                  placeholder="หมายเหตุแถวนี้..."
-                  className="sb-input text-xs py-1 flex-1 min-w-[120px]"
-                />
-              </div>
-            </div>
-          ))
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </div>
 

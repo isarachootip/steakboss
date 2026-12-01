@@ -149,8 +149,8 @@ export function QuickPoWorkspace({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-7">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div className="lg:col-span-5">
           <QuickPoKeyPanel
             productOptions={productOptions}
             keyedByProductId={keyedByProductId}
@@ -158,7 +158,7 @@ export function QuickPoWorkspace({
             onAddCustomItem={handleAddCustomItem}
           />
         </div>
-        <div className="lg:col-span-5">
+        <div className="lg:col-span-7">
           <QuickPoOrderSummaryPanel
             rows={rows}
             form={form}
