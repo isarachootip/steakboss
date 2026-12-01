@@ -3,6 +3,13 @@
 import { useMemo, useState } from "react";
 import { CheckCircle2, Lock, Send } from "lucide-react";
 import { multiplyBaht, roundBaht } from "@/domain/money";
+import {
+  formatInitialDecimal,
+  parseDecimalValue,
+  parsePositiveIntValue,
+  sanitizeDecimalInput,
+  sanitizeIntegerInput,
+} from "@/domain/numeric-input";
 import { formatBaht, formatDateTimeTH } from "@/lib/format";
 import type { SupplierPricingPortalDto } from "@/services/quick-po-supplier-portal.service";
 
@@ -16,24 +23,25 @@ export function SupplierPricingPortal({
   actorName: string;
 }) {
   const [data, setData] = useState(initialData);
-  const [prices, setPrices] = useState<Record<string, number>>(() =>
-    Object.fromEntries(initialData.items.map((it) => [it.id, it.unitCostBaht]))
+  const [prices, setPrices] = useState<Record<string, string>>(() =>
+    Object.fromEntries(initialData.items.map((it) => [it.id, formatInitialDecimal(it.unitCostBaht)]))
   );
-  const [qtys, setQtys] = useState<Record<string, number>>(() =>
-    Object.fromEntries(initialData.items.map((it) => [it.id, it.orderedQty]))
+  const [qtys, setQtys] = useState<Record<string, string>>(() =>
+    Object.fromEntries(initialData.items.map((it) => [it.id, String(it.orderedQty)]))
   );
-  const [shipping, setShipping] = useState(initialData.supplierShippingBaht);
+  const [shipping, setShipping] = useState(() => formatInitialDecimal(initialData.supplierShippingBaht));
   const [note, setNote] = useState(initialData.note);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const totalBaht = useMemo(() => {
-    const itemsSum = data.items.reduce(
-      (sum, it) => sum + roundBaht(multiplyBaht(prices[it.id] ?? 0, qtys[it.id] ?? it.orderedQty)),
-      0
-    );
-    return roundBaht(itemsSum + (shipping || 0));
+    const itemsSum = data.items.reduce((sum, it) => {
+      const unit = parseDecimalValue(prices[it.id] ?? "");
+      const qty = parsePositiveIntValue(qtys[it.id] ?? "", it.orderedQty);
+      return sum + roundBaht(multiplyBaht(unit, qty));
+    }, 0);
+    return roundBaht(itemsSum + parseDecimalValue(shipping));
   }, [data.items, prices, qtys, shipping]);
 
   async function onSubmit(e: React.FormEvent) {
@@ -47,17 +55,14 @@ export function SupplierPricingPortal({
       body: JSON.stringify({
         items: data.items.map((it) => ({
           itemId: it.id,
-          unitCostBaht: Number(prices[it.id] ?? 0),
-          orderedQty: Number(qtys[it.id] ?? it.orderedQty),
+          unitCostBaht: parseDecimalValue(prices[it.id] ?? ""),
+          orderedQty: parsePositiveIntValue(qtys[it.id] ?? "", it.orderedQty),
         })),
-        supplierShippingBaht: Number(shipping || 0),
+        supplierShippingBaht: parseDecimalValue(shipping),
         note,
       }),
     });
-    const json = (await res.json()) as {
-      portal?: SupplierPricingPortalDto;
-      error?: string;
-    };
+    const json = (await res.json()) as { portal?: SupplierPricingPortalDto; error?: string };
     setSaving(false);
     if (!res.ok || !json.portal) {
       setErr(json.error || "ส่งราคาไม่สำเร็จ");
@@ -83,9 +88,7 @@ export function SupplierPricingPortal({
           <div className="text-right text-xs text-sb-mute">
             <p>กำหนดส่ง: {new Date(data.expectedDate).toLocaleDateString("th-TH")}</p>
             {data.supplierSubmittedAt && (
-              <p className="text-sb-ok mt-1">
-                ส่งราคาล่าสุด: {formatDateTimeTH(data.supplierSubmittedAt)}
-              </p>
+              <p className="text-sb-ok mt-1">ส่งราคาล่าสุด: {formatDateTimeTH(data.supplierSubmittedAt)}</p>
             )}
           </div>
         </header>
@@ -96,7 +99,6 @@ export function SupplierPricingPortal({
             <span>ใบขอราคานี้ได้รับการอนุมัติและล็อกราคาเรียบร้อยแล้ว ไม่สามารถแก้ไขราคาเพิ่มเติมได้</span>
           </div>
         )}
-
         {msg && (
           <div className="rounded-xl bg-emerald-950/50 border border-sb-ok/50 px-4 py-3 text-sm text-sb-ok flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" /> <span>{msg}</span>
@@ -121,9 +123,11 @@ export function SupplierPricingPortal({
               </thead>
               <tbody className="divide-y divide-sb-line">
                 {data.items.map((it) => {
-                  const qty = qtys[it.id] ?? it.orderedQty;
-                  const unit = prices[it.id] ?? 0;
-                  const lineTotal = roundBaht(multiplyBaht(unit, qty));
+                  const qtyText = qtys[it.id] ?? String(it.orderedQty);
+                  const unitText = prices[it.id] ?? "";
+                  const lineTotal = roundBaht(
+                    multiplyBaht(parseDecimalValue(unitText), parsePositiveIntValue(qtyText, it.orderedQty))
+                  );
                   return (
                     <tr key={it.id}>
                       <td className="py-3 pr-2">
@@ -135,12 +139,19 @@ export function SupplierPricingPortal({
                       <td className="py-3 px-2 text-right">
                         <div className="inline-flex items-center gap-1">
                           <input
-                            type="number"
-                            min={1}
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="off"
                             disabled={data.isLocked}
-                            value={qty}
+                            value={qtyText}
                             onChange={(e) =>
-                              setQtys((p) => ({ ...p, [it.id]: Math.max(1, Number(e.target.value)) }))
+                              setQtys((p) => ({ ...p, [it.id]: sanitizeIntegerInput(e.target.value) }))
+                            }
+                            onBlur={() =>
+                              setQtys((p) => ({
+                                ...p,
+                                [it.id]: String(parsePositiveIntValue(p[it.id] ?? "", 1)),
+                              }))
                             }
                             className="sb-input text-sm text-right w-20 disabled:opacity-60"
                           />
@@ -149,20 +160,19 @@ export function SupplierPricingPortal({
                       </td>
                       <td className="py-3 px-2 text-right">
                         <input
-                          type="number"
-                          min={0}
-                          step="0.01"
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          placeholder="0"
                           disabled={data.isLocked}
-                          value={unit}
+                          value={unitText}
                           onChange={(e) =>
-                            setPrices((p) => ({ ...p, [it.id]: Math.max(0, Number(e.target.value)) }))
+                            setPrices((p) => ({ ...p, [it.id]: sanitizeDecimalInput(e.target.value) }))
                           }
                           className="sb-input text-sm text-right w-28 ml-auto disabled:opacity-60"
                         />
                       </td>
-                      <td className="py-3 pl-2 text-right font-bold text-sb-pink2">
-                        {formatBaht(lineTotal)}
-                      </td>
+                      <td className="py-3 pl-2 text-right font-bold text-sb-pink2">{formatBaht(lineTotal)}</td>
                     </tr>
                   );
                 })}
@@ -174,12 +184,13 @@ export function SupplierPricingPortal({
             <label className="space-y-1">
               <span className="text-sb-mute">ค่าขนส่ง / ค่าจัดส่ง (บาท)</span>
               <input
-                type="number"
-                min={0}
-                step="0.01"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0"
                 disabled={data.isLocked}
                 value={shipping}
-                onChange={(e) => setShipping(Math.max(0, Number(e.target.value)))}
+                onChange={(e) => setShipping(sanitizeDecimalInput(e.target.value))}
                 className="sb-input text-sm text-right disabled:opacity-60"
               />
             </label>
