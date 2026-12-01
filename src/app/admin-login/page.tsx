@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -47,23 +48,24 @@ export default function AdminLoginPage() {
 
         <form onSubmit={onSubmit} className="space-y-4">
           <label className="block space-y-1.5 text-sm font-semibold">
-            <span>อีเมลพนักงาน</span>
+            <span>อีเมล หรือ ชื่อผู้ใช้พนักงาน</span>
             <input
-              type="email"
+              type="text"
               required
+              autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              placeholder="sysadmin หรือ owner@steakboss.local"
               className="sb-input"
             />
           </label>
           <label className="block space-y-1.5 text-sm font-semibold">
             <span>รหัสผ่าน</span>
-            <input
-              type="password"
+            <PasswordInput
               required
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="sb-input"
             />
           </label>
           {error && <p className="text-sm text-red-400">{error}</p>}

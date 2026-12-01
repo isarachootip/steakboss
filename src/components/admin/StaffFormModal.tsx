@@ -4,6 +4,7 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import { STAFF_ROLE_META } from "@/domain/staff-policy";
 import type { StaffMemberDto, StaffRole } from "@/schemas/staff.schema";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 export function StaffFormModal({
   member,
@@ -63,6 +64,8 @@ export function StaffFormModal({
         return;
       }
       onSaved(data.member, !member);
+    } catch {
+      setErr("การเชื่อมต่อขัดข้อง กรุณาลองใหม่อีกครั้ง");
     } finally {
       setSaving(false);
     }
@@ -150,14 +153,15 @@ export function StaffFormModal({
                 ? "ตั้งรหัสผ่านใหม่ (เว้นว่างหากไม่ต้องการเปลี่ยน)"
                 : "รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)"}
             </span>
-            <input
-              type="password"
+            <PasswordInput
               required={!member}
-              minLength={member ? undefined : 6}
+              minLength={member ? (password.trim().length > 0 ? 6 : undefined) : 6}
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={member ? "••••••••" : "อย่างน้อย 6 ตัวอักษร"}
-              className="sb-input mt-1 text-sm"
+              placeholder={member ? "เว้นว่างหากไม่เปลี่ยนรหัสผ่าน" : "อย่างน้อย 6 ตัวอักษร"}
+              wrapperClassName="mt-1"
+              className="text-sm"
             />
           </label>
 

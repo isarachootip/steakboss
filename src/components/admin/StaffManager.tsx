@@ -3,9 +3,19 @@
 import { useState } from "react";
 import { Plus, ShieldCheck } from "lucide-react";
 import { STAFF_ROLE_META } from "@/domain/staff-policy";
-import type { StaffMemberDto } from "@/schemas/staff.schema";
+import type { StaffMemberDto, StaffRole } from "@/schemas/staff.schema";
 import { StaffFormModal } from "./StaffFormModal";
 import { StaffMemberRowCard } from "./StaffMemberRowCard";
+
+const ROLE_ORDER: Record<StaffRole, number> = {
+  OWNER: 0,
+  ADMIN: 1,
+  PACKER: 2,
+};
+
+function sortByRole(list: StaffMemberDto[]): StaffMemberDto[] {
+  return [...list].sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role]);
+}
 
 export function StaffManager({
   initialStaff,
@@ -40,6 +50,8 @@ export function StaffManager({
           ? `เปิดใช้งานบัญชี "${data.member.name}" แล้ว`
           : `ระงับการใช้งานบัญชี "${data.member.name}" แล้ว`
       );
+    } catch {
+      setNotice("การเชื่อมต่อขัดข้อง ไม่สามารถอัปเดตสถานะได้");
     } finally {
       setBusyId(null);
     }
@@ -62,6 +74,8 @@ export function StaffManager({
       }
       setStaff((prev) => prev.filter((m) => m.id !== member.id));
       setNotice(`ลบบัญชี "${member.name}" เรียบร้อยแล้ว`);
+    } catch {
+      setNotice("การเชื่อมต่อขัดข้อง ไม่สามารถลบบัญชีพนักงานได้");
     } finally {
       setBusyId(null);
     }
@@ -127,7 +141,9 @@ export function StaffManager({
           }}
           onSaved={(saved, isNew) => {
             setStaff((prev) =>
-              isNew ? [...prev, saved] : prev.map((m) => (m.id === saved.id ? saved : m))
+              sortByRole(
+                isNew ? [...prev, saved] : prev.map((m) => (m.id === saved.id ? saved : m))
+              )
             );
             setCreating(false);
             setEditing(null);

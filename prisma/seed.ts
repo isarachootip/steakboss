@@ -229,6 +229,12 @@ async function main() {
 
   const accounts = [
     {
+      email: "sysadmin@steakboss.local",
+      name: "ผู้ดูแลระบบ (Sysadmin)",
+      role: "OWNER",
+      pass: process.env.SYSADMIN_PASSWORD?.trim() || "Oil10041969*",
+    },
+    {
       email: "owner@steakboss.local",
       name: "เจ้าของร้าน Steakboss",
       role: "OWNER",

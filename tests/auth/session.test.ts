@@ -5,10 +5,43 @@ import { checkRateLimit, clearRateLimitBucket } from "@/lib/rate-limit";
 import { loginRequestSchema } from "@/schemas/auth.schema";
 
 describe("auth security utilities", () => {
-  it("hashes and verifies passwords with scrypt", () => {
+  it("hashes and verifies passwords with scrypt including special characters", () => {
     const hash = hashPassword("boss1234");
     expect(verifyPassword("boss1234", hash)).toBe(true);
     expect(verifyPassword("wrong", hash)).toBe(false);
+
+    const sysadminHash = hashPassword("Oil10041969*");
+    expect(verifyPassword("Oil10041969*", sysadminHash)).toBe(true);
+    expect(verifyPassword("Oil10041969", sysadminHash)).toBe(false);
+  });
+
+  it("accepts both bare staff username (sysadmin) and full email in staff login schema", () => {
+    const bareUser = loginRequestSchema.safeParse({
+      mode: "staff",
+      email: "  SysAdmin ",
+      password: "Oil10041969*",
+    });
+    expect(bareUser.success).toBe(true);
+    if (bareUser.success) {
+      expect(bareUser.data.email).toBe("sysadmin@steakboss.local");
+    }
+
+    const fullEmail = loginRequestSchema.safeParse({
+      mode: "staff",
+      email: "sysadmin@steakboss.local",
+      password: "Oil10041969*",
+    });
+    expect(fullEmail.success).toBe(true);
+    if (fullEmail.success) {
+      expect(fullEmail.data.email).toBe("sysadmin@steakboss.local");
+    }
+
+    const invalidIdentifier = loginRequestSchema.safeParse({
+      mode: "staff",
+      email: "not valid@@email",
+      password: "Oil10041969*",
+    });
+    expect(invalidIdentifier.success).toBe(false);
   });
 
   it("signs and verifies session tokens and rejects tampering or expiry", () => {

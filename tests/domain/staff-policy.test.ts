@@ -37,6 +37,21 @@ describe("staff schemas & RBAC guard policy", () => {
     if (blankPasswordUpdate.success) {
       expect(blankPasswordUpdate.data.password).toBeUndefined();
     }
+
+    const strongPasswordUpdate = updateStaffSchema.safeParse({
+      name: "ผู้ดูแลระบบ (Sysadmin)",
+      email: "sysadmin@steakboss.local",
+      password: "Oil10041969*",
+    });
+    expect(strongPasswordUpdate.success).toBe(true);
+    if (strongPasswordUpdate.success) {
+      expect(strongPasswordUpdate.data.password).toBe("Oil10041969*");
+    }
+
+    const shortPasswordUpdate = updateStaffSchema.safeParse({
+      password: "12345",
+    });
+    expect(shortPasswordUpdate.success).toBe(false);
   });
 
   it("blocks self-demotion, self-deactivation, and losing the last active OWNER", () => {
