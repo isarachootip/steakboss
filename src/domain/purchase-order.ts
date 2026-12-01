@@ -1,6 +1,9 @@
 import { multiplyBaht, roundBaht } from "./money";
 
 export type PurchaseOrderStatus =
+  | "WAITING_SUPPLIER_PRICE"
+  | "PRICE_SUBMITTED"
+  | "WAITING_CUSTOMER_PAYMENT"
   | "PENDING_APPROVAL"
   | "OPEN"
   | "PARTIAL"
@@ -11,6 +14,9 @@ export type PurchaseOrderStatus =
 export type GoodsReceiptStatus = "POSTED" | "VOIDED";
 
 export const PO_STATUS_LABELS: Record<PurchaseOrderStatus, string> = {
+  WAITING_SUPPLIER_PRICE: "รอ SteakBoss ใส่ราคา",
+  PRICE_SUBMITTED: "ได้รับราคาแล้ว (รออนุมัติ)",
+  WAITING_CUSTOMER_PAYMENT: "รอลูกค้าชำระเงิน",
   PENDING_APPROVAL: "รออนุมัติสั่งซื้อ",
   OPEN: "รอรับสินค้า",
   PARTIAL: "รับบางส่วน",
@@ -43,7 +49,7 @@ export interface ReceiptLineRequest {
 }
 
 export interface VoidItemCheck {
-  productId: string;
+  productId: string | null;
   skuSnapshot: string;
   receivedQty: number;
 }
@@ -106,7 +112,14 @@ export function canEditPurchaseOrder(status: string, receiptCount: number): bool
 }
 
 export function canCancelPurchaseOrder(status: string, hasReceived: boolean): boolean {
-  return (status === "PENDING_APPROVAL" || status === "OPEN") && !hasReceived;
+  return (
+    (status === "WAITING_SUPPLIER_PRICE" ||
+      status === "PRICE_SUBMITTED" ||
+      status === "WAITING_CUSTOMER_PAYMENT" ||
+      status === "PENDING_APPROVAL" ||
+      status === "OPEN") &&
+    !hasReceived
+  );
 }
 
 export function buildAutoPoNote(
@@ -166,6 +179,7 @@ export function validateVoidStockAvailability(
   currentStockByProductId: ReadonlyMap<string, number>
 ): ValidationResult {
   for (const item of receiptItems) {
+    if (!item.productId) continue;
     const currentStock = currentStockByProductId.get(item.productId) ?? 0;
     if (currentStock < item.receivedQty) {
       return {

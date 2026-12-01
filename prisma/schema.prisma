@@ -108,23 +108,52 @@ model StockMovement {
 }
 
 model PurchaseOrder {
-  id            String              @id @default(cuid())
-  poNo          String              @unique
-  supplierName  String              @default("โรงงานอ่างทอง")
-  status        String              @default("OPEN") // PENDING_APPROVAL | OPEN | PARTIAL | RECEIVED | SHORT_CLOSED | CANCELLED
-  expectedDate  DateTime
-  note          String              @default("")
-  totalCostBaht Float               @default(0)
-  createdById   String
-  sourceOrderId String?             @unique
-  approvedById  String?
-  approvedAt    DateTime?
-  closedAt      DateTime?
-  createdAt     DateTime            @default(now())
-  updatedAt     DateTime            @updatedAt
-  sourceOrder   Order?              @relation(fields: [sourceOrderId], references: [id], onDelete: SetNull)
-  items         PurchaseOrderItem[]
-  receipts      GoodsReceipt[]
+  id                        String              @id @default(cuid())
+  poNo                      String              @unique
+  poMode                    String              @default("STANDARD") // STANDARD | QUICK_QUOTE
+  supplierName              String              @default("โรงงานอ่างทอง")
+  status                    String              @default("OPEN") // WAITING_SUPPLIER_PRICE | PRICE_SUBMITTED | WAITING_CUSTOMER_PAYMENT | PENDING_APPROVAL | OPEN | PARTIAL | RECEIVED | SHORT_CLOSED | CANCELLED
+  expectedDate              DateTime
+  note                      String              @default("")
+  totalCostBaht             Float               @default(0)
+  supplierShippingBaht      Float               @default(0)
+  supplierPricingToken      String?             @unique
+  supplierPricingLockedAt   DateTime?
+  supplierSubmittedByUserId String?
+  supplierSubmittedByName   String?
+  supplierSubmittedAt       DateTime?
+  customerName              String              @default("")
+  customerPhone             String              @default("")
+  customerType              String              @default("INDIVIDUAL") // INDIVIDUAL | CORPORATE
+  taxCompanyName            String              @default("")
+  taxId                     String              @default("")
+  taxAddress                String              @default("")
+  vatRate                   Float               @default(0)
+  customerSubtotalBaht      Float               @default(0)
+  customerShippingBaht      Float               @default(0)
+  customerDiscountBaht      Float               @default(0)
+  vatAmountBaht             Float               @default(0)
+  customerTotalBaht         Float               @default(0)
+  customerPaymentToken      String?             @unique
+  customerPaymentStatus     String              @default("NONE") // NONE | PENDING | SLIP_SUBMITTED | VERIFIED | REJECTED
+  customerSlipUrl           String?
+  customerSlipHash          String?             @unique
+  customerSlipTransRef      String?             @unique
+  customerSlipProvider      String?
+  customerSlipRejectReason  String?
+  customerPaidByUserId      String?
+  customerPaidByName        String?
+  customerPaidAt            DateTime?
+  createdById               String
+  sourceOrderId             String?             @unique
+  approvedById              String?
+  approvedAt                DateTime?
+  closedAt                  DateTime?
+  createdAt                 DateTime            @default(now())
+  updatedAt                 DateTime            @updatedAt
+  sourceOrder               Order?              @relation(fields: [sourceOrderId], references: [id], onDelete: SetNull)
+  items                     PurchaseOrderItem[]
+  receipts                  GoodsReceipt[]
 
   @@index([status, expectedDate])
   @@index([createdAt])
@@ -133,15 +162,19 @@ model PurchaseOrder {
 model PurchaseOrderItem {
   id                  String             @id @default(cuid())
   purchaseOrderId     String
-  productId           String
+  productId           String?
   skuSnapshot         String
   productNameSnapshot String
+  unitLabel           String             @default("แพ็ค")
+  itemNote            String             @default("")
   orderedQty          Int
   receivedQty         Int                @default(0)
   unitCostBaht        Float              @default(0)
   lineTotalBaht       Float              @default(0)
+  sellUnitPriceBaht   Float              @default(0)
+  sellLineTotalBaht   Float              @default(0)
   purchaseOrder       PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
-  product             Product            @relation(fields: [productId], references: [id])
+  product             Product?           @relation(fields: [productId], references: [id])
   receiptItems        GoodsReceiptItem[]
 
   @@unique([purchaseOrderId, productId])
@@ -170,13 +203,13 @@ model GoodsReceiptItem {
   id                  String            @id @default(cuid())
   goodsReceiptId      String
   purchaseOrderItemId String
-  productId           String
+  productId           String?
   skuSnapshot         String
   receivedQty         Int
   unitCostBaht        Float             @default(0)
   goodsReceipt        GoodsReceipt      @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
   purchaseOrderItem   PurchaseOrderItem @relation(fields: [purchaseOrderItemId], references: [id], onDelete: Cascade)
-  product             Product           @relation(fields: [productId], references: [id])
+  product             Product?          @relation(fields: [productId], references: [id])
 
   @@index([productId])
 }

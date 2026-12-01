@@ -4,6 +4,11 @@ import type {
   PurchaseOrderStatus,
 } from "@/domain/purchase-order";
 import type {
+  CustomerPaymentStatus,
+  CustomerType,
+  PoMode,
+} from "@/domain/quick-po";
+import type {
   PurchaseOrderDetailDto,
   PurchaseOrderSummaryDto,
 } from "./purchase-order-types";
@@ -70,8 +75,34 @@ export type PoDetailRow = Prisma.PurchaseOrderGetPayload<{
   include: typeof PO_DETAIL_INCLUDE;
 }>;
 
-export function mapPurchaseOrderSummary(
-  row: PoListRow,
+function mapSummaryBase(
+  row: Pick<
+    PoListRow,
+    | "id"
+    | "poNo"
+    | "poMode"
+    | "supplierName"
+    | "status"
+    | "expectedDate"
+    | "note"
+    | "totalCostBaht"
+    | "supplierShippingBaht"
+    | "customerName"
+    | "customerPhone"
+    | "customerType"
+    | "vatRate"
+    | "vatAmountBaht"
+    | "customerTotalBaht"
+    | "customerPaymentStatus"
+    | "items"
+    | "createdById"
+    | "approvedById"
+    | "approvedAt"
+    | "sourceOrder"
+    | "closedAt"
+    | "createdAt"
+  >,
+  receiptCount: number,
   includeCost: boolean
 ): PurchaseOrderSummaryDto {
   const totalOrderedQty = row.items.reduce((s, i) => s + i.orderedQty, 0);
@@ -79,15 +110,28 @@ export function mapPurchaseOrderSummary(
   return {
     id: row.id,
     poNo: row.poNo,
+    poMode: row.poMode as PoMode,
     supplierName: row.supplierName,
     status: row.status as PurchaseOrderStatus,
     expectedDate: row.expectedDate.toISOString(),
     note: row.note,
-    ...(includeCost ? { totalCostBaht: row.totalCostBaht } : {}),
+    ...(includeCost
+      ? {
+          totalCostBaht: row.totalCostBaht,
+          supplierShippingBaht: row.supplierShippingBaht,
+        }
+      : {}),
+    customerName: row.customerName,
+    customerPhone: row.customerPhone,
+    customerType: row.customerType as CustomerType,
+    vatRate: row.vatRate,
+    vatAmountBaht: row.vatAmountBaht,
+    customerTotalBaht: row.customerTotalBaht,
+    customerPaymentStatus: row.customerPaymentStatus as CustomerPaymentStatus,
     totalOrderedQty,
     totalReceivedQty,
     lineCount: row.items.length,
-    receiptCount: row._count.receipts,
+    receiptCount,
     skuList: row.items.map((i) => i.skuSnapshot),
     createdById: row.createdById,
     approvedById: row.approvedById,
@@ -98,42 +142,57 @@ export function mapPurchaseOrderSummary(
   };
 }
 
+export function mapPurchaseOrderSummary(
+  row: PoListRow,
+  includeCost: boolean
+): PurchaseOrderSummaryDto {
+  return mapSummaryBase(row, row._count.receipts, includeCost);
+}
+
 export function mapPurchaseOrderDetail(
   row: PoDetailRow,
   includeCost: boolean
 ): PurchaseOrderDetailDto {
-  const totalOrderedQty = row.items.reduce((s, i) => s + i.orderedQty, 0);
-  const totalReceivedQty = row.items.reduce((s, i) => s + i.receivedQty, 0);
   return {
-    id: row.id,
-    poNo: row.poNo,
-    supplierName: row.supplierName,
-    status: row.status as PurchaseOrderStatus,
-    expectedDate: row.expectedDate.toISOString(),
-    note: row.note,
-    ...(includeCost ? { totalCostBaht: row.totalCostBaht } : {}),
-    totalOrderedQty,
-    totalReceivedQty,
-    lineCount: row.items.length,
-    receiptCount: row.receipts.length,
-    skuList: row.items.map((i) => i.skuSnapshot),
-    createdById: row.createdById,
-    approvedById: row.approvedById,
-    approvedAt: row.approvedAt ? row.approvedAt.toISOString() : null,
-    sourceOrder: row.sourceOrder,
-    closedAt: row.closedAt ? row.closedAt.toISOString() : null,
-    createdAt: row.createdAt.toISOString(),
+    ...mapSummaryBase(row, row.receipts.length, includeCost),
+    supplierPricingToken: row.supplierPricingToken,
+    supplierPricingLockedAt: row.supplierPricingLockedAt
+      ? row.supplierPricingLockedAt.toISOString()
+      : null,
+    supplierSubmittedByName: row.supplierSubmittedByName,
+    supplierSubmittedAt: row.supplierSubmittedAt
+      ? row.supplierSubmittedAt.toISOString()
+      : null,
+    taxCompanyName: row.taxCompanyName,
+    taxId: row.taxId,
+    taxAddress: row.taxAddress,
+    customerSubtotalBaht: row.customerSubtotalBaht,
+    customerShippingBaht: row.customerShippingBaht,
+    customerDiscountBaht: row.customerDiscountBaht,
+    customerPaymentToken: row.customerPaymentToken,
+    customerSlipUrl: row.customerSlipUrl,
+    customerSlipProvider: row.customerSlipProvider,
+    customerSlipRejectReason: row.customerSlipRejectReason,
+    customerPaidByName: row.customerPaidByName,
+    customerPaidAt: row.customerPaidAt ? row.customerPaidAt.toISOString() : null,
     items: row.items.map((item) => ({
       id: item.id,
       productId: item.productId,
       skuSnapshot: item.skuSnapshot,
       productNameSnapshot: item.productNameSnapshot,
+      unitLabel: item.unitLabel,
+      itemNote: item.itemNote,
       orderedQty: item.orderedQty,
       receivedQty: item.receivedQty,
       remainingQty: Math.max(0, item.orderedQty - item.receivedQty),
-      currentStockQty: item.product.stockQty,
+      currentStockQty: item.product?.stockQty ?? null,
       ...(includeCost
-        ? { unitCostBaht: item.unitCostBaht, lineTotalBaht: item.lineTotalBaht }
+        ? {
+            unitCostBaht: item.unitCostBaht,
+            lineTotalBaht: item.lineTotalBaht,
+            sellUnitPriceBaht: item.sellUnitPriceBaht,
+            sellLineTotalBaht: item.sellLineTotalBaht,
+          }
         : {}),
     })),
     receipts: row.receipts.map((rec) => ({

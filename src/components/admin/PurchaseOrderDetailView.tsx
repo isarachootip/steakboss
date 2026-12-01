@@ -4,12 +4,14 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowLeft, Ban, CheckCircle2, PackageCheck, Pencil, Printer } from "lucide-react";
 import {
+  canCancelPurchaseOrder,
   canEditPurchaseOrder,
   canReceivePurchaseOrder,
 } from "@/domain/purchase-order";
 import type { PurchaseOrderDetailDto } from "@/services/purchase-order-mapper";
 import type { PoProductOption } from "./po-ui-helpers";
 import { PoApprovalBanner } from "./PoApprovalBanner";
+import { QuickPoWorkflowPanel } from "./QuickPoWorkflowPanel";
 import { PurchaseOrderDocumentCard } from "./PurchaseOrderDocumentCard";
 import { PurchaseOrderFormModal } from "./PurchaseOrderFormModal";
 import { GoodsReceiptModal } from "./GoodsReceiptModal";
@@ -34,8 +36,14 @@ export function PurchaseOrderDetailView({
   const [busyAction, setBusyAction] = useState(false);
 
   const canReceive = canReceivePurchaseOrder(order.status);
-  const canEdit = canManage && canEditPurchaseOrder(order.status, order.receiptCount);
-  const canCancel = canManage && order.status === "OPEN" && order.totalReceivedQty === 0;
+  const canEdit =
+    canManage &&
+    order.poMode !== "QUICK_QUOTE" &&
+    canEditPurchaseOrder(order.status, order.receiptCount);
+  const canCancel =
+    canManage &&
+    canCancelPurchaseOrder(order.status, order.totalReceivedQty > 0) &&
+    order.status !== "PENDING_APPROVAL";
   const canShortClose = canManage && (order.status === "OPEN" || order.status === "PARTIAL");
 
   async function reloadOrder() {
@@ -144,6 +152,15 @@ export function PurchaseOrderDetailView({
           {err}
         </div>
       )}
+
+      <QuickPoWorkflowPanel
+        order={order}
+        canManage={canManage}
+        onUpdated={(updated, m) => {
+          setOrder(updated);
+          setMsg(m);
+        }}
+      />
 
       <PoApprovalBanner
         order={order}

@@ -102,24 +102,26 @@ export async function receivePurchaseOrder(params: {
         where: { id: poItem.id },
         data: { receivedQty: newReceivedQty },
       });
-      await tx.product.update({
-        where: { id: poItem.productId },
-        data: {
-          stockQty: { increment: req.receivedQty },
-          ...(poItem.unitCostBaht > 0 ? { costBaht: poItem.unitCostBaht } : {}),
-        },
-      });
-      await tx.stockMovement.create({
-        data: {
-          productId: poItem.productId,
-          deltaQty: req.receivedQty,
-          type: "RESTOCK",
-          reason: reasonText,
-          purchaseOrderNo: po.poNo,
-          goodsReceiptNo: receiptNo,
-          actorId: params.actorId,
-        },
-      });
+      if (poItem.productId) {
+        await tx.product.update({
+          where: { id: poItem.productId },
+          data: {
+            stockQty: { increment: req.receivedQty },
+            ...(poItem.unitCostBaht > 0 ? { costBaht: poItem.unitCostBaht } : {}),
+          },
+        });
+        await tx.stockMovement.create({
+          data: {
+            productId: poItem.productId,
+            deltaQty: req.receivedQty,
+            type: "RESTOCK",
+            reason: reasonText,
+            purchaseOrderNo: po.poNo,
+            goodsReceiptNo: receiptNo,
+            actorId: params.actorId,
+          },
+        });
+      }
     }
 
     const nextStatus = resolvePurchaseOrderStatus(Array.from(nextProgress.values()));

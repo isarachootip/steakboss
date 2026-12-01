@@ -2,15 +2,19 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { Plus, Zap } from "lucide-react";
 import { PO_STATUS_LABELS, type PurchaseOrderStatus } from "@/domain/purchase-order";
 import type { PurchaseOrderSummaryDto } from "@/services/purchase-order-mapper";
 import { isOverduePo, type PoProductOption } from "./po-ui-helpers";
 import { PurchaseOrdersTable } from "./PurchaseOrdersTable";
 import { PurchaseOrderFormModal } from "./PurchaseOrderFormModal";
+import { QuickPoCreateModal } from "./QuickPoCreateModal";
 
 const STATUS_OPTIONS: readonly (PurchaseOrderStatus | "ALL")[] = [
   "ALL",
+  "WAITING_SUPPLIER_PRICE",
+  "PRICE_SUBMITTED",
+  "WAITING_CUSTOMER_PAYMENT",
   "PENDING_APPROVAL",
   "OPEN",
   "PARTIAL",
@@ -35,6 +39,7 @@ export function PurchaseOrdersManager({
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [search, setSearch] = useState("");
   const [showCreate, setShowCreate] = useState(false);
+  const [showQuickCreate, setShowQuickCreate] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
   async function refresh() {
@@ -85,9 +90,14 @@ export function PurchaseOrdersManager({
           </p>
         </div>
         {canManage && (
-          <button type="button" onClick={() => setShowCreate(true)} className="sb-btn text-sm">
-            <Plus className="w-4 h-4" /> เปิดใบสั่งซื้อ (PO)
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setShowQuickCreate(true)} className="sb-btn text-sm">
+              <Zap className="w-4 h-4" /> เปิด Quick PO (ขอราคา SteakBoss)
+            </button>
+            <button type="button" onClick={() => setShowCreate(true)} className="sb-btn-dark text-sm">
+              <Plus className="w-4 h-4" /> เปิดใบสั่งซื้อ (PO ปกติ)
+            </button>
+          </div>
         )}
       </div>
 
@@ -150,6 +160,19 @@ export function PurchaseOrdersManager({
       </div>
 
       <PurchaseOrdersTable orders={filtered} includeCost={includeCost} />
+
+      {showQuickCreate && (
+        <QuickPoCreateModal
+          productOptions={productOptions}
+          onClose={() => setShowQuickCreate(false)}
+          onSaved={async (poId, poNo) => {
+            setShowQuickCreate(false);
+            setMsg(`เปิด Quick PO ${poNo} เรียบร้อยแล้ว`);
+            await refresh();
+            router.push(`/admin/purchase-orders/${poId}`);
+          }}
+        />
+      )}
 
       {showCreate && (
         <PurchaseOrderFormModal

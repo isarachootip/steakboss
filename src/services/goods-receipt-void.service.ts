@@ -34,10 +34,16 @@ export async function voidGoodsReceipt(params: {
       throw new Error("ใบรับสินค้านี้ถูกยกเลิกไปแล้ว");
     }
 
-    const products = await tx.product.findMany({
-      where: { id: { in: receipt.items.map((i) => i.productId) } },
-      select: { id: true, stockQty: true },
-    });
+    const trackedProductIds = receipt.items
+      .map((i) => i.productId)
+      .filter((id): id is string => Boolean(id));
+    const products =
+      trackedProductIds.length > 0
+        ? await tx.product.findMany({
+            where: { id: { in: trackedProductIds } },
+            select: { id: true, stockQty: true },
+          })
+        : [];
     const stockMap = new Map(products.map((p) => [p.id, p.stockQty]));
     const stockCheck = validateVoidStockAvailability(receipt.items, stockMap);
     if (!stockCheck.ok) throw new Error(stockCheck.error);
@@ -73,21 +79,23 @@ export async function voidGoodsReceipt(params: {
         where: { id: ri.purchaseOrderItemId },
         data: { receivedQty: nextReceived },
       });
-      await tx.product.update({
-        where: { id: ri.productId },
-        data: { stockQty: { decrement: ri.receivedQty } },
-      });
-      await tx.stockMovement.create({
-        data: {
-          productId: ri.productId,
-          deltaQty: -ri.receivedQty,
-          type: "ADJUST",
-          reason: `ยกเลิกใบรับ ${receipt.receiptNo} (${po.poNo}): ${params.reason}`,
-          purchaseOrderNo: po.poNo,
-          goodsReceiptNo: receipt.receiptNo,
-          actorId: params.actorId,
-        },
-      });
+      if (ri.productId) {
+        await tx.product.update({
+          where: { id: ri.productId },
+          data: { stockQty: { decrement: ri.receivedQty } },
+        });
+        await tx.stockMovement.create({
+          data: {
+            productId: ri.productId,
+            deltaQty: -ri.receivedQty,
+            type: "ADJUST",
+            reason: `ยกเลิกใบรับ ${receipt.receiptNo} (${po.poNo}): ${params.reason}`,
+            purchaseOrderNo: po.poNo,
+            goodsReceiptNo: receipt.receiptNo,
+            actorId: params.actorId,
+          },
+        });
+      }
     }
 
     const nextStatus = resolvePurchaseOrderStatus(Array.from(nextProgress.values()));

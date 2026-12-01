@@ -26,13 +26,15 @@ export function PurchaseOrderFormModal({
   const [note, setNote] = useState(target?.note ?? "");
   const [lines, setLines] = useState<PoDraftLine[]>(
     target
-      ? target.items.map((item) => ({
-          productId: item.productId,
-          sku: item.skuSnapshot,
-          name: item.productNameSnapshot,
-          orderedQty: item.orderedQty,
-          unitCostBaht: item.unitCostBaht ?? 0,
-        }))
+      ? target.items
+          .filter((item): item is typeof item & { productId: string } => Boolean(item.productId))
+          .map((item) => ({
+            productId: item.productId,
+            sku: item.skuSnapshot,
+            name: item.productNameSnapshot,
+            orderedQty: item.orderedQty,
+            unitCostBaht: item.unitCostBaht ?? 0,
+          }))
       : []
   );
   const [err, setErr] = useState<string | null>(null);

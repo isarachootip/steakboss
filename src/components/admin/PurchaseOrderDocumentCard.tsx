@@ -81,8 +81,16 @@ export function PurchaseOrderDocumentCard({
                     {item.skuSnapshot}
                   </span>
                 </td>
-                <td className="py-3 pr-3 font-semibold">{item.productNameSnapshot}</td>
-                <td className="py-3 pr-3 text-right font-bold">{item.orderedQty}</td>
+                <td className="py-3 pr-3 font-semibold">
+                  <div>{item.productNameSnapshot}</div>
+                  {item.itemNote && (
+                    <div className="text-xs text-sb-mute font-normal">{item.itemNote}</div>
+                  )}
+                </td>
+                <td className="py-3 pr-3 text-right font-bold">
+                  {item.orderedQty}{" "}
+                  <span className="text-xs font-normal text-sb-mute">{item.unitLabel}</span>
+                </td>
                 <td className="py-3 pr-3 text-right font-bold text-sb-ok">{item.receivedQty}</td>
                 <td className="py-3 pr-3 text-right font-bold text-amber-300">{item.remainingQty}</td>
                 <td className="py-3 pr-3 text-right text-sb-mute">{item.currentStockQty ?? "–"}</td>
