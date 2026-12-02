@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getSession, type UserRole } from "@/lib/auth/session";
+import { listCategories } from "@/services/settings.service";
 import type { PoProductOption } from "@/components/admin/po-ui-helpers";
 import { QuickPoWorkspace } from "@/components/admin/QuickPoWorkspace";
 
@@ -20,20 +21,23 @@ export default async function AdminQuickPurchaseOrderPage() {
     redirect("/admin/purchase-orders");
   }
 
-  const rawProducts = await db.product.findMany({
-    where: { isBundle: false },
-    select: {
-      id: true,
-      sku: true,
-      name: true,
-      stockQty: true,
-      packSize: true,
-      costBaht: true,
-      wholesalePriceBaht: true,
-      category: { select: { id: true, name: true, sortOrder: true } },
-    },
-    orderBy: [{ sku: "asc" }],
-  });
+  const [rawProducts, rawCategories] = await Promise.all([
+    db.product.findMany({
+      where: { isBundle: false },
+      select: {
+        id: true,
+        sku: true,
+        name: true,
+        stockQty: true,
+        packSize: true,
+        costBaht: true,
+        wholesalePriceBaht: true,
+        category: { select: { id: true, name: true, sortOrder: true } },
+      },
+      orderBy: [{ sku: "asc" }],
+    }),
+    listCategories(),
+  ]);
 
   const productOptions: PoProductOption[] = rawProducts.map((p) => ({
     id: p.id,
@@ -48,5 +52,13 @@ export default async function AdminQuickPurchaseOrderPage() {
     categorySortOrder: p.category.sortOrder,
   }));
 
-  return <QuickPoWorkspace productOptions={productOptions} />;
+  const categories = rawCategories.map((c) => ({
+    id: c.id,
+    slug: c.slug,
+    name: c.name,
+  }));
+
+  return (
+    <QuickPoWorkspace productOptions={productOptions} categories={categories} />
+  );
 }

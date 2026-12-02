@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import type { PoUnitOption } from "@/domain/quick-po";
-import type { PurchaseOrderDetailDto } from "@/services/purchase-order-mapper";
 import type { PoProductOption } from "./po-ui-helpers";
 import {
   adjustCatalogDraftQty,
@@ -19,6 +18,8 @@ import {
   type QuickOrderDraftRow,
   type QuickPoCustomerForm,
 } from "./quick-po-draft-types";
+import { requestCreateQuickPo } from "./quick-po-api";
+import type { QuickPoCategoryItem } from "./QuickPoCustomItemForm";
 import { QuickPoKeyPanel } from "./QuickPoKeyPanel";
 import { QuickPoOrderSummaryPanel } from "./QuickPoOrderSummaryPanel";
 import {
@@ -29,15 +30,20 @@ import {
 
 export function QuickPoWorkspace({
   productOptions,
+  categories,
 }: {
   productOptions: PoProductOption[];
+  categories: readonly QuickPoCategoryItem[];
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<QuickPoTab>("product");
+  const [catalogProducts, setCatalogProducts] = useState<PoProductOption[]>(productOptions);
   const [rows, setRows] = useState<QuickOrderDraftRow[]>([]);
   const [form, setForm] = useState<QuickPoCustomerForm>(createInitialQuickPoForm);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [recentFeedback, setRecentFeedback] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (rows.length === 0 || saving) return;
@@ -49,68 +55,45 @@ export function QuickPoWorkspace({
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [rows.length, saving]);
 
+  function flashFeedback(message: string) {
+    setRecentFeedback(message);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setRecentFeedback(null), 4000);
+  }
+
   const keyedByProductId = useMemo(() => buildKeyedProductMap(rows), [rows]);
+  const customRows = useMemo(() => rows.filter((r) => r.productId === null), [rows]);
   const { summary: unitSummary, totals: draftTotals } = useMemo(
     () => computeDraftSummaryAndTotals(rows, form.customerType),
     [rows, form.customerType]
   );
 
-  function handleAddCatalogProduct(prod: PoProductOption, unit: PoUnitOption) {
+  function addCatalogAndNotify(prod: PoProductOption, qty: number, unit: PoUnitOption, label: string) {
     setErr(null);
-    setRows((prev) => upsertCatalogDraftRow(prev, prod, unit));
+    setCatalogProducts((prev) => (prev.some((p) => p.id === prod.id) ? prev : [...prev, prod]));
+    setRows((prev) => upsertCatalogDraftRow(prev, prod, unit, qty));
+    flashFeedback(label);
   }
 
-  function handleAdjustCatalogQty(productId: string, delta: number) {
-    setErr(null);
-    setRows((prev) => adjustCatalogDraftQty(prev, productId, delta));
-  }
-
-  function handleSwitchCatalogUnit(productId: string, unit: PoUnitOption) {
-    setErr(null);
-    setRows((prev) => switchCatalogDraftUnit(prev, productId, unit));
-  }
-
-  function handleAddCustomItem(
-    name: string,
-    qty: number,
-    unit: PoUnitOption,
-    unitCostBaht: number
-  ) {
-    setErr(null);
-    setRows((prev) => [...prev, createCustomDraftRow(name, qty, unit, unitCostBaht)]);
-  }
-
-  function handleUpdateRow(key: string, patch: Partial<QuickOrderDraftRow>) {
+  function updateRow(key: string, patch: Partial<QuickOrderDraftRow>) {
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   }
 
-  function handleRemoveRow(key: string) {
+  function removeRow(key: string) {
     setRows((prev) => prev.filter((r) => r.key !== key));
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErr(null);
-    if (rows.length === 0) {
-      setErr("กรุณาเพิ่มรายการสินค้าอย่างน้อย 1 รายการ");
-      return;
-    }
+    if (rows.length === 0) return setErr("กรุณาเพิ่มรายการสินค้าอย่างน้อย 1 รายการ");
     setSaving(true);
-    const res = await fetch("/api/admin/purchase-orders/quick", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(buildQuickPoPayload(form, rows)),
-    });
-    const data = (await res.json()) as {
-      purchaseOrder?: PurchaseOrderDetailDto;
-      error?: string;
-    };
-    if (!res.ok || !data.purchaseOrder) {
+    const result = await requestCreateQuickPo(buildQuickPoPayload(form, rows));
+    if (!result.ok) {
       setSaving(false);
-      setErr(data.error || "สร้าง Quick PO ไม่สำเร็จ");
-      return;
+      return setErr(result.error);
     }
-    router.push(`/admin/purchase-orders/${data.purchaseOrder.id}`);
+    router.push(`/admin/purchase-orders/${result.purchaseOrder.id}`);
   }
 
   return (
@@ -139,12 +122,40 @@ export function QuickPoWorkspace({
 
       <div className={activeTab === "product" ? "block" : "hidden"}>
         <QuickPoKeyPanel
-          productOptions={productOptions}
+          productOptions={catalogProducts}
+          categories={categories}
           keyedByProductId={keyedByProductId}
-          onAddCatalogProduct={handleAddCatalogProduct}
-          onAdjustCatalogQty={handleAdjustCatalogQty}
-          onSwitchCatalogUnit={handleSwitchCatalogUnit}
-          onAddCustomItem={handleAddCustomItem}
+          customRows={customRows}
+          recentFeedback={recentFeedback}
+          onAddCatalogProduct={(prod, unit) => {
+            setErr(null);
+            setRows((prev) => upsertCatalogDraftRow(prev, prod, unit, 1));
+          }}
+          onAdjustCatalogQty={(id, delta) => setRows((prev) => adjustCatalogDraftQty(prev, id, delta))}
+          onSwitchCatalogUnit={(id, unit) => setRows((prev) => switchCatalogDraftUnit(prev, id, unit))}
+          onCreatedDraftProduct={(prod, qty, unit) =>
+            addCatalogAndNotify(
+              prod,
+              qty,
+              unit,
+              `บันทึก "${prod.name}" (${prod.sku}) เข้า Product Master (Draft) และเพิ่ม ×${qty} ${unit} เข้า Tab Ordering แล้ว`
+            )
+          }
+          onUseExistingProduct={(prod, qty, unit) =>
+            addCatalogAndNotify(
+              prod,
+              qty,
+              unit,
+              `ใช้สินค้าเดิม "${prod.name}" (${prod.sku}) เพิ่ม ×${qty} ${unit} เข้า Tab Ordering แล้ว`
+            )
+          }
+          onAddCustomItem={(name, qty, unit, price) => {
+            setErr(null);
+            setRows((prev) => [...prev, createCustomDraftRow(name, qty, unit, price)]);
+            flashFeedback(`เพิ่มรายการพิมพ์เอง "${name}" ×${qty} ${unit} เข้า Tab Ordering แล้ว`);
+          }}
+          onUpdateCustomRow={updateRow}
+          onRemoveCustomRow={removeRow}
         />
       </div>
 
@@ -156,8 +167,8 @@ export function QuickPoWorkspace({
           totals={draftTotals}
           saving={saving}
           err={err}
-          onUpdateRow={handleUpdateRow}
-          onRemoveRow={handleRemoveRow}
+          onUpdateRow={updateRow}
+          onRemoveRow={removeRow}
           onChangeForm={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
           onBackToProducts={() => setActiveTab("product")}
           onSubmit={handleSubmit}

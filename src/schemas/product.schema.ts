@@ -71,6 +71,21 @@ export const createProductSchema = z.object({
 
 export const updateProductSchema = createProductSchema.partial();
 
+export const createQuickDraftProductSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "กรุณาระบุชื่อสินค้าอย่างน้อย 2 ตัวอักษร")
+    .max(140),
+  categoryId: z.string().trim().min(1, "กรุณาเลือกหมวดหมู่สินค้า"),
+  wholesalePriceBaht: moneySchema.optional().default(0),
+  packSize: z.number().int().min(1).max(100).optional().default(1),
+});
+
+export type CreateQuickDraftProductInput = z.infer<
+  typeof createQuickDraftProductSchema
+>;
+
 export const importPriceSheetCsvSchema = z.object({
   csvText: z.string().min(20, "เนื้อหาไฟล์ CSV สั้นเกินไป").max(2_000_000),
   defaultStockQty: z.number().int().min(0).max(10000).optional().default(50),

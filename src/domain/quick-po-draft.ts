@@ -62,11 +62,13 @@ export function resolveEffectivePoCategory(
 export function upsertCatalogDraftRow(
   prev: QuickOrderDraftRow[],
   prod: CatalogProductForDraft,
-  unit: PoUnitOption
+  unit: PoUnitOption,
+  qtyToAdd = 1
 ): QuickOrderDraftRow[] {
+  const safeAdd = Math.max(1, Math.floor(qtyToAdd || 1));
   const existing = prev.find((r) => r.productId === prod.id);
   if (existing) {
-    const nextQty = parsePositiveIntValue(existing.qtyText, 1) + 1;
+    const nextQty = parsePositiveIntValue(existing.qtyText, 1) + safeAdd;
     return prev.map((r) =>
       r.productId === prod.id
         ? { ...r, qtyText: String(nextQty), unitLabel: unit }
@@ -82,7 +84,7 @@ export function upsertCatalogDraftRow(
       sku: prod.sku,
       name: prod.name,
       packSize: prod.packSize,
-      qtyText: "1",
+      qtyText: String(safeAdd),
       unitLabel: unit,
       unitPriceText: formatInitialDecimal(refPrice),
       hasCatalogRefPrice: refPrice > 0,
