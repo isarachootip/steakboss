@@ -7,8 +7,8 @@ import { PasswordInput } from "@/components/ui/PasswordInput";
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("owner@steakboss.local");
-  const [password, setPassword] = useState("boss1234");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -55,7 +55,7 @@ export default function AdminLoginPage() {
               autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="sysadmin หรือ owner@steakboss.local"
+              placeholder="กรอกอีเมล หรือ ชื่อผู้ใช้"
               className="sb-input"
             />
           </label>
@@ -73,13 +73,6 @@ export default function AdminLoginPage() {
             {busy ? "กำลังตรวจสอบ..." : "เข้าสู่ระบบหลังบ้าน"}
           </button>
         </form>
-
-        <div className="rounded-xl bg-sb-panel2 p-3.5 text-xs text-sb-mute space-y-1">
-          <p className="font-bold text-sb-ink">บัญชีทดสอบ RBAC (Seed):</p>
-          <p>• OWNER: owner@steakboss.local / boss1234</p>
-          <p>• ADMIN: admin@steakboss.local / admin1234</p>
-          <p>• PACKER: packer@steakboss.local / pack1234</p>
-        </div>
 
         <div className="text-center">
           <Link href="/" className="text-sm text-sb-pink2 hover:underline">
