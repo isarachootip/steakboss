@@ -147,7 +147,28 @@ describe("quick-po & portal services", () => {
     ]);
     mockTx.purchaseOrder.findFirst.mockResolvedValue(null);
     mockTx.purchaseOrder.create.mockImplementation(async ({ data }) =>
-      makeBasePoRow({ supplierPricingToken: data.supplierPricingToken })
+      makeBasePoRow({
+        supplierPricingToken: data.supplierPricingToken,
+        totalCostBaht: data.totalCostBaht,
+        items: data.items.create.map(
+          (
+            it: {
+              productId: string | null;
+              skuSnapshot: string;
+              productNameSnapshot: string;
+              unitLabel: string;
+              itemNote: string;
+              orderedQty: number;
+              unitCostBaht: number;
+              lineTotalBaht: number;
+            },
+            idx: number
+          ) => ({
+            ...makeBasePoRow().items[idx]!,
+            ...it,
+          })
+        ),
+      })
     );
 
     const created = await createQuickPurchaseOrder(
@@ -162,8 +183,22 @@ describe("quick-po & portal services", () => {
         taxAddress: "กทม.",
         note: "",
         items: [
-          { productId: "prod-1", customName: "", unitLabel: "แพ็ค", itemNote: "", orderedQty: 10 },
-          { productId: null, customName: "เนื้อตัดพิเศษ", unitLabel: "กก.", itemNote: "หั่นหนา", orderedQty: 2 },
+          {
+            productId: "prod-1",
+            customName: "",
+            unitLabel: "แพ็ค",
+            itemNote: "",
+            orderedQty: 10,
+            unitCostBaht: 52,
+          },
+          {
+            productId: null,
+            customName: "เนื้อตัดพิเศษ",
+            unitLabel: "กก.",
+            itemNote: "หั่นหนา",
+            orderedQty: 2,
+            unitCostBaht: 0,
+          },
         ],
       },
       "admin-1"
@@ -171,8 +206,12 @@ describe("quick-po & portal services", () => {
 
     expect(created.status).toBe("WAITING_SUPPLIER_PRICE");
     expect(created.supplierPricingToken).toBeTruthy();
+    expect(created.totalCostBaht).toBe(520);
+    expect(created.items[0]?.unitCostBaht).toBe(52);
+    expect(created.items[0]?.lineTotalBaht).toBe(520);
     expect(created.items[1]?.productId).toBeNull();
     expect(created.items[1]?.skuSnapshot).toBe("CUSTOM");
+    expect(created.items[1]?.unitCostBaht).toBe(0);
   });
 
   it("blocks supplier pricing submission after Admin approves and locks", async () => {

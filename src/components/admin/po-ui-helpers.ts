@@ -7,6 +7,7 @@ export interface PoProductOption {
   stockQty: number;
   packSize?: number;
   costBaht?: number;
+  wholesalePriceBaht?: number;
   categoryId?: string;
   categoryName?: string;
   categorySortOrder?: number;

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   calculateQuickPoCustomerTotals,
+  calculateQuickPoDraftTotals,
   canAdminApproveQuickPoPrice,
   canAdminReviewPoSlip,
   canCustomerSubmitPoSlip,
   canSupplierSubmitPrice,
   CORPORATE_VAT_RATE,
+  resolveQuickPoReferencePrice,
   resolveStockDeltaPieces,
   summarizeQuickPoUnits,
 } from "@/domain/quick-po";
@@ -130,5 +132,59 @@ describe("quick-po domain logic", () => {
       totalPacks: 3,
       otherCount: 2,
     });
+  });
+
+  it("resolves reference price from wholesalePriceBaht and calculates draft grand totals", () => {
+    expect(resolveQuickPoReferencePrice(52.5)).toBe(52.5);
+    expect(resolveQuickPoReferencePrice(0)).toBe(0);
+    expect(resolveQuickPoReferencePrice(-10)).toBe(0);
+    expect(resolveQuickPoReferencePrice(null)).toBe(0);
+    expect(resolveQuickPoReferencePrice(undefined)).toBe(0);
+
+    const individual = calculateQuickPoDraftTotals(
+      [
+        { orderedQty: 10, unitCostBaht: 52 },
+        { orderedQty: 3, unitCostBaht: 0 },
+        { orderedQty: 2, unitCostBaht: 85.5 },
+      ],
+      "INDIVIDUAL"
+    );
+    expect(individual).toEqual({
+      lineTotals: [520, 0, 171],
+      subtotalBaht: 691,
+      vatRate: 0,
+      vatAmountBaht: 0,
+      grandTotalBaht: 691,
+      pricedCount: 2,
+      unpricedCount: 1,
+    });
+
+    const corporate = calculateQuickPoDraftTotals(
+      [{ orderedQty: 4, unitCostBaht: 250 }],
+      "CORPORATE"
+    );
+    expect(corporate).toEqual({
+      lineTotals: [1000],
+      subtotalBaht: 1000,
+      vatRate: CORPORATE_VAT_RATE,
+      vatAmountBaht: 70,
+      grandTotalBaht: 1070,
+      pricedCount: 1,
+      unpricedCount: 0,
+    });
+
+    const parsed = createQuickPoSchema.safeParse({
+      expectedDate: "2026-12-10",
+      customerName: "ร้านสเต๊กทดสอบ",
+      items: [
+        { productId: "prod-1", orderedQty: 5, unitCostBaht: 52.5 },
+        { customName: "ของสั่งพิเศษ", orderedQty: 2 },
+      ],
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.items[0]?.unitCostBaht).toBe(52.5);
+      expect(parsed.data.items[1]?.unitCostBaht).toBe(0);
+    }
   });
 });

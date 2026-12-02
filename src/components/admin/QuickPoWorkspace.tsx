@@ -4,15 +4,33 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import { DEFAULT_QUICK_PO_SUPPLIER, type PoUnitOption } from "@/domain/quick-po";
-import type { PurchaseOrderDetailDto } from "@/services/purchase-order-mapper";
-import { toDateInputValue, type PoProductOption } from "./po-ui-helpers";
-import { QuickPoKeyPanel, type KeyedSummaryBadge } from "./QuickPoKeyPanel";
 import {
-  QuickPoOrderSummaryPanel,
+  parseDecimalValue,
+  parsePositiveIntValue,
+} from "@/domain/numeric-input";
+import {
+  calculateQuickPoDraftTotals,
+  summarizeQuickPoUnits,
+  type PoUnitOption,
+} from "@/domain/quick-po";
+import type { PurchaseOrderDetailDto } from "@/services/purchase-order-mapper";
+import type { PoProductOption } from "./po-ui-helpers";
+import {
+  buildQuickPoPayload,
+  createCustomDraftRow,
+  createInitialQuickPoForm,
+  upsertCatalogDraftRow,
+  type KeyedSummaryBadge,
   type QuickOrderDraftRow,
   type QuickPoCustomerForm,
-} from "./QuickPoOrderSummaryPanel";
+} from "./quick-po-draft-types";
+import { QuickPoKeyPanel } from "./QuickPoKeyPanel";
+import {
+  QuickPoMobileStickyBar,
+  QuickPoMobileTabs,
+  type QuickPoMobileTab,
+} from "./QuickPoMobileChrome";
+import { QuickPoOrderSummaryPanel } from "./QuickPoOrderSummaryPanel";
 
 export function QuickPoWorkspace({
   productOptions,
@@ -20,18 +38,9 @@ export function QuickPoWorkspace({
   productOptions: PoProductOption[];
 }) {
   const router = useRouter();
+  const [mobileTab, setMobileTab] = useState<QuickPoMobileTab>("pick");
   const [rows, setRows] = useState<QuickOrderDraftRow[]>([]);
-  const [form, setForm] = useState<QuickPoCustomerForm>({
-    customerName: "",
-    customerPhone: "",
-    supplierName: DEFAULT_QUICK_PO_SUPPLIER,
-    expectedDate: toDateInputValue(),
-    customerType: "INDIVIDUAL",
-    taxCompanyName: "",
-    taxId: "",
-    taxAddress: "",
-    note: "",
-  });
+  const [form, setForm] = useState<QuickPoCustomerForm>(createInitialQuickPoForm);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -39,53 +48,51 @@ export function QuickPoWorkspace({
     const map = new Map<string, KeyedSummaryBadge>();
     for (const row of rows) {
       if (row.productId) {
-        map.set(row.productId, { qty: row.orderedQty, unitLabel: row.unitLabel });
+        map.set(row.productId, {
+          qty: parsePositiveIntValue(row.qtyText, 1),
+          unitLabel: row.unitLabel,
+        });
       }
     }
     return map;
   }, [rows]);
 
+  const unitSummary = useMemo(
+    () =>
+      summarizeQuickPoUnits(
+        rows.map((r) => ({
+          orderedQty: parsePositiveIntValue(r.qtyText, 1),
+          unitLabel: r.unitLabel,
+        }))
+      ),
+    [rows]
+  );
+
+  const draftTotals = useMemo(
+    () =>
+      calculateQuickPoDraftTotals(
+        rows.map((r) => ({
+          orderedQty: parsePositiveIntValue(r.qtyText, 1),
+          unitCostBaht: parseDecimalValue(r.unitPriceText),
+        })),
+        form.customerType
+      ),
+    [rows, form.customerType]
+  );
+
   function handleAddCatalogProduct(prod: PoProductOption, unit: PoUnitOption) {
     setErr(null);
-    setRows((prev) => {
-      const existing = prev.find((r) => r.productId === prod.id);
-      if (existing) {
-        return prev.map((r) =>
-          r.productId === prod.id
-            ? { ...r, orderedQty: r.orderedQty + 1, unitLabel: unit }
-            : r
-        );
-      }
-      return [
-        ...prev,
-        {
-          key: `prod-${prod.id}`,
-          productId: prod.id,
-          sku: prod.sku,
-          name: prod.name,
-          packSize: prod.packSize,
-          orderedQty: 1,
-          unitLabel: unit,
-          itemNote: "",
-        },
-      ];
-    });
+    setRows((prev) => upsertCatalogDraftRow(prev, prod, unit));
   }
 
-  function handleAddCustomItem(name: string, qty: number, unit: PoUnitOption) {
+  function handleAddCustomItem(
+    name: string,
+    qty: number,
+    unit: PoUnitOption,
+    unitCostBaht: number
+  ) {
     setErr(null);
-    setRows((prev) => [
-      ...prev,
-      {
-        key: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        productId: null,
-        sku: "CUSTOM",
-        name,
-        orderedQty: qty,
-        unitLabel: unit,
-        itemNote: "",
-      },
-    ]);
+    setRows((prev) => [...prev, createCustomDraftRow(name, qty, unit, unitCostBaht)]);
   }
 
   function handleUpdateRow(key: string, patch: Partial<QuickOrderDraftRow>) {
@@ -107,16 +114,7 @@ export function QuickPoWorkspace({
     const res = await fetch("/api/admin/purchase-orders/quick", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...form,
-        items: rows.map((r) => ({
-          productId: r.productId,
-          customName: r.productId ? "" : r.name.trim(),
-          orderedQty: Number(r.orderedQty),
-          unitLabel: r.unitLabel,
-          itemNote: r.itemNote.trim(),
-        })),
-      }),
+      body: JSON.stringify(buildQuickPoPayload(form, rows)),
     });
     const data = (await res.json()) as {
       purchaseOrder?: PurchaseOrderDetailDto;
@@ -131,26 +129,31 @@ export function QuickPoWorkspace({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Link
-            href="/admin/purchase-orders"
-            className="inline-flex items-center gap-1.5 text-xs text-sb-mute hover:text-sb-ink mb-1"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> กลับไปรายการใบสั่งซื้อ (PO)
-          </Link>
-          <h1 className="font-display font-extrabold text-2xl sm:text-3xl">
-            เปิด Quick PO ขอราคา SteakBoss
-          </h1>
-          <p className="text-xs sm:text-sm text-sb-mute">
-            ฝั่งซ้ายเลือกหมวดและ Key สินค้า (ชิ้น/แพ็ค) ➔ ฝั่งขวาแสดงยอดสั่งซื้อแบบเรียลไทม์
-          </p>
-        </div>
+    <div className="space-y-4 pb-24 lg:pb-0">
+      <div>
+        <Link
+          href="/admin/purchase-orders"
+          className="inline-flex items-center gap-1.5 text-xs text-sb-mute hover:text-sb-ink mb-1"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" /> กลับไปรายการใบสั่งซื้อ (PO)
+        </Link>
+        <h1 className="font-display font-extrabold text-2xl sm:text-3xl">
+          เปิด Quick PO ส่งโรงงาน SteakBoss
+        </h1>
+        <p className="text-xs sm:text-sm text-sb-mute">
+          เลือกหมวดหมู่ ➔ ค้นหาและกดเพิ่มสินค้า (ดึงราคาส่งอ้างอิงอัตโนมัติถ้ามี) ➔ ตรวจสอบยอดรวมก่อนส่งโรงงาน
+        </p>
       </div>
 
+      <QuickPoMobileTabs
+        activeTab={mobileTab}
+        lineCount={rows.length}
+        grandTotalBaht={draftTotals.grandTotalBaht}
+        onSelectTab={setMobileTab}
+      />
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-5">
+        <div className={`lg:col-span-5 ${mobileTab === "pick" ? "block" : "hidden lg:block"}`}>
           <QuickPoKeyPanel
             productOptions={productOptions}
             keyedByProductId={keyedByProductId}
@@ -158,10 +161,12 @@ export function QuickPoWorkspace({
             onAddCustomItem={handleAddCustomItem}
           />
         </div>
-        <div className="lg:col-span-7">
+        <div className={`lg:col-span-7 ${mobileTab === "summary" ? "block" : "hidden lg:block"}`}>
           <QuickPoOrderSummaryPanel
             rows={rows}
             form={form}
+            summary={unitSummary}
+            totals={draftTotals}
             saving={saving}
             err={err}
             onUpdateRow={handleUpdateRow}
@@ -171,6 +176,14 @@ export function QuickPoWorkspace({
           />
         </div>
       </div>
+
+      {mobileTab === "pick" && rows.length > 0 && (
+        <QuickPoMobileStickyBar
+          summary={unitSummary}
+          totals={draftTotals}
+          onGoToSummary={() => setMobileTab("summary")}
+        />
+      )}
     </div>
   );
 }

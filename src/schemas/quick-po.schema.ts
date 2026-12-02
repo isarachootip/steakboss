@@ -23,6 +23,7 @@ export const quickPoItemInputSchema = z
     unitLabel: z.string().trim().min(1).max(40).default("ชิ้น"),
     itemNote: z.string().trim().max(240).default(""),
     orderedQty: z.number().int().min(1, "จำนวนต้องอย่างน้อย 1").max(100_000),
+    unitCostBaht: moneyBahtSchema.optional().default(0),
   })
   .refine(
     (item) => Boolean(item.productId) || item.customName.trim().length > 0,

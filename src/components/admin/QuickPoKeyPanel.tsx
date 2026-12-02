@@ -1,22 +1,18 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Plus, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import {
   extractPoCategories,
   filterPoProducts,
 } from "@/domain/po-product-search";
-import {
-  DEFAULT_QUICK_PO_UNIT,
-  PO_UNIT_OPTIONS,
-  type PoUnitOption,
-} from "@/domain/quick-po";
+import type { PoUnitOption } from "@/domain/quick-po";
 import type { PoProductOption } from "./po-ui-helpers";
+import type { KeyedSummaryBadge } from "./quick-po-draft-types";
+import { QuickPoCatalogRow } from "./QuickPoCatalogRow";
+import { QuickPoCustomItemForm } from "./QuickPoCustomItemForm";
 
-export interface KeyedSummaryBadge {
-  qty: number;
-  unitLabel: string;
-}
+export type { KeyedSummaryBadge };
 
 export function QuickPoKeyPanel({
   productOptions,
@@ -27,7 +23,12 @@ export function QuickPoKeyPanel({
   productOptions: PoProductOption[];
   keyedByProductId: ReadonlyMap<string, KeyedSummaryBadge>;
   onAddCatalogProduct: (product: PoProductOption, unit: PoUnitOption) => void;
-  onAddCustomItem: (name: string, qty: number, unit: PoUnitOption) => void;
+  onAddCustomItem: (
+    name: string,
+    qty: number,
+    unit: PoUnitOption,
+    unitCostBaht: number
+  ) => void;
 }) {
   const categories = useMemo(
     () => extractPoCategories(productOptions),
@@ -35,9 +36,6 @@ export function QuickPoKeyPanel({
   );
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("");
   const [query, setQuery] = useState("");
-  const [customName, setCustomName] = useState("");
-  const [customQty, setCustomQty] = useState(1);
-  const [customUnit, setCustomUnit] = useState<PoUnitOption>(DEFAULT_QUICK_PO_UNIT);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const hasCategory = selectedCategoryId.length > 0;
@@ -58,23 +56,14 @@ export function QuickPoKeyPanel({
     setTimeout(() => searchRef.current?.focus(), 0);
   }
 
-  function handleAddCustom(e: React.FormEvent) {
-    e.preventDefault();
-    const clean = customName.trim();
-    if (!clean) return;
-    onAddCustomItem(clean, Math.max(1, customQty), customUnit);
-    setCustomName("");
-    setCustomQty(1);
-  }
-
   return (
-    <section className="sb-panel space-y-4">
+    <section className="sb-panel space-y-3.5">
       <div>
         <p className="text-xs font-bold uppercase tracking-wider text-sb-pink2">
-          หน้าจอ Key สินค้า
+          หน้าจอ Key สินค้า (ข้อความล้วน)
         </p>
         <h2 className="font-display font-bold text-lg mt-0.5">
-          1. เลือกหมวดหมู่ ➔ 2. ค้นหาและกดเพิ่มสินค้า
+          1. เลือกหมวดหมู่ ➔ 2. ค้นหาและกดเพิ่ม
         </h2>
       </div>
 
@@ -82,10 +71,10 @@ export function QuickPoKeyPanel({
         <p className="text-xs font-semibold text-sb-mute">
           หมวดหมู่สินค้า
           {!hasCategory && (
-            <span className="text-sb-pink2 ml-1.5">(กรุณาเลือกหมวดหมู่ก่อน)</span>
+            <span className="text-sb-pink2 ml-1.5">(เลือกหมวดหมู่ก่อน)</span>
           )}
         </p>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex lg:flex-wrap gap-1.5 overflow-x-auto no-scrollbar pb-1">
           {categories.map((cat) => {
             const active = selectedCategoryId === cat.id;
             return (
@@ -93,7 +82,7 @@ export function QuickPoKeyPanel({
                 key={cat.id}
                 type="button"
                 onClick={() => selectCategory(cat.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                className={`shrink-0 min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
                   active
                     ? "bg-sb-pink/20 border-sb-pink text-sb-pink2"
                     : "bg-sb-bgDeep border-sb-line text-sb-ink hover:border-sb-pink/50"
@@ -107,7 +96,7 @@ export function QuickPoKeyPanel({
           <button
             type="button"
             onClick={() => selectCategory("ALL")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+            className={`shrink-0 min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
               selectedCategoryId === "ALL"
                 ? "bg-sb-pink/20 border-sb-pink text-sb-pink2"
                 : "bg-sb-bgDeep border-sb-line text-sb-mute hover:text-sb-ink"
@@ -119,26 +108,26 @@ export function QuickPoKeyPanel({
       </div>
 
       <div className="relative">
-        <Search className="w-4 h-4 text-sb-mute absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <Search className="w-4 h-4 text-sb-mute absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           ref={searchRef}
-          type="text"
+          type="search"
           disabled={!hasCategory}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={
             hasCategory
-              ? "พิมพ์ค้นหาชื่อสินค้า หรือรหัส SKU เช่น ริบอาย พริก, เนื้อ big..."
+              ? "พิมพ์ค้นหาชื่อสินค้า หรือรหัส SKU..."
               : "เลือกหมวดหมู่ด้านบนก่อน เพื่อค้นหาสินค้า..."
           }
-          className="sb-input text-sm pl-9 pr-8 w-full disabled:opacity-50"
+          className="sb-input text-sm pl-10 pr-9 w-full disabled:opacity-50"
           autoComplete="off"
         />
         {query && (
           <button
             type="button"
             onClick={() => setQuery("")}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-sb-mute hover:text-sb-ink"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-sb-mute hover:text-sb-ink"
             aria-label="ล้างคำค้นหา"
           >
             <X className="w-4 h-4" />
@@ -146,108 +135,28 @@ export function QuickPoKeyPanel({
         )}
       </div>
 
-      <div className="rounded-xl bg-sb-bgDeep border border-sb-line p-1.5 max-h-[460px] overflow-y-auto space-y-1">
+      <div className="rounded-xl bg-sb-bgDeep border border-sb-line p-2 max-h-[52vh] lg:max-h-[460px] overflow-y-auto space-y-1.5">
         {!hasCategory ? (
           <p className="py-10 text-center text-xs text-sb-mute">
-            กรุณาคลิกเลือกหมวดหมู่สินค้าด้านบน เพื่อแสดงรายการสินค้าสำหรับ Key
+            แตะเลือกหมวดหมู่สินค้าด้านบน เพื่อค้นหาและกดเพิ่มรายการ
           </p>
         ) : visibleProducts.length === 0 ? (
           <p className="py-10 text-center text-xs text-sb-mute">
             ไม่พบสินค้าที่ตรงกับ &ldquo;{query.trim()}&rdquo; ในหมวดนี้
           </p>
         ) : (
-          visibleProducts.map((prod) => {
-            const keyed = keyedByProductId.get(prod.id);
-            return (
-              <div
-                key={prod.id}
-                className={`rounded-lg px-2.5 py-1.5 border flex items-center justify-between gap-2 transition ${
-                  keyed
-                    ? "bg-sb-panel border-sb-pink/50"
-                    : "bg-sb-panel/40 border-sb-line/50 hover:border-sb-line"
-                }`}
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-sb-ink truncate">
-                    {prod.name}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-sb-mute">
-                    <span className="font-mono text-sb-pink2/90">{prod.sku}</span>
-                    <span>· สต็อก {prod.stockQty}</span>
-                    {prod.packSize && prod.packSize > 1 && (
-                      <span className="text-amber-300">· {prod.packSize}ชิ้น/แพ็ค</span>
-                    )}
-                    {keyed && (
-                      <span className="px-1.5 py-0.2 rounded-full bg-sb-pink/20 text-sb-pink2 font-bold">
-                        ×{keyed.qty} {keyed.unitLabel}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  {PO_UNIT_OPTIONS.map((unit) => (
-                    <button
-                      key={unit}
-                      type="button"
-                      onClick={() => onAddCatalogProduct(prod, unit)}
-                      className={`px-2 py-1 rounded-md text-[11px] font-bold border inline-flex items-center gap-0.5 transition ${
-                        unit === "ชิ้น"
-                          ? "bg-sb-panel2 border-sb-pink/50 text-sb-pink2 hover:bg-sb-pink/20"
-                          : "bg-sb-panel2 border-amber-500/40 text-amber-300 hover:bg-amber-950/50"
-                      }`}
-                    >
-                      <Plus className="w-3 h-3" /> {unit}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })
+          visibleProducts.map((prod) => (
+            <QuickPoCatalogRow
+              key={prod.id}
+              product={prod}
+              keyed={keyedByProductId.get(prod.id)}
+              onAdd={onAddCatalogProduct}
+            />
+          ))
         )}
       </div>
 
-      <form
-        onSubmit={handleAddCustom}
-        className="rounded-xl bg-sb-bgDeep border border-dashed border-sb-line p-3 space-y-2"
-      >
-        <p className="text-xs font-semibold text-sb-pink2">
-          + เพิ่มรายการพิมพ์เอง (สินค้าที่ไม่มีในระบบ)
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <input
-            value={customName}
-            onChange={(e) => setCustomName(e.target.value)}
-            placeholder="พิมพ์ชื่อรายการสินค้า..."
-            className="sb-input text-sm flex-1 min-w-[180px]"
-          />
-          <input
-            type="number"
-            min={1}
-            value={customQty}
-            onChange={(e) => setCustomQty(Math.max(1, Number(e.target.value)))}
-            className="sb-input text-sm w-20 text-right"
-          />
-          <div className="inline-flex rounded-lg border border-sb-line overflow-hidden">
-            {PO_UNIT_OPTIONS.map((unit) => (
-              <button
-                key={unit}
-                type="button"
-                onClick={() => setCustomUnit(unit)}
-                className={`px-3 py-1.5 text-xs font-bold ${
-                  customUnit === unit
-                    ? "bg-sb-pink text-black"
-                    : "bg-sb-panel2 text-sb-mute hover:text-sb-ink"
-                }`}
-              >
-                {unit}
-              </button>
-            ))}
-          </div>
-          <button type="submit" className="sb-btn-dark text-xs text-sb-pink2">
-            <Plus className="w-3.5 h-3.5" /> เพิ่ม
-          </button>
-        </div>
-      </form>
+      <QuickPoCustomItemForm onAddCustomItem={onAddCustomItem} />
     </section>
   );
 }

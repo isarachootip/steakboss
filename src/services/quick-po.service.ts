@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { db } from "@/lib/db";
+import { multiplyBaht, roundBaht } from "@/domain/money";
 import {
   calculateQuickPoCustomerTotals,
   canAdminApproveQuickPoPrice,
@@ -11,10 +12,7 @@ import type {
   AdminReviewPoSlipInput,
   CreateQuickPoInput,
 } from "@/schemas/quick-po.schema";
-import {
-  generateNextPoNo,
-  resolveValidatedPoProducts,
-} from "./purchase-order-helpers";
+import { generateNextPoNo, resolveValidatedPoProducts } from "./purchase-order-helpers";
 import {
   mapPurchaseOrderDetail,
   PO_DETAIL_INCLUDE,
@@ -33,13 +31,32 @@ export async function createQuickPurchaseOrder(
     const productIds = input.items
       .map((item) => item.productId)
       .filter((id): id is string => Boolean(id));
-    const productMap =
-      productIds.length > 0
-        ? await resolveValidatedPoProducts(tx, productIds)
-        : new Map<string, { id: string; sku: string; name: string }>();
+    const productMap = productIds.length
+      ? await resolveValidatedPoProducts(tx, productIds)
+      : new Map<string, { id: string; sku: string; name: string }>();
 
     const poNo = await generateNextPoNo(tx);
     const vatRate = resolveVatRate(input.customerType);
+    const preparedItems = input.items.map((item) => {
+      const prod = item.productId ? productMap.get(item.productId) : undefined;
+      const unitCostBaht = roundBaht(Math.max(0, item.unitCostBaht ?? 0));
+      return {
+        productId: prod?.id ?? null,
+        skuSnapshot: prod?.sku ?? "CUSTOM",
+        productNameSnapshot: prod?.name ?? item.customName.trim(),
+        unitLabel: item.unitLabel,
+        itemNote: item.itemNote,
+        orderedQty: item.orderedQty,
+        receivedQty: 0,
+        unitCostBaht,
+        lineTotalBaht: roundBaht(multiplyBaht(unitCostBaht, item.orderedQty)),
+        sellUnitPriceBaht: 0,
+        sellLineTotalBaht: 0,
+      };
+    });
+    const totalCostBaht = roundBaht(
+      preparedItems.reduce((sum, row) => sum + row.lineTotalBaht, 0)
+    );
 
     const created = await tx.purchaseOrder.create({
       data: {
@@ -49,7 +66,7 @@ export async function createQuickPurchaseOrder(
         status: "WAITING_SUPPLIER_PRICE",
         expectedDate: input.expectedDate,
         note: input.note,
-        totalCostBaht: 0,
+        totalCostBaht,
         supplierPricingToken: generatePortalToken(),
         customerName: input.customerName,
         customerPhone: input.customerPhone,
@@ -60,24 +77,7 @@ export async function createQuickPurchaseOrder(
         vatRate,
         customerPaymentStatus: "NONE",
         createdById: actorId,
-        items: {
-          create: input.items.map((item) => {
-            const prod = item.productId ? productMap.get(item.productId) : undefined;
-            return {
-              productId: prod?.id ?? null,
-              skuSnapshot: prod?.sku ?? "CUSTOM",
-              productNameSnapshot: prod?.name ?? item.customName.trim(),
-              unitLabel: item.unitLabel,
-              itemNote: item.itemNote,
-              orderedQty: item.orderedQty,
-              receivedQty: 0,
-              unitCostBaht: 0,
-              lineTotalBaht: 0,
-              sellUnitPriceBaht: 0,
-              sellLineTotalBaht: 0,
-            };
-          }),
-        },
+        items: { create: preparedItems },
       },
       include: PO_DETAIL_INCLUDE,
     });
@@ -97,16 +97,12 @@ export async function approveQuickPoPricing(
       include: { items: true },
     });
     if (!existing) throw new Error("ไม่พบใบสั่งซื้อนี้");
-    if (existing.poMode !== "QUICK_QUOTE") {
-      throw new Error("ใบสั่งซื้อนี้ไม่ใช่โหมด Quick PO");
-    }
+    if (existing.poMode !== "QUICK_QUOTE") throw new Error("ใบสั่งซื้อนี้ไม่ใช่โหมด Quick PO");
     if (!canAdminApproveQuickPoPrice(existing.status)) {
       throw new Error("อนุมัติราคาได้เฉพาะใบที่ทาง SteakBoss ส่งราคามาแล้วเท่านั้น");
     }
 
-    const priceByItemId = new Map(
-      input.items.map((row) => [row.itemId, row.sellUnitPriceBaht])
-    );
+    const priceByItemId = new Map(input.items.map((row) => [row.itemId, row.sellUnitPriceBaht]));
 
     const calcLines = existing.items.map((item) => {
       const sellUnitPriceBaht = priceByItemId.get(item.id) ?? item.unitCostBaht;

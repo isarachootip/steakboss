@@ -125,6 +125,48 @@ export function calculateQuickPoCustomerTotals(params: {
   };
 }
 
+export interface QuickPoDraftTotals {
+  lineTotals: number[];
+  subtotalBaht: number;
+  vatRate: number;
+  vatAmountBaht: number;
+  grandTotalBaht: number;
+  pricedCount: number;
+  unpricedCount: number;
+}
+
+export function resolveQuickPoReferencePrice(wholesalePriceBaht?: number | null): number {
+  if (typeof wholesalePriceBaht !== "number" || !Number.isFinite(wholesalePriceBaht) || wholesalePriceBaht <= 0) {
+    return 0;
+  }
+  return roundBaht(wholesalePriceBaht);
+}
+
+export function calculateQuickPoDraftTotals(
+  items: ReadonlyArray<{ orderedQty: number; unitCostBaht: number }>,
+  customerType: CustomerType
+): QuickPoDraftTotals {
+  let pricedCount = 0;
+  const lineTotals = items.map((item) => {
+    const unit = Number.isFinite(item.unitCostBaht) && item.unitCostBaht > 0 ? roundBaht(item.unitCostBaht) : 0;
+    const qty = Math.max(0, Math.floor(item.orderedQty || 0));
+    if (unit > 0) pricedCount += 1;
+    return roundBaht(multiplyBaht(unit, qty));
+  });
+  const subtotalBaht = roundBaht(lineTotals.reduce((sum, val) => sum + val, 0));
+  const vatRate = resolveVatRate(customerType);
+  const vatAmountBaht = vatRate > 0 ? roundBaht(subtotalBaht * vatRate) : 0;
+  return {
+    lineTotals,
+    subtotalBaht,
+    vatRate,
+    vatAmountBaht,
+    grandTotalBaht: roundBaht(subtotalBaht + vatAmountBaht),
+    pricedCount,
+    unpricedCount: items.length - pricedCount,
+  };
+}
+
 export function canSupplierSubmitPrice(
   status: string,
   supplierPricingLockedAt: Date | string | null | undefined
