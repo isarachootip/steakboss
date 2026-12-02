@@ -2,35 +2,30 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import {
-  parseDecimalValue,
-  parsePositiveIntValue,
-} from "@/domain/numeric-input";
-import {
-  calculateQuickPoDraftTotals,
-  summarizeQuickPoUnits,
-  type PoUnitOption,
-} from "@/domain/quick-po";
+import type { PoUnitOption } from "@/domain/quick-po";
 import type { PurchaseOrderDetailDto } from "@/services/purchase-order-mapper";
 import type { PoProductOption } from "./po-ui-helpers";
 import {
+  adjustCatalogDraftQty,
+  buildKeyedProductMap,
   buildQuickPoPayload,
+  computeDraftSummaryAndTotals,
   createCustomDraftRow,
   createInitialQuickPoForm,
+  switchCatalogDraftUnit,
   upsertCatalogDraftRow,
-  type KeyedSummaryBadge,
   type QuickOrderDraftRow,
   type QuickPoCustomerForm,
 } from "./quick-po-draft-types";
 import { QuickPoKeyPanel } from "./QuickPoKeyPanel";
-import {
-  QuickPoMobileStickyBar,
-  QuickPoMobileTabs,
-  type QuickPoMobileTab,
-} from "./QuickPoMobileChrome";
 import { QuickPoOrderSummaryPanel } from "./QuickPoOrderSummaryPanel";
+import {
+  QuickPoStickyFooterBar,
+  QuickPoTabBar,
+  type QuickPoTab,
+} from "./QuickPoTabChrome";
 
 export function QuickPoWorkspace({
   productOptions,
@@ -38,51 +33,41 @@ export function QuickPoWorkspace({
   productOptions: PoProductOption[];
 }) {
   const router = useRouter();
-  const [mobileTab, setMobileTab] = useState<QuickPoMobileTab>("pick");
+  const [activeTab, setActiveTab] = useState<QuickPoTab>("product");
   const [rows, setRows] = useState<QuickOrderDraftRow[]>([]);
   const [form, setForm] = useState<QuickPoCustomerForm>(createInitialQuickPoForm);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const keyedByProductId = useMemo(() => {
-    const map = new Map<string, KeyedSummaryBadge>();
-    for (const row of rows) {
-      if (row.productId) {
-        map.set(row.productId, {
-          qty: parsePositiveIntValue(row.qtyText, 1),
-          unitLabel: row.unitLabel,
-        });
-      }
-    }
-    return map;
-  }, [rows]);
+  useEffect(() => {
+    if (rows.length === 0 || saving) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [rows.length, saving]);
 
-  const unitSummary = useMemo(
-    () =>
-      summarizeQuickPoUnits(
-        rows.map((r) => ({
-          orderedQty: parsePositiveIntValue(r.qtyText, 1),
-          unitLabel: r.unitLabel,
-        }))
-      ),
-    [rows]
-  );
-
-  const draftTotals = useMemo(
-    () =>
-      calculateQuickPoDraftTotals(
-        rows.map((r) => ({
-          orderedQty: parsePositiveIntValue(r.qtyText, 1),
-          unitCostBaht: parseDecimalValue(r.unitPriceText),
-        })),
-        form.customerType
-      ),
+  const keyedByProductId = useMemo(() => buildKeyedProductMap(rows), [rows]);
+  const { summary: unitSummary, totals: draftTotals } = useMemo(
+    () => computeDraftSummaryAndTotals(rows, form.customerType),
     [rows, form.customerType]
   );
 
   function handleAddCatalogProduct(prod: PoProductOption, unit: PoUnitOption) {
     setErr(null);
     setRows((prev) => upsertCatalogDraftRow(prev, prod, unit));
+  }
+
+  function handleAdjustCatalogQty(productId: string, delta: number) {
+    setErr(null);
+    setRows((prev) => adjustCatalogDraftQty(prev, productId, delta));
+  }
+
+  function handleSwitchCatalogUnit(productId: string, unit: PoUnitOption) {
+    setErr(null);
+    setRows((prev) => switchCatalogDraftUnit(prev, productId, unit));
   }
 
   function handleAddCustomItem(
@@ -120,8 +105,8 @@ export function QuickPoWorkspace({
       purchaseOrder?: PurchaseOrderDetailDto;
       error?: string;
     };
-    setSaving(false);
     if (!res.ok || !data.purchaseOrder) {
+      setSaving(false);
       setErr(data.error || "สร้าง Quick PO ไม่สำเร็จ");
       return;
     }
@@ -129,7 +114,7 @@ export function QuickPoWorkspace({
   }
 
   return (
-    <div className="space-y-4 pb-24 lg:pb-0">
+    <div className={`space-y-4 ${activeTab === "product" && rows.length > 0 ? "pb-24" : "pb-6"}`}>
       <div>
         <Link
           href="/admin/purchase-orders"
@@ -141,47 +126,49 @@ export function QuickPoWorkspace({
           เปิด Quick PO ส่งโรงงาน SteakBoss
         </h1>
         <p className="text-xs sm:text-sm text-sb-mute">
-          เลือกหมวดหมู่ ➔ ค้นหาและกดเพิ่มสินค้า (ดึงราคาส่งอ้างอิงอัตโนมัติถ้ามี) ➔ ตรวจสอบยอดรวมก่อนส่งโรงงาน
+          Tab Product: เลือกหมวด ค้นหา กดเพิ่ม ➔ Tab Ordering: ตรวจราคาอ้างอิง ยอดรวม และส่งโรงงาน
         </p>
       </div>
 
-      <QuickPoMobileTabs
-        activeTab={mobileTab}
+      <QuickPoTabBar
+        activeTab={activeTab}
         lineCount={rows.length}
         grandTotalBaht={draftTotals.grandTotalBaht}
-        onSelectTab={setMobileTab}
+        onSelectTab={setActiveTab}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className={`lg:col-span-5 ${mobileTab === "pick" ? "block" : "hidden lg:block"}`}>
-          <QuickPoKeyPanel
-            productOptions={productOptions}
-            keyedByProductId={keyedByProductId}
-            onAddCatalogProduct={handleAddCatalogProduct}
-            onAddCustomItem={handleAddCustomItem}
-          />
-        </div>
-        <div className={`lg:col-span-7 ${mobileTab === "summary" ? "block" : "hidden lg:block"}`}>
-          <QuickPoOrderSummaryPanel
-            rows={rows}
-            form={form}
-            summary={unitSummary}
-            totals={draftTotals}
-            saving={saving}
-            err={err}
-            onUpdateRow={handleUpdateRow}
-            onRemoveRow={handleRemoveRow}
-            onChangeForm={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
-            onSubmit={handleSubmit}
-          />
-        </div>
+      <div className={activeTab === "product" ? "block" : "hidden"}>
+        <QuickPoKeyPanel
+          productOptions={productOptions}
+          keyedByProductId={keyedByProductId}
+          onAddCatalogProduct={handleAddCatalogProduct}
+          onAdjustCatalogQty={handleAdjustCatalogQty}
+          onSwitchCatalogUnit={handleSwitchCatalogUnit}
+          onAddCustomItem={handleAddCustomItem}
+        />
       </div>
 
-      {mobileTab === "pick" && rows.length > 0 && (
-        <QuickPoMobileStickyBar
+      <div className={activeTab === "ordering" ? "block" : "hidden"}>
+        <QuickPoOrderSummaryPanel
+          rows={rows}
+          form={form}
           summary={unitSummary}
           totals={draftTotals}
-          onGoToSummary={() => setMobileTab("summary")}
+          saving={saving}
+          err={err}
+          onUpdateRow={handleUpdateRow}
+          onRemoveRow={handleRemoveRow}
+          onChangeForm={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
+          onBackToProducts={() => setActiveTab("product")}
+          onSubmit={handleSubmit}
+        />
+      </div>
+
+      {activeTab === "product" && rows.length > 0 && (
+        <QuickPoStickyFooterBar
+          summary={unitSummary}
+          totals={draftTotals}
+          onGoToOrdering={() => setActiveTab("ordering")}
         />
       )}
     </div>
