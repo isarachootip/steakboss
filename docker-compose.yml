@@ -45,7 +45,7 @@ services:
       - SLIP_VERIFY_API_URL=${SLIP_VERIFY_API_URL:-}
       - SLIP_VERIFY_API_KEY=${SLIP_VERIFY_API_KEY:-}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
-      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.0-flash}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-flash-latest}
     volumes:
       - steakboss_data:/app/data
     healthcheck:
