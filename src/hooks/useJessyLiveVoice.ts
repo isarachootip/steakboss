@@ -1,0 +1,205 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Session } from "@google/genai";
+import {
+  applyLiveDeliveryDetails,
+  createInitialLiveOrderState,
+  JESSY_LIVE_MAX_DURATION_SEC,
+  JESSY_LIVE_SILENCE_TIMEOUT_SEC,
+  type LiveVoiceOrderState,
+} from "@/domain/jessy-live-config";
+import { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
+import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
+import { connectJessyLiveSession, fetchLiveVoiceSessionMeta } from "./jessy-live-connector";
+import {
+  fetchLiveOrderQuote,
+  submitLiveVoiceOrder,
+  type LiveCreatedOrder,
+  type LiveQuoteSnapshot,
+} from "./jessy-live-tools";
+
+export type LiveVoiceStatus =
+  | "IDLE"
+  | "CONNECTING"
+  | "LISTENING"
+  | "SPEAKING"
+  | "SUBMITTING"
+  | "ORDERED"
+  | "ERROR";
+
+export interface LiveTranscriptItem {
+  id: string;
+  speaker: "USER" | "JESSY" | "SYSTEM";
+  text: string;
+}
+
+const SPEECH_RMS_THRESHOLD = 0.016;
+
+export function useJessyLiveVoice() {
+  const [status, setStatus] = useState<LiveVoiceStatus>("IDLE");
+  const [sessionMeta, setSessionMeta] = useState<LiveVoiceSessionResponse | null>(null);
+  const [orderState, setOrderState] = useState<LiveVoiceOrderState>(() =>
+    createInitialLiveOrderState({ customerName: null, customerPhone: null, savedAddress: null })
+  );
+  const [quote, setQuote] = useState<LiveQuoteSnapshot | null>(null);
+  const [transcript, setTranscript] = useState<LiveTranscriptItem[]>([]);
+  const [remainingSec, setRemainingSec] = useState(JESSY_LIVE_MAX_DURATION_SEC);
+  const [micLevel, setMicLevel] = useState(0);
+  const [isMuted, setIsMuted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [createdOrder, setCreatedOrder] = useState<LiveCreatedOrder | null>(null);
+
+  const liveSessionRef = useRef<Session | null>(null);
+  const audioRef = useRef<LivePcmAudioController | null>(null);
+  const orderStateRef = useRef<LiveVoiceOrderState>(orderState);
+  const sessionMetaRef = useRef<LiveVoiceSessionResponse | null>(null);
+  const lastActivityAtRef = useRef<number>(Date.now());
+  const isSpeakingRef = useRef(false);
+
+  const pushTranscript = useCallback((speaker: LiveTranscriptItem["speaker"], raw: string) => {
+    const text = raw.trim();
+    if (!text) return;
+    setTranscript((prev) => {
+      const last = prev[prev.length - 1];
+      if (last && last.speaker === speaker && speaker !== "SYSTEM") {
+        return [...prev.slice(0, -1), { ...last, text: `${last.text} ${text}`.trim() }];
+      }
+      return [...prev.slice(-24), { id: `${Date.now()}-${Math.random()}`, speaker, text }];
+    });
+  }, []);
+
+  const endCall = useCallback(
+    (reason?: string) => {
+      audioRef.current?.stopAll();
+      audioRef.current = null;
+      try { liveSessionRef.current?.close(); } catch { /* already closed */ }
+      liveSessionRef.current = null;
+      isSpeakingRef.current = false;
+      setMicLevel(0);
+      setIsMuted(false);
+      if (reason) pushTranscript("SYSTEM", reason);
+      setStatus((prev) => (prev === "ORDERED" ? "ORDERED" : "IDLE"));
+    },
+    [pushTranscript]
+  );
+
+  useEffect(() => () => endCall(), [endCall]);
+
+  useEffect(() => {
+    if (status !== "LISTENING" && status !== "SPEAKING") return;
+    const silenceMs = (sessionMetaRef.current?.silenceTimeoutSec ?? JESSY_LIVE_SILENCE_TIMEOUT_SEC) * 1000;
+    const timer = window.setInterval(() => {
+      setRemainingSec((prev) => {
+        if (prev <= 1) {
+          endCall("หมดเวลาสนทนาสูงสุด 5 นาที ระบบวางสายอัตโนมัติเพื่อประหยัดค่าใช้งานค่ะ");
+          return 0;
+        }
+        return prev - 1;
+      });
+      if (!isSpeakingRef.current && Date.now() - lastActivityAtRef.current >= silenceMs) {
+        endCall("ไม่มีเสียงสนทนาเกิน 60 วินาที ระบบวางสายอัตโนมัติค่ะ");
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [status, endCall]);
+
+  const startCall = useCallback(async () => {
+    setError(null);
+    setCreatedOrder(null);
+    setTranscript([]);
+    setStatus("CONNECTING");
+    lastActivityAtRef.current = Date.now();
+
+    try {
+      const meta = await fetchLiveVoiceSessionMeta();
+      sessionMetaRef.current = meta;
+      setSessionMeta(meta);
+      setRemainingSec(meta.maxDurationSec);
+
+      const initial = createInitialLiveOrderState({
+        customerName: meta.customerName,
+        customerPhone: meta.customerPhone,
+        savedAddress: meta.savedAddress,
+      });
+      orderStateRef.current = initial;
+      setOrderState(initial);
+      setQuote(null);
+
+      const audio = new LivePcmAudioController();
+      audioRef.current = audio;
+      liveSessionRef.current = await connectJessyLiveSession({
+        meta,
+        audio,
+        callbacks: {
+          getOrderState: () => orderStateRef.current,
+          onConnected: () => {
+            setStatus("LISTENING");
+            pushTranscript("SYSTEM", "เชื่อมต่อสายคุยสดกับน้อง Jessy แล้ว พูดสั่งสเต๊กได้เลยค่ะ 🥩");
+          },
+          onSpeakingChange: (playing) => {
+            isSpeakingRef.current = playing;
+            setStatus((cur) => (cur === "ORDERED" ? cur : playing ? "SPEAKING" : "LISTENING"));
+          },
+          onActivity: () => { lastActivityAtRef.current = Date.now(); },
+          onTranscript: pushTranscript,
+          onStateChange: (next, q) => { orderStateRef.current = next; setOrderState(next); setQuote(q); },
+          onOrderCreated: (ord) => {
+            setCreatedOrder(ord);
+            setStatus("ORDERED");
+            pushTranscript("SYSTEM", `สร้างออเดอร์ ${ord.orderNo} เรียบร้อยแล้วค่ะ`);
+          },
+          onError: (msg) => { setError(msg); setStatus("ERROR"); },
+          onClosed: () => { setStatus((cur) => (cur === "ORDERED" || cur === "ERROR" ? cur : "IDLE")); },
+        },
+      });
+
+      await audio.startMic((base64Pcm16, rms) => {
+        setMicLevel(Math.min(1, rms * 10));
+        if (rms >= SPEECH_RMS_THRESHOLD) lastActivityAtRef.current = Date.now();
+        liveSessionRef.current?.sendRealtimeInput({
+          audio: { data: base64Pcm16, mimeType: "audio/pcm;rate=16000" },
+        });
+      });
+    } catch (err) {
+      endCall();
+      setError(err instanceof Error ? err.message : "ไม่สามารถเริ่มสายคุยเสียงได้");
+      setStatus("ERROR");
+    }
+  }, [endCall, pushTranscript]);
+
+  const toggleMute = useCallback(() => {
+    setIsMuted((prev) => {
+      const next = !prev;
+      audioRef.current?.setMuted(next);
+      if (next) setMicLevel(0);
+      return next;
+    });
+  }, []);
+
+  const applySavedAddressManual = useCallback(async () => {
+    const meta = sessionMetaRef.current;
+    if (!meta?.savedAddress) return;
+    const next = applyLiveDeliveryDetails(orderStateRef.current, { useSavedAddress: true }, meta.savedAddress);
+    orderStateRef.current = next;
+    setOrderState(next);
+    setQuote(await fetchLiveOrderQuote(next));
+  }, []);
+
+  const submitOrderManual = useCallback(async () => {
+    const meta = sessionMetaRef.current;
+    if (!meta) return;
+    setStatus("SUBMITTING");
+    const res = await submitLiveVoiceOrder({ state: orderStateRef.current, channel: meta.channel });
+    if (!res.ok) { setError(res.error); setStatus("LISTENING"); return; }
+    setCreatedOrder(res.order);
+    setStatus("ORDERED");
+    endCall(`ยืนยันเปิดออเดอร์ ${res.order.orderNo} เรียบร้อยแล้วค่ะ`);
+  }, [endCall]);
+
+  return {
+    status, sessionMeta, orderState, quote, transcript, remainingSec,
+    micLevel, isMuted, error, createdOrder,
+    startCall, endCall, toggleMute, applySavedAddressManual, submitOrderManual,
+  };
+}

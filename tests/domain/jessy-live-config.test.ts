@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import {
+  applyLiveDeliveryDetails,
+  applyLiveItemOps,
+  buildJessyLiveSystemInstruction,
+  buildJessyLiveToolDeclarations,
+  createInitialLiveOrderState,
+  getMissingLiveOrderFields,
+  pickPreferredLiveModel,
+  type LiveVoiceOrderState,
+} from "@/domain/jessy-live-config";
+
+const SAMPLE_CATALOG = [
+  {
+    id: "p-pork",
+    slug: "pork-chop-kp",
+    name: "พอร์คชอป KP",
+    categoryName: "หมู",
+    priceBaht: 120,
+    wholesalePriceBaht: 95,
+    weightGrams: 180,
+    platedImgUrl: "/images/pork.jpg",
+  },
+  {
+    id: "p-chick",
+    slug: "chicken-spicy",
+    name: "สเต๊กไก่สไปซี่",
+    categoryName: "ไก่",
+    priceBaht: 85,
+    wholesalePriceBaht: 70,
+    weightGrams: 160,
+    platedImgUrl: "/images/chicken.jpg",
+  },
+];
+
+describe("Jessy Gemini Live Voice domain config & order reducer", () => {
+  it("picks the highest-priority bidiGenerateContent model from API model list", () => {
+    const models = [
+      { name: "models/gemini-flash-latest", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemini-2.5-flash-native-audio-preview-12-2025", supportedGenerationMethods: ["bidiGenerateContent"] },
+      { name: "models/gemini-3.1-flash-live-preview", supportedGenerationMethods: ["bidiGenerateContent"] },
+    ];
+    expect(pickPreferredLiveModel(models)).toBe("gemini-3.1-flash-live-preview");
+
+    const legacyOnly = [
+      { name: "models/gemini-2.5-flash-native-audio-preview-12-2025", supportedGenerationMethods: ["bidiGenerateContent"] },
+    ];
+    expect(pickPreferredLiveModel(legacyOnly)).toBe("gemini-2.5-flash-native-audio-preview-12-2025");
+
+    expect(pickPreferredLiveModel([])).toBeNull();
+  });
+
+  it("builds Jessy Thai system instruction with real catalog and saved address", () => {
+    const prompt = buildJessyLiveSystemInstruction({
+      catalog: SAMPLE_CATALOG,
+      wholesaleMinPacks: 10,
+      bkkShipBaht: 60,
+      upcShipBaht: 120,
+      freeShipThreshold: 990,
+      savedAddress: {
+        recipientName: "คุณต้น",
+        phone: "0812345678",
+        addressLine: "88/9 ถ.รามอินทรา กทม.",
+        postalCode: "10230",
+      },
+    });
+    expect(prompt).toContain("น้อง Jessy");
+    expect(prompt).toContain("p-pork");
+    expect(prompt).toContain("พอร์คชอป KP");
+    expect(prompt).toContain("10230");
+    expect(prompt).toContain("submit_confirmed_order");
+  });
+
+  it("exposes the 3 required Gemini Live function declarations", () => {
+    const tools = buildJessyLiveToolDeclarations();
+    const names = tools.map((t) => t.name);
+    expect(names).toEqual([
+      "update_cart_items",
+      "set_delivery_details",
+      "submit_confirmed_order",
+    ]);
+  });
+
+  it("merges live cart item operations and delivery details safely", () => {
+    const valid = new Set(SAMPLE_CATALOG.map((c) => c.id));
+    const init = createInitialLiveOrderState({
+      customerName: "คุณต้น",
+      customerPhone: null,
+      savedAddress: {
+        recipientName: "คุณต้น",
+        phone: "0812345678",
+        addressLine: "88/9 ถ.รามอินทรา กทม.",
+        postalCode: "10230",
+      },
+    });
+
+    const withItems: LiveVoiceOrderState = {
+      ...init,
+      items: applyLiveItemOps(
+        init.items,
+        [
+          { action: "ADD", productId: "p-pork", quantity: 2 },
+          { action: "ADD", productId: "bad-id", quantity: 1 },
+        ],
+        valid
+      ),
+    };
+    expect(withItems.items).toEqual([{ productId: "p-pork", quantity: 2 }]);
+    expect(getMissingLiveOrderFields(withItems)).toEqual([
+      "DELIVERY_METHOD",
+      "CUSTOMER_PHONE",
+    ]);
+
+    const ready = applyLiveDeliveryDetails(
+      withItems,
+      { useSavedAddress: true },
+      {
+        recipientName: "คุณต้น",
+        phone: "0812345678",
+        addressLine: "88/9 ถ.รามอินทรา กทม.",
+        postalCode: "10230",
+      }
+    );
+    expect(ready.deliveryMethod).toBe("COLD_CHAIN");
+    expect(ready.postalCode).toBe("10230");
+    expect(getMissingLiveOrderFields(ready)).toEqual([]);
+  });
+});

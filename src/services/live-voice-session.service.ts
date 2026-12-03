@@ -1,0 +1,87 @@
+import { db } from "@/lib/db";
+import {
+  buildJessyLiveSystemInstruction,
+  JESSY_LIVE_MAX_DURATION_SEC,
+  JESSY_LIVE_SILENCE_TIMEOUT_SEC,
+} from "@/domain/jessy-live-config";
+import type {
+  LiveSavedAddress,
+  LiveVoiceSessionResponse,
+} from "@/schemas/live-voice.schema";
+import { createJessyLiveEphemeralToken } from "./adapters/gemini-live-token.adapter";
+import { listCatalogProducts } from "./product.service";
+import { getStoreSettings } from "./settings.service";
+
+export async function createJessyLiveVoiceSession(params: {
+  channel: "LINE" | "WEB";
+  userId?: string;
+}): Promise<LiveVoiceSessionResponse> {
+  const [products, settings, user] = await Promise.all([
+    listCatalogProducts(),
+    getStoreSettings(),
+    params.userId
+      ? db.user.findUnique({
+          where: { id: params.userId },
+          select: {
+            name: true,
+            phone: true,
+            lineUserId: true,
+            addresses: { orderBy: { isDefault: "desc" }, take: 1 },
+          },
+        })
+      : Promise.resolve(null),
+  ]);
+
+  const catalog = products.map((p) => ({
+    id: p.id,
+    slug: p.slug,
+    name: p.name,
+    categoryName: p.categoryName,
+    priceBaht: p.priceBaht,
+    wholesalePriceBaht: p.wholesalePriceBaht,
+    weightGrams: p.weightGrams,
+    platedImgUrl: p.platedImgUrl,
+  }));
+
+  const addr = user?.addresses[0];
+  const savedAddress: LiveSavedAddress | null = addr
+    ? {
+        recipientName: addr.recipientName,
+        phone: addr.phone,
+        addressLine: addr.addressLine,
+        postalCode: addr.postalCode,
+      }
+    : null;
+
+  const systemInstruction = buildJessyLiveSystemInstruction({
+    catalog,
+    wholesaleMinPacks: settings.wholesaleMinPacks,
+    bkkShipBaht: settings.bkkShipBaht,
+    upcShipBaht: settings.upcShipBaht,
+    freeShipThreshold: settings.freeShipThreshold,
+    savedAddress,
+  });
+
+  const liveToken = await createJessyLiveEphemeralToken({ systemInstruction });
+  const effectiveChannel =
+    params.channel === "LINE" || user?.lineUserId ? "LINE" : "WEB";
+
+  return {
+    token: liveToken.token,
+    model: liveToken.model,
+    voiceName: liveToken.voiceName,
+    apiVersion: liveToken.apiVersion,
+    maxDurationSec: JESSY_LIVE_MAX_DURATION_SEC,
+    silenceTimeoutSec: JESSY_LIVE_SILENCE_TIMEOUT_SEC,
+    channel: effectiveChannel,
+    customerName: user?.name ?? null,
+    customerPhone: user?.phone ?? null,
+    savedAddress,
+    wholesaleMinPacks: settings.wholesaleMinPacks,
+    bkkShipBaht: settings.bkkShipBaht,
+    upcShipBaht: settings.upcShipBaht,
+    freeShipThreshold: settings.freeShipThreshold,
+    catalog,
+    systemInstruction,
+  };
+}

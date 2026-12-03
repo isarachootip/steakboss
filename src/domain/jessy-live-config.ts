@@ -1,0 +1,135 @@
+import { Type, type FunctionDeclaration } from "@google/genai";
+import type { LiveCatalogItem, LiveSavedAddress } from "@/schemas/live-voice.schema";
+
+export {
+  applyLiveDeliveryDetails,
+  applyLiveItemOps,
+  createInitialLiveOrderState,
+  getMissingLiveOrderFields,
+  type LiveMissingField,
+  type LiveVoiceOrderItem,
+  type LiveVoiceOrderState,
+} from "./jessy-live-order-state";
+
+export const DEFAULT_JESSY_LIVE_VOICE = "Aoede";
+export const DEFAULT_JESSY_LIVE_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025";
+export const JESSY_LIVE_MAX_DURATION_SEC = 300; // 5 minutes
+export const JESSY_LIVE_SILENCE_TIMEOUT_SEC = 60; // 60 seconds
+
+export interface GeminiModelListEntry {
+  name?: string;
+  supportedGenerationMethods?: string[];
+}
+
+const PREFERRED_LIVE_MODEL_PATTERNS: RegExp[] = [
+  /^gemini-3\.1-flash-live-preview/i,
+  /^gemini-2\.5-flash-native-audio-preview/i,
+  /^gemini-.*flash.*live/i,
+  /^gemini-.*native-audio/i,
+  /^gemini-.*live/i,
+];
+
+export function pickPreferredLiveModel(models: GeminiModelListEntry[]): string | null {
+  const liveIds = models
+    .filter((m) => m.supportedGenerationMethods?.includes("bidiGenerateContent"))
+    .map((m) => (m.name || "").replace(/^models\//, "").trim())
+    .filter(Boolean);
+
+  if (liveIds.length === 0) return null;
+
+  for (const pattern of PREFERRED_LIVE_MODEL_PATTERNS) {
+    const found = liveIds.find((id) => pattern.test(id));
+    if (found) return found;
+  }
+  return liveIds[0] ?? null;
+}
+
+export function buildJessyLiveToolDeclarations(): FunctionDeclaration[] {
+  return [
+    {
+      name: "update_cart_items",
+      description:
+        "เพิ่ม แก้ไขจำนวน หรือลบรายการสเต๊กในตะกร้าของลูกค้า ใช้ productId จาก Catalog เท่านั้น แล้วระบบจะคำนวณราคาจริงและยอดรวมกลับมาให้",
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          itemOps: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                action: { type: Type.STRING, enum: ["ADD", "SET", "REMOVE"] },
+                productId: { type: Type.STRING },
+                quantity: { type: Type.INTEGER },
+              },
+              required: ["action", "productId", "quantity"],
+            },
+          },
+        },
+        required: ["itemOps"],
+      },
+    },
+    {
+      name: "set_delivery_details",
+      description:
+        "บันทึกวิธีจัดส่ง (COLD_CHAIN ส่งรถเย็น หรือ FACTORY_PICKUP รับเองหน้าร้าน), การใช้ที่อยู่เดิม, ชื่อผู้รับ, เบอร์โทร, ที่อยู่, รหัสไปรษณีย์ 5 หลัก หรือโค้ดส่วนลด",
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          deliveryMethod: { type: Type.STRING, enum: ["COLD_CHAIN", "FACTORY_PICKUP"] },
+          useSavedAddress: { type: Type.BOOLEAN },
+          customerName: { type: Type.STRING },
+          customerPhone: { type: Type.STRING },
+          addressText: { type: Type.STRING },
+          postalCode: { type: Type.STRING },
+          couponCode: { type: Type.STRING },
+          note: { type: Type.STRING },
+        },
+      },
+    },
+    {
+      name: "submit_confirmed_order",
+      description:
+        "ยืนยันและสร้างออเดอร์จริงในระบบ SteakBoss ใช้เรียกเมื่อทวนรายการและยอดสุทธิครบแล้ว และลูกค้าพูดยืนยันสั่งซื้อชัดเจนเท่านั้น",
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          confirmedByCustomer: { type: Type.BOOLEAN },
+        },
+        required: ["confirmedByCustomer"],
+      },
+    },
+  ];
+}
+
+export function buildJessyLiveSystemInstruction(params: {
+  catalog: LiveCatalogItem[];
+  wholesaleMinPacks: number;
+  bkkShipBaht: number;
+  upcShipBaht: number;
+  freeShipThreshold: number;
+  savedAddress: LiveSavedAddress | null;
+}): string {
+  const catalogLines = params.catalog
+    .slice(0, 60)
+    .map((p) => `${p.id} | ${p.name} (${p.categoryName}) ปลีก฿${p.priceBaht}/ส่ง฿${p.wholesalePriceBaht}`)
+    .join("\n");
+
+  const savedAddrLine = params.savedAddress
+    ? `มีที่อยู่เดิมของลูกค้าในระบบ: คุณ${params.savedAddress.recipientName} โทร ${params.savedAddress.phone} ที่อยู่ ${params.savedAddress.addressLine} ${params.savedAddress.postalCode} (ถามลูกค้าได้ว่าจะใช้ที่อยู่เดิมไหม ถ้าตกลงให้เรียก set_delivery_details(useSavedAddress: true))`
+    : "ลูกค้ายังไม่มีที่อยู่เดิมในระบบ หากเลือกส่งรถเย็นต้องขอชื่อ เบอร์โทร 10 หลัก ที่อยู่ และรหัสไปรษณีย์ 5 หลัก";
+
+  return `คุณคือ "น้อง Jessy" พนักงานรับออเดอร์เสียงสดของร้าน STEAKBOSS DC (สเต๊กแช่แข็งส่งรถเย็น -18°C)
+บุคลิก: พูดภาษาไทยสุภาพ สดใส เป็นกันเอง ลงท้าย "ค่ะ/นะคะ" ตอบกระชับเป็นธรรมชาติเหมือนพนักงานรับสายจริง ไม่พูดยาวเกินจำเป็น
+
+ขั้นตอนรับออเดอร์:
+1. ทักทายสั้นๆ เช่น "สวัสดีค่ะ น้อง Jessy จากสเต๊กบอสส์นะคะ วันนี้รับสเต๊กเมนูไหนดีคะ?"
+2. เมื่อลูกค้าระบุเมนูและจำนวน ให้เรียก tool update_cart_items ทันที (ใช้ productId จากรายการด้านล่างเท่านั้น ห้ามคิดราคาเอง ให้บอกยอดตามผลลัพธ์จาก tool)
+3. ถามวิธีรับสินค้า (ส่งรถเย็น กทม. ฿${params.bkkShipBaht} / ตจว. ฿${params.upcShipBaht} / ส่งฟรีเมื่อครบ ฿${params.freeShipThreshold} หรือรับเองที่หน้าร้านซอยรามอินทรา 57 แยก 8 ฟรี) และเก็บข้อมูลให้ครบผ่าน set_delivery_details
+4. ${savedAddrLine}
+5. โปรโมชัน: คละครบ ${params.wholesaleMinPacks} แพ็คได้ราคาส่งอัตโนมัติ, ชำระผ่าน QR พร้อมเพย์เท่านั้น (ไม่มีเก็บเงินปลายทาง)
+6. เมื่อข้อมูลครบ ให้ทวนรายการสินค้า + ยอดชำระสุทธิ (จาก tool) แล้วถามยืนยันก่อน เมื่อลูกค้าพูดยืนยันชัดเจนจึงเรียก submit_confirmed_order
+
+รายการสินค้า (productId | ชื่อ | ราคา):
+${catalogLines}`;
+}

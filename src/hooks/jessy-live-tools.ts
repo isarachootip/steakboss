@@ -1,0 +1,170 @@
+import type { FunctionCall } from "@google/genai";
+import {
+  applyLiveDeliveryDetails,
+  applyLiveItemOps,
+  getMissingLiveOrderFields,
+  type LiveVoiceOrderState,
+} from "@/domain/jessy-live-config";
+import {
+  liveDeliveryArgsSchema,
+  liveSubmitOrderArgsSchema,
+  liveUpdateCartArgsSchema,
+  type LiveVoiceSessionResponse,
+} from "@/schemas/live-voice.schema";
+
+export interface LiveQuoteSnapshot {
+  hasBackorder: boolean;
+  pricingTier: string;
+  totalPacks: number;
+  packsToWholesale: number;
+  subtotalBaht: number;
+  discountBaht: number;
+  shippingBaht: number | null;
+  totalBaht: number | null;
+  lines: Array<{
+    productId: string;
+    quantity: number;
+    unitPriceBaht: number;
+    lineTotalBaht: number;
+  }>;
+}
+
+export interface LiveCreatedOrder {
+  orderNo: string;
+  totalBaht: number;
+  status: string;
+}
+
+export async function fetchLiveOrderQuote(
+  state: LiveVoiceOrderState
+): Promise<LiveQuoteSnapshot | null> {
+  if (state.items.length === 0) return null;
+  const res = await fetch("/api/store/quote", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      items: state.items,
+      deliveryMethod: state.deliveryMethod ?? "FACTORY_PICKUP",
+      postalCode: state.deliveryMethod === "COLD_CHAIN" ? state.postalCode : "",
+      paymentMethod: "PROMPTPAY",
+      couponCode: state.couponCode,
+    }),
+  });
+  if (!res.ok) return null;
+  return (await res.json()) as LiveQuoteSnapshot;
+}
+
+export async function submitLiveVoiceOrder(params: {
+  state: LiveVoiceOrderState;
+  channel: "LINE" | "WEB";
+}): Promise<{ ok: true; order: LiveCreatedOrder } | { ok: false; error: string }> {
+  const missing = getMissingLiveOrderFields(params.state);
+  if (missing.length > 0 || !params.state.deliveryMethod) {
+    return { ok: false, error: `ข้อมูลยังไม่ครบ: ${missing.join(", ")}` };
+  }
+
+  const res = await fetch("/api/store/orders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      items: params.state.items,
+      customerName: params.state.customerName,
+      customerPhone: params.state.customerPhone,
+      customerEmail: "",
+      deliveryMethod: params.state.deliveryMethod,
+      postalCode:
+        params.state.deliveryMethod === "COLD_CHAIN" ? params.state.postalCode : "",
+      addressText:
+        params.state.deliveryMethod === "COLD_CHAIN" ? params.state.addressText : "",
+      paymentMethod: "PROMPTPAY",
+      couponCode: params.state.couponCode,
+      note: params.state.note || "สั่งผ่านห้องคุยเสียงสดน้อง Jessy",
+      channel: params.channel,
+    }),
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    order?: LiveCreatedOrder;
+    error?: string;
+  };
+  if (!res.ok || !json.order) {
+    return { ok: false, error: json.error || "สร้างคำสั่งซื้อไม่สำเร็จ" };
+  }
+  return { ok: true, order: json.order };
+}
+
+export async function executeJessyLiveToolCall(params: {
+  call: FunctionCall;
+  sessionMeta: LiveVoiceSessionResponse;
+  currentState: LiveVoiceOrderState;
+  onStateChange: (next: LiveVoiceOrderState, quote: LiveQuoteSnapshot | null) => void;
+  onOrderCreated: (order: LiveCreatedOrder) => void;
+}): Promise<Record<string, unknown>> {
+  const { call, sessionMeta, currentState } = params;
+  const validIds = new Set(sessionMeta.catalog.map((c) => c.id));
+  const nameMap = new Map(sessionMeta.catalog.map((c) => [c.id, c.name]));
+
+  if (call.name === "update_cart_items") {
+    const parsed = liveUpdateCartArgsSchema.safeParse(call.args);
+    if (!parsed.success) return { ok: false, error: "รายการสินค้าไม่ถูกต้อง" };
+
+    const nextItems = applyLiveItemOps(currentState.items, parsed.data.itemOps, validIds);
+    const nextState: LiveVoiceOrderState = { ...currentState, items: nextItems };
+    const quote = await fetchLiveOrderQuote(nextState);
+    params.onStateChange(nextState, quote);
+    return {
+      ok: true,
+      items: nextItems.map((i) => ({ productId: i.productId, name: nameMap.get(i.productId), quantity: i.quantity })),
+      quote: quote
+        ? {
+            pricingTier: quote.pricingTier,
+            subtotalBaht: quote.subtotalBaht,
+            shippingBaht: quote.shippingBaht,
+            totalBaht: quote.totalBaht,
+            packsToWholesale: quote.packsToWholesale,
+          }
+        : null,
+      missingFields: getMissingLiveOrderFields(nextState),
+    };
+  }
+
+  if (call.name === "set_delivery_details") {
+    const parsed = liveDeliveryArgsSchema.safeParse(call.args);
+    if (!parsed.success) return { ok: false, error: "ข้อมูลจัดส่งไม่ถูกต้อง" };
+
+    const nextState = applyLiveDeliveryDetails(currentState, parsed.data, sessionMeta.savedAddress);
+    const quote = await fetchLiveOrderQuote(nextState);
+    params.onStateChange(nextState, quote);
+    return {
+      ok: true,
+      deliveryMethod: nextState.deliveryMethod,
+      customerName: nextState.customerName,
+      customerPhone: nextState.customerPhone,
+      addressText: nextState.addressText,
+      postalCode: nextState.postalCode,
+      quote: quote ? { subtotalBaht: quote.subtotalBaht, shippingBaht: quote.shippingBaht, totalBaht: quote.totalBaht } : null,
+      missingFields: getMissingLiveOrderFields(nextState),
+    };
+  }
+
+  if (call.name === "submit_confirmed_order") {
+    const parsed = liveSubmitOrderArgsSchema.safeParse(call.args);
+    if (!parsed.success || !parsed.data.confirmedByCustomer) {
+      return { ok: false, error: "ต้องให้ลูกค้ายืนยันก่อนส่งคำสั่งซื้อ" };
+    }
+    const submitted = await submitLiveVoiceOrder({
+      state: currentState,
+      channel: sessionMeta.channel,
+    });
+    if (!submitted.ok) return { ok: false, error: submitted.error };
+    params.onOrderCreated(submitted.order);
+    return {
+      ok: true,
+      orderNo: submitted.order.orderNo,
+      totalBaht: submitted.order.totalBaht,
+      status: submitted.order.status,
+      note: "สร้างออเดอร์จริงและส่ง QR พร้อมเพย์ให้เรียบร้อยแล้ว แจ้งเลขคำสั่งซื้อให้ลูกค้าได้เลย",
+    };
+  }
+
+  return { ok: false, error: `Unknown tool ${call.name ?? ""}` };
+}
