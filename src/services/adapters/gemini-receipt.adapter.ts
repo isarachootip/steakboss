@@ -65,7 +65,7 @@ export async function parseSupplierSlipWithGemini(params: {
     };
   }
 
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
+  const model = process.env.GEMINI_MODEL?.trim() || "gemini-flash-latest";
   const { mimeType, base64 } = splitDataUrl(params.imageBase64);
   const fetchFn = params.fetchFn ?? fetch;
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;

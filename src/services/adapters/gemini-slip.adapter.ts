@@ -34,7 +34,7 @@ export async function verifySlipWithGeminiVision(
     };
   }
 
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
+  const model = process.env.GEMINI_MODEL?.trim() || "gemini-flash-latest";
   const { mimeType, base64 } = splitDataUrl(input.slipBase64);
   const prompt = `Analyze this image. Is it a Thai bank / PromptPay transfer slip?
 Return ONLY raw JSON (no markdown) with keys:
