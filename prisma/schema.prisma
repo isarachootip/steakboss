@@ -117,6 +117,9 @@ model PurchaseOrder {
   note                      String              @default("")
   totalCostBaht             Float               @default(0)
   supplierShippingBaht      Float               @default(0)
+  supplierDiscountBaht      Float               @default(0)
+  supplierSlipUrl           String?
+  supplierReceiptNo         String              @default("")
   supplierPricingToken      String?             @unique
   supplierPricingLockedAt   DateTime?
   supplierSubmittedByUserId String?

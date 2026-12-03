@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { Check, CheckCircle2, Copy, ExternalLink, Lock, XCircle } from "lucide-react";
-import { formatBaht, formatDateTimeTH } from "@/lib/format";
+import { formatBaht } from "@/lib/format";
 import type { PurchaseOrderDetailDto } from "@/services/purchase-order-mapper";
 import { QuickPoPricingReview } from "./QuickPoPricingReview";
+import { QuickPoSupplierRequestCard } from "./QuickPoSupplierRequestCard";
+import { SupplierSlipImportModal } from "./SupplierSlipImportModal";
 
 export function QuickPoWorkflowPanel({
   order,
@@ -15,7 +17,8 @@ export function QuickPoWorkflowPanel({
   canManage: boolean;
   onUpdated: (updated: PurchaseOrderDetailDto, msg: string) => void;
 }) {
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copiedCustomer, setCopiedCustomer] = useState(false);
+  const [showSlipImport, setShowSlipImport] = useState(false);
   const [busySlip, setBusySlip] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -25,10 +28,10 @@ export function QuickPoWorkflowPanel({
   const supplierUrl = order.supplierPricingToken ? `${origin}/po/price/${order.supplierPricingToken}` : null;
   const customerUrl = order.customerPaymentToken ? `${origin}/po/pay/${order.customerPaymentToken}` : null;
 
-  async function copyLink(key: string, url: string) {
+  async function copyCustomerLink(url: string) {
     await navigator.clipboard.writeText(url);
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 2000);
+    setCopiedCustomer(true);
+    setTimeout(() => setCopiedCustomer(false), 2000);
   }
 
   async function reviewSlip(decision: "APPROVE" | "REJECT") {
@@ -66,7 +69,7 @@ export function QuickPoWorkflowPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-indigo-300">
-            Quick PO Workflow · ส่งลิงก์ขอราคา & รับชำระผ่าน LINE
+            Quick PO Workflow · ส่งขอราคาโรงงาน & รับชำระผ่าน LINE
           </p>
           <p className="text-sm text-sb-ink mt-0.5">
             ลูกค้า: <strong>{order.customerName}</strong>{" "}
@@ -84,27 +87,12 @@ export function QuickPoWorkflowPanel({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {supplierUrl && (
-          <div className="rounded-xl bg-sb-bgDeep border border-sb-line p-3 space-y-2">
-            <p className="text-xs font-bold text-indigo-300">1. ลิงก์ให้บริษัท SteakBoss ใส่ราคา (ส่งทาง LINE)</p>
-            <p className="text-xs font-mono text-sb-mute truncate">{supplierUrl}</p>
-            {order.supplierSubmittedByName && (
-              <p className="text-xs text-sb-ok">
-                กรอกราคาล่าสุดโดย: {order.supplierSubmittedByName}{" "}
-                {order.supplierSubmittedAt ? `(${formatDateTimeTH(order.supplierSubmittedAt)})` : ""}
-              </p>
-            )}
-            <div className="flex gap-2">
-              <button type="button" onClick={() => copyLink("supplier", supplierUrl)} className="sb-btn-dark text-xs">
-                {copiedKey === "supplier" ? <Check className="w-3.5 h-3.5 text-sb-ok" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedKey === "supplier" ? "คัดลอกแล้ว" : "Copy ลิงก์ส่ง LINE"}
-              </button>
-              <a href={supplierUrl} target="_blank" rel="noreferrer" className="sb-btn-ghost text-xs inline-flex items-center gap-1">
-                <ExternalLink className="w-3.5 h-3.5" /> เปิดดู
-              </a>
-            </div>
-          </div>
-        )}
+        <QuickPoSupplierRequestCard
+          order={order}
+          supplierUrl={supplierUrl}
+          canManage={canManage}
+          onOpenSlipImport={() => setShowSlipImport(true)}
+        />
 
         {customerUrl && (
           <div className="rounded-xl bg-sb-bgDeep border border-sb-line p-3 space-y-2">
@@ -114,9 +102,9 @@ export function QuickPoWorkflowPanel({
               ยอดชำระสุทธิ: {formatBaht(order.customerTotalBaht)} (สถานะชำระ: {order.customerPaymentStatus})
             </p>
             <div className="flex gap-2">
-              <button type="button" onClick={() => copyLink("customer", customerUrl)} className="sb-btn-dark text-xs">
-                {copiedKey === "customer" ? <Check className="w-3.5 h-3.5 text-sb-ok" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedKey === "customer" ? "คัดลอกแล้ว" : "Copy ลิงก์ให้ลูกค้า"}
+              <button type="button" onClick={() => copyCustomerLink(customerUrl)} className="sb-btn-dark text-xs">
+                {copiedCustomer ? <Check className="w-3.5 h-3.5 text-sb-ok" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedCustomer ? "คัดลอกแล้ว" : "Copy ลิงก์ให้ลูกค้า"}
               </button>
               <a href={customerUrl} target="_blank" rel="noreferrer" className="sb-btn-ghost text-xs inline-flex items-center gap-1">
                 <ExternalLink className="w-3.5 h-3.5" /> เปิดดู
@@ -127,7 +115,11 @@ export function QuickPoWorkflowPanel({
       </div>
 
       {canManage && order.status === "PRICE_SUBMITTED" && (
-        <QuickPoPricingReview order={order} onApproved={onUpdated} />
+        <QuickPoPricingReview
+          key={`${order.id}-${order.items.length}-${order.totalCostBaht ?? 0}-${order.supplierSubmittedAt ?? ""}`}
+          order={order}
+          onApproved={onUpdated}
+        />
       )}
 
       {canManage &&
@@ -163,6 +155,17 @@ export function QuickPoWorkflowPanel({
         )}
 
       {err && <p className="text-sm text-sb-orange font-semibold">{err}</p>}
+
+      {showSlipImport && (
+        <SupplierSlipImportModal
+          order={order}
+          onClose={() => setShowSlipImport(false)}
+          onImported={(updated, msg) => {
+            setShowSlipImport(false);
+            onUpdated(updated, msg);
+          }}
+        />
+      )}
     </section>
   );
 }

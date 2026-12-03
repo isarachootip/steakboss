@@ -120,6 +120,7 @@ export async function approveQuickPoPricing(
       customerShippingBaht: input.customerShippingBaht,
       customerDiscountBaht: input.customerDiscountBaht,
       supplierShippingBaht: existing.supplierShippingBaht,
+      supplierDiscountBaht: existing.supplierDiscountBaht ?? 0,
     });
 
     for (let idx = 0; idx < calcLines.length; idx += 1) {

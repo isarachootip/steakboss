@@ -84,6 +84,7 @@ export function calculateQuickPoCustomerTotals(params: {
   customerShippingBaht?: number;
   customerDiscountBaht?: number;
   supplierShippingBaht?: number;
+  supplierDiscountBaht?: number;
 }): QuickPoCustomerTotals {
   const sellLineTotals = params.items.map((item) =>
     roundBaht(multiplyBaht(item.sellUnitPriceBaht, item.orderedQty))
@@ -107,7 +108,7 @@ export function calculateQuickPoCustomerTotals(params: {
     )
   );
   const supplierTotalCostBaht = roundBaht(
-    itemsCostBaht + Math.max(0, params.supplierShippingBaht ?? 0)
+    Math.max(0, itemsCostBaht + Math.max(0, params.supplierShippingBaht ?? 0) - Math.max(0, params.supplierDiscountBaht ?? 0))
   );
   const estimatedProfitBaht = roundBaht(taxableBaseBaht - supplierTotalCostBaht);
 

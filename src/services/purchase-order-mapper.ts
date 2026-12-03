@@ -87,6 +87,9 @@ function mapSummaryBase(
     | "note"
     | "totalCostBaht"
     | "supplierShippingBaht"
+    | "supplierDiscountBaht"
+    | "supplierSlipUrl"
+    | "supplierReceiptNo"
     | "customerName"
     | "customerPhone"
     | "customerType"
@@ -119,6 +122,9 @@ function mapSummaryBase(
       ? {
           totalCostBaht: row.totalCostBaht,
           supplierShippingBaht: row.supplierShippingBaht,
+          supplierDiscountBaht: row.supplierDiscountBaht ?? 0,
+          supplierSlipUrl: row.supplierSlipUrl ?? null,
+          supplierReceiptNo: row.supplierReceiptNo ?? "",
         }
       : {}),
     customerName: row.customerName,

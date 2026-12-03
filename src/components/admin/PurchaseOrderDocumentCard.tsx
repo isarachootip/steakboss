@@ -30,6 +30,11 @@ export function PurchaseOrderDocumentCard({
           </h1>
           <p className="text-sm mt-1">
             ผู้ขาย / โรงงาน: <strong className="text-sb-ink">{order.supplierName}</strong>
+            {order.supplierReceiptNo && (
+              <span className="ml-2 text-xs font-mono text-cyan-300">
+                (บิลโรงงาน #{order.supplierReceiptNo})
+              </span>
+            )}
           </p>
           {order.sourceOrder && (
             <p className="text-xs text-fuchsia-300 mt-1">
@@ -108,6 +113,22 @@ export function PurchaseOrderDocumentCard({
             ))}
           </tbody>
           <tfoot>
+            {includeCost && (order.supplierShippingBaht ?? 0) > 0 && (
+              <tr className="border-t border-sb-line text-xs text-sb-mute">
+                <td colSpan={7} className="pt-2 pr-3 text-right">ค่าขนส่งโรงงาน</td>
+                <td className="pt-2 text-right font-semibold text-sb-ink">
+                  +{formatBaht(order.supplierShippingBaht ?? 0)}
+                </td>
+              </tr>
+            )}
+            {includeCost && (order.supplierDiscountBaht ?? 0) > 0 && (
+              <tr className="text-xs text-sb-ok">
+                <td colSpan={7} className="pt-1 pr-3 text-right">ส่วนลดท้ายบิลโรงงาน</td>
+                <td className="pt-1 text-right font-semibold">
+                  -{formatBaht(order.supplierDiscountBaht ?? 0)}
+                </td>
+              </tr>
+            )}
             <tr className="border-t-2 border-sb-line font-bold">
               <td colSpan={2} className="pt-3 text-sb-mute">
                 รวมทั้งหมด ({order.lineCount} รายการ SKU)

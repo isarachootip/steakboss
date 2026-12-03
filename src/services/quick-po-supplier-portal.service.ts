@@ -111,7 +111,9 @@ export async function submitSupplierPricingByToken(
     for (const v of updatedCostById.values()) {
       itemsCost += roundBaht(multiplyBaht(v.unitCost, v.qty));
     }
-    const totalCostBaht = roundBaht(itemsCost + input.supplierShippingBaht);
+    const totalCostBaht = roundBaht(
+      Math.max(0, itemsCost + input.supplierShippingBaht - (po.supplierDiscountBaht ?? 0))
+    );
 
     await tx.purchaseOrder.update({
       where: { id: po.id },

@@ -66,6 +66,9 @@ export interface PurchaseOrderSummaryDto {
   note: string;
   totalCostBaht?: number;
   supplierShippingBaht?: number;
+  supplierDiscountBaht?: number;
+  supplierSlipUrl?: string | null;
+  supplierReceiptNo?: string;
   customerName: string;
   customerPhone: string;
   customerType: CustomerType;

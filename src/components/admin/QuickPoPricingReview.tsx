@@ -49,8 +49,9 @@ export function QuickPoPricingReview({
         customerShippingBaht,
         customerDiscountBaht,
         supplierShippingBaht: order.supplierShippingBaht ?? 0,
+        supplierDiscountBaht: order.supplierDiscountBaht ?? 0,
       }),
-    [order.items, order.supplierShippingBaht, sellPrices, customerType, customerShippingBaht, customerDiscountBaht]
+    [order.items, order.supplierShippingBaht, order.supplierDiscountBaht, sellPrices, customerType, customerShippingBaht, customerDiscountBaht]
   );
 
   async function handleApprove() {
@@ -161,7 +162,19 @@ export function QuickPoPricingReview({
           <input type="number" min={0} step="0.01" value={customerDiscountBaht} onChange={(e) => setCustomerDiscountBaht(Number(e.target.value))} className="sb-input text-sm text-right" />
         </label>
         <div className="rounded-lg bg-sb-bgDeep border border-sb-line p-2.5 space-y-1">
-          <div className="flex justify-between"><span>ต้นทุน SteakBoss รวม:</span><span>{formatBaht(preview.supplierTotalCostBaht)}</span></div>
+          {(order.supplierShippingBaht ?? 0) > 0 && (
+            <div className="flex justify-between text-sb-mute">
+              <span>ค่าส่งโรงงาน:</span>
+              <span>+{formatBaht(order.supplierShippingBaht ?? 0)}</span>
+            </div>
+          )}
+          {(order.supplierDiscountBaht ?? 0) > 0 && (
+            <div className="flex justify-between text-sb-ok">
+              <span>ส่วนลดท้ายบิลโรงงาน:</span>
+              <span>-{formatBaht(order.supplierDiscountBaht ?? 0)}</span>
+            </div>
+          )}
+          <div className="flex justify-between"><span>ต้นทุน SteakBoss สุทธิ:</span><span>{formatBaht(preview.supplierTotalCostBaht)}</span></div>
           {preview.vatRate > 0 && <div className="flex justify-between text-amber-300"><span>VAT 7%:</span><span>{formatBaht(preview.vatAmountBaht)}</span></div>}
           <div className="flex justify-between font-bold text-sb-pink2 text-sm"><span>ยอดลูกค้าต้องจ่าย:</span><span>{formatBaht(preview.customerTotalBaht)}</span></div>
           <div className="flex justify-between text-sb-ok"><span>กำไรขั้นต้น (ไม่รวม VAT):</span><span>{formatBaht(preview.estimatedProfitBaht)}</span></div>
