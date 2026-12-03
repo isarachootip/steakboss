@@ -10,6 +10,7 @@ import { formatGuideChatReply, matchGuideForChatQuery } from "@/domain/content-d
 import { generateBossBotAiReply } from "./adapters/llm.adapter";
 import { pushLineMessage, type LineMessagePayload } from "./adapters/line.adapter";
 import { buildLineMenuFlexIfMatched } from "./chatbot-line-menu";
+import { tryHandleJessyLineOrder, type JessyExtractFn } from "./jessy-order.service";
 import {
   buildLatestOrderStatusReply,
   buildLinePendingPaymentReply,
@@ -95,13 +96,19 @@ async function buildRuleReply(params: {
   if (catalogReply) return { text: catalogReply };
 
   const topSamples = products.slice(0, 12).map((p) => `${p.name} ปลีก฿${p.priceBaht}/ส่ง฿${p.wholesalePriceBaht}`).join(", ");
-  const sysPrompt = `คุณคือ "บอสบอท" ผู้ช่วยร้าน STEAKBOSS DC ศูนย์จัดส่งทั่วประเทศ (DC-HUB) ภายใต้ Brand SteakBoss (208 ถนนรามอินทรา ซอยรามอินทรา 57 แยก 8 ท่าแร้ง บางเขน กรุงเทพมหานคร) ตอบภาษาไทยสุภาพ ลงท้ายครับ สั้นไม่เกิน 5 บรรทัด
-สั่งคละครบ ${settings.wholesaleMinPacks} แพ็คได้ราคาส่งอัตโนมัติ ตัวอย่างสินค้า: ${topSamples}
-ค่าส่งรถเย็น: กทม. ฿${settings.bkkShipBaht}, ตจว. ฿${settings.upcShipBaht}, ส่งฟรีเมื่อครบ ฿${settings.freeShipThreshold}`;
+  const isLine = channel === "LINE";
+  const personaIntro = isLine
+    ? `คุณคือ "น้อง Jessy" ผู้ช่วยรับออเดอร์ร้าน STEAKBOSS DC ภายใต้ Brand SteakBoss (ซ.รามอินทรา 57 แยก 8 ท่าแร้ง บางเขน กทม.) พูดภาษาไทยสุภาพ น่ารัก ลงท้ายค่ะ/นะคะ สั้นไม่เกิน 5 บรรทัด`
+    : `คุณคือ "บอสบอท" ผู้ช่วยร้าน STEAKBOSS DC ภายใต้ Brand SteakBoss (ซ.รามอินทรา 57 แยก 8 ท่าแร้ง บางเขน กทม.) ตอบภาษาไทยสุภาพ ลงท้ายครับ สั้นไม่เกิน 5 บรรทัด`;
+  const sysPrompt = `${personaIntro}\nสั่งคละครบ ${settings.wholesaleMinPacks} แพ็คได้ราคาส่งอัตโนมัติ ตัวอย่างสินค้า: ${topSamples}\nค่าส่งรถเย็น: กทม. ฿${settings.bkkShipBaht}, ตจว. ฿${settings.upcShipBaht}, ส่งฟรีเมื่อครบ ฿${settings.freeShipThreshold}`;
   const aiText = await generateBossBotAiReply(sysPrompt, text);
   if (aiText) return { text: aiText };
 
-  return { text: 'ผมช่วยเรื่องเมนู ราคาปลีก-ส่ง ค่าขนส่ง ติดตามพัสดุ และวิธีปรุงได้ครับ พิมพ์ "ดูเมนู" เพื่อเลือกสั่งซื้อ หรือพิมพ์ "คุยแอดมิน" เพื่อติดต่อทีมงานได้เลยครับ' };
+  return {
+    text: isLine
+      ? 'น้อง Jessy ช่วยรับสั่งสเต๊ก แนะนำเมนู เช็กค่าขนส่ง ติดตามพัสดุ และวิธีปรุงได้ค่ะ ส่งเสียงสั่งซื้อ พิมพ์ "ดูเมนู" หรือพิมพ์ "คุยแอดมิน" ได้เลยนะคะ 🥩'
+      : 'ผมช่วยเรื่องเมนู ราคาปลีก-ส่ง ค่าขนส่ง ติดตามพัสดุ และวิธีปรุงได้ครับ พิมพ์ "ดูเมนู" เพื่อเลือกสั่งซื้อ หรือพิมพ์ "คุยแอดมิน" เพื่อติดต่อทีมงานได้เลยครับ',
+  };
 }
 
 export async function handleIncomingChatMessage(params: {
@@ -109,6 +116,9 @@ export async function handleIncomingChatMessage(params: {
   externalId: string;
   customerName?: string;
   content: string;
+  storedCustomerContent?: string;
+  isVoiceInput?: boolean;
+  jessyExtractFn?: JessyExtractFn;
   userId?: string;
 }) {
   const cleanContent = params.content.trim();
@@ -128,20 +138,38 @@ export async function handleIncomingChatMessage(params: {
     },
   });
 
-  await db.chatMessage.create({ data: { threadId: thread.id, sender: "CUSTOMER", content: cleanContent } });
+  await db.chatMessage.create({
+    data: { threadId: thread.id, sender: "CUSTOMER", content: params.storedCustomerContent?.trim() || cleanContent },
+  });
   if (thread.mode === "HUMAN") return { threadId: thread.id, mode: "HUMAN" as const, reply: null };
 
   if (HANDOFF_REGEX.test(cleanContent)) {
     await db.chatThread.update({ where: { id: thread.id }, data: { mode: "HUMAN", lastMessageAt: new Date() } });
-    const reply = "รับทราบครับ ผมส่งเรื่องให้แอดมินคนจริงดูแลต่อให้ทันที รอสักครู่นะครับ";
+    const reply = params.channel === "LINE"
+      ? "รับทราบค่ะ น้อง Jessy ส่งเรื่องให้แอดมินคนจริงดูแลต่อให้ทันที รอสักครู่นะคะ"
+      : "รับทราบครับ ผมส่งเรื่องให้แอดมินคนจริงดูแลต่อให้ทันที รอสักครู่นะครับ";
     await db.chatMessage.create({ data: { threadId: thread.id, sender: "BOT", content: reply } });
     const staffGroup = process.env.LINE_STAFF_GROUP_ID?.trim();
     if (staffGroup) {
-      await pushLineMessage(staffGroup, [
-        { type: "text", text: `[Inbox ${params.channel}] ${thread.customerName} ขอคุยกับแอดมิน: "${cleanContent}"` },
-      ]);
+      await pushLineMessage(staffGroup, [{ type: "text", text: `[Inbox ${params.channel}] ${thread.customerName} ขอคุยกับแอดมิน: "${cleanContent}"` }]);
     }
     return { threadId: thread.id, mode: "HUMAN" as const, reply };
+  }
+
+  if (params.channel === "LINE") {
+    const jessyReply = await tryHandleJessyLineOrder({
+      threadId: thread.id,
+      lineUserId: params.externalId,
+      customerName: params.customerName || thread.customerName,
+      userId: params.userId ?? thread.userId ?? undefined,
+      text: cleanContent,
+      isVoiceInput: params.isVoiceInput,
+      extractFn: params.jessyExtractFn,
+    });
+    if (jessyReply) {
+      await db.chatMessage.create({ data: { threadId: thread.id, sender: "BOT", content: jessyReply.text } });
+      return { threadId: thread.id, mode: "BOT" as const, reply: jessyReply.text, flexMessages: jessyReply.flexMessages };
+    }
   }
 
   const output = await buildRuleReply({

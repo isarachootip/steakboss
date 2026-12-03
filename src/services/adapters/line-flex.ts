@@ -2,7 +2,8 @@ export interface LineQuickReplyItem {
   type: "action";
   action:
     | { type: "message"; label: string; text: string }
-    | { type: "uri"; label: string; uri: string };
+    | { type: "uri"; label: string; uri: string }
+    | { type: "postback"; label: string; data: string; displayText?: string };
 }
 
 export interface LineQuickReply {
@@ -155,7 +156,7 @@ export function buildPromptPayOrderFlexMessage(params: {
           { type: "text", text: `ชื่อบัญชี: ${params.promptpayName}`, size: "sm", color: "#444444" },
           {
             type: "text",
-            text: "สแกน QR ชำระเงินแล้วส่งรูปสลิปเข้ามาในแชทนี้ได้เลย ระบบจะตรวจสอบสลิปก่อนยืนยันออเดอร์และตัดสต็อกให้ครับ",
+            text: "สแกน QR ชำระเงินแล้วส่งรูปสลิปเข้ามาในแชทนี้ได้เลยนะคะ น้อง Jessy จะตรวจสอบสลิปก่อนยืนยันออเดอร์และตัดสต็อกให้ค่ะ",
             wrap: true,
             size: "xs",
             color: "#15803d",

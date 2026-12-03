@@ -328,17 +328,19 @@ model Payment {
 }
 
 model ChatThread {
-  id              String        @id @default(cuid())
-  channel         String        // WEB | LINE
-  externalId      String
-  customerName    String        @default("ลูกค้าหน้าร้าน")
-  userId          String?
-  mode            String        @default("BOT") // BOT | HUMAN
-  assignedAdminId String?
-  lastMessageAt   DateTime      @default(now())
-  createdAt       DateTime      @default(now())
-  user            User?         @relation(fields: [userId], references: [id])
-  messages        ChatMessage[]
+  id                  String        @id @default(cuid())
+  channel             String        // WEB | LINE
+  externalId          String
+  customerName        String        @default("ลูกค้าหน้าร้าน")
+  userId              String?
+  mode                String        @default("BOT") // BOT | HUMAN
+  assignedAdminId     String?
+  orderDraftJson      String?
+  orderDraftUpdatedAt DateTime?
+  lastMessageAt       DateTime      @default(now())
+  createdAt           DateTime      @default(now())
+  user                User?         @relation(fields: [userId], references: [id])
+  messages            ChatMessage[]
 
   @@unique([channel, externalId])
 }

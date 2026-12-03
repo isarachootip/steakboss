@@ -7,10 +7,12 @@ import {
 } from "@/services/adapters/line.adapter";
 import { buildSteakbossQuickReply } from "@/services/adapters/line-flex";
 import { handleIncomingChatMessage } from "@/services/chatbot.service";
+import { handleJessyPostback } from "@/services/jessy-order.service";
 import {
   handleIncomingLineImage,
   handleLineConfirmDeliveredPostback,
 } from "@/services/line-slip.service";
+import { handleIncomingLineAudio } from "@/services/line-voice.service";
 
 interface LineWebhookEvent {
   type: string;
@@ -75,7 +77,7 @@ export async function POST(req: Request) {
 
     if (ev.type === "follow") {
       const welcome =
-        "สวัสดีครับ ยินดีต้อนรับสู่ STEAKBOSS DC ศูนย์จัดส่งทั่วประเทศ (DC-HUB) ภายใต้ Brand SteakBoss 🥩\nเลือกเมนูหรือบริการที่ต้องการจากปุ่มด้านล่างได้เลยครับ 👇";
+        "สวัสดีค่ะ น้อง Jessy ยินดีต้อนรับสู่ STEAKBOSS DC 🥩\nส่งข้อความเสียงหรือพิมพ์สั่งสเต๊กกับน้อง Jessy ได้เลยนะคะ หรือเลือกเมนูจากปุ่มด้านล่างได้เลยค่ะ 👇";
       if (canReply) {
         await replyLineMessage(ev.replyToken!, [{ type: "text", text: welcome, quickReply }]);
       }
@@ -85,12 +87,32 @@ export async function POST(req: Request) {
 
     if (ev.type === "postback" && ev.postback?.data) {
       const qs = new URLSearchParams(ev.postback.data);
-      if (qs.get("action") === "confirm_delivered" && qs.get("orderNo")) {
+      const action = qs.get("action") || "";
+      if (action === "confirm_delivered" && qs.get("orderNo")) {
         const res = await handleLineConfirmDeliveredPostback(lineUserId, qs.get("orderNo")!);
         if (canReply) {
           await replyLineMessage(ev.replyToken!, [{ type: "text", text: res.reply, quickReply }]);
         }
         replies.push({ userId: lineUserId, reply: res.reply, mode: "POSTBACK" });
+      } else if (action.startsWith("jessy_")) {
+        const linkedUser = await db.user.findUnique({
+          where: { lineUserId },
+          select: { name: true },
+        });
+        const customerName = await resolveLineCustomerName(lineUserId, linkedUser?.name);
+        const res = await handleJessyPostback({
+          lineUserId,
+          customerName,
+          action,
+          method: qs.get("method") || undefined,
+        });
+        if (canReply) {
+          const payload = res.flexMessages?.length
+            ? res.flexMessages
+            : [{ type: "text" as const, text: res.text, quickReply }];
+          await replyLineMessage(ev.replyToken!, payload);
+        }
+        replies.push({ userId: lineUserId, reply: res.text, mode: "JESSY_POSTBACK" });
       }
       continue;
     }
@@ -102,6 +124,23 @@ export async function POST(req: Request) {
       select: { id: true, name: true },
     });
     const customerName = await resolveLineCustomerName(lineUserId, linkedUser?.name);
+
+    if (ev.message?.type === "audio" && ev.message.id) {
+      const res = await handleIncomingLineAudio({
+        lineUserId,
+        customerName,
+        userId: linkedUser?.id,
+        messageId: ev.message.id,
+      });
+      if (canReply && (res.flexMessages?.length || res.reply)) {
+        const payload = res.flexMessages?.length
+          ? res.flexMessages
+          : [{ type: "text" as const, text: res.reply!, quickReply }];
+        await replyLineMessage(ev.replyToken!, payload);
+      }
+      replies.push({ userId: lineUserId, reply: res.reply, mode: `VOICE_${res.mode}` });
+      continue;
+    }
 
     if (ev.message?.type === "image" && ev.message.id) {
       const res = await handleIncomingLineImage({

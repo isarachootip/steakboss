@@ -11,7 +11,7 @@ import {
   buildProductCarouselFlex,
 } from "./adapters/line-catalog-flex";
 
-const MENU_TRIGGER_REGEX = /^(ดูเมนู|เมนู|สั่งซื้อ|สั่งสเต๊ก|สั่งอาหาร|เปิดเมนู|สั่งสินค้า)/i;
+const MENU_TRIGGER_REGEX = /^(ดูเมนู(\s+.+)?|เมนู|เปิดเมนู|สั่งซื้อ|สั่งสินค้า)$/i;
 const GREETING_REGEX = /^(สวัสดี|หวัดดี|ดีครับ|ดีค่ะ|ทัก|เริ่ม|hi\b|hello\b|start\b)/i;
 const PROMO_REGEX = /โปรโมชั่น|โปรโมชัน|ส่วนลด|คูปอง|promo/i;
 
@@ -32,7 +32,7 @@ export async function buildLineMenuFlexIfMatched(
 
   if (GREETING_REGEX.test(clean)) {
     const replyText =
-      "สวัสดีครับ ยินดีต้อนรับสู่ STEAKBOSS DC ศูนย์จัดส่งทั่วประเทศ (DC-HUB) ภายใต้ Brand SteakBoss 🥩\nเลือกเมนูหรือบริการที่ต้องการจากปุ่มด้านล่างได้เลยครับ 👇";
+      "สวัสดีค่ะ น้อง Jessy ยินดีต้อนรับสู่ STEAKBOSS DC 🥩\nส่งข้อความเสียงหรือพิมพ์สั่งสเต๊กกับน้อง Jessy ได้เลยนะคะ หรือเลือกเมนูจากปุ่มด้านล่างได้เลยค่ะ 👇";
     return {
       text: replyText,
       flexMessages: [{ type: "text", text: replyText, quickReply }],
@@ -59,11 +59,11 @@ export async function buildLineMenuFlexIfMatched(
       return `• โค้ด ${c.code}: ${desc}${minText}`;
     });
     const promoText = [
-      "🎁 โปรโมชั่น SteakBoss ปัจจุบัน:",
+      "🎁 โปรโมชั่น SteakBoss ปัจจุบันจากน้อง Jessy ค่ะ:",
       `• สั่งคละครบ ${settings.wholesaleMinPacks} แพ็ค รับราคาส่งอัตโนมัติ`,
       `• ซื้อครบ ${formatBaht(settings.freeShipThreshold)} ส่งรถเย็นฟรี!`,
       ...couponLines,
-      `กดเลือกเมนูสั่งซื้อได้เลยครับ 👇`,
+      `กดเลือกเมนูหรือส่งเสียงสั่งกับน้อง Jessy ได้เลยนะคะ 👇`,
     ].join("\n");
     return {
       text: promoText,
@@ -87,7 +87,7 @@ export async function buildLineMenuFlexIfMatched(
       const catName = matched[0]!.categoryName;
       const flex = buildProductCarouselFlex(catName, matched, baseUrl);
       return {
-        text: `เมนูหมวด ${catName} (${matched.length} รายการ) กดเลือกสั่งซื้อได้เลยครับ: ${baseUrl}/liff`,
+        text: `น้อง Jessy รวมเมนูหมวด ${catName} (${matched.length} รายการ) มาให้แล้วค่ะ สั่งด้วยเสียงหรือกดเลือกได้เลยนะคะ: ${baseUrl}/liff`,
         flexMessages: [{ ...flex, quickReply }],
       };
     }
@@ -104,7 +104,7 @@ export async function buildLineMenuFlexIfMatched(
   }
   const catFlex = buildCategoryCarouselFlex(Array.from(byCat.values()), baseUrl);
   return {
-    text: `เลือกหมวดเมนูสเต็กบอสส์ที่ต้องการได้เลยครับ หรือเปิดหน้าร้านทั้งหมดที่ ${baseUrl}/liff`,
+    text: `เลือกหมวดเมนูสเต๊กบอสส์ หรือส่งเสียงสั่งกับน้อง Jessy ได้เลยนะคะ ดูทั้งหมดที่ ${baseUrl}/liff`,
     flexMessages: [{ ...catFlex, quickReply }],
   };
 }
