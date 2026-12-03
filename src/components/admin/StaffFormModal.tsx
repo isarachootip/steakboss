@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { X } from "lucide-react";
 import { STAFF_ROLE_META } from "@/domain/staff-policy";
 import type { StaffMemberDto, StaffRole } from "@/schemas/staff.schema";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { AdminModalShell } from "./AdminModalShell";
 
 export function StaffFormModal({
   member,
@@ -72,29 +72,13 @@ export function StaffFormModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
-      onClick={onClose}
+    <AdminModalShell
+      title={member ? "แก้ไขบัญชีพนักงาน & สิทธิ์" : "เพิ่มพนักงานหลังบ้านใหม่"}
+      onClose={onClose}
+      disableClose={saving}
+      panelClassName="max-w-lg space-y-4"
     >
-      <div
-        className="w-full max-w-lg rounded-3xl bg-sb-panel border border-sb-line p-5 sm:p-6 space-y-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-display font-extrabold text-xl">
-            {member ? "แก้ไขบัญชีพนักงาน & สิทธิ์" : "เพิ่มพนักงานหลังบ้านใหม่"}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="sb-btn-dark px-2.5 py-2"
-            aria-label="ปิดหน้าต่าง"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3.5">
+      <form onSubmit={handleSubmit} className="space-y-3.5">
           <label className="block text-sm">
             <span className="text-xs font-semibold text-sb-mute">ชื่อ-นามสกุล / ชื่อแสดง</span>
             <input
@@ -181,15 +165,19 @@ export function StaffFormModal({
           {err && <p className="text-xs text-sb-orange font-semibold">{err}</p>}
 
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} className="sb-btn-dark text-sm">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={onClose}
+              className="sb-btn-dark text-sm"
+            >
               ยกเลิก
             </button>
             <button type="submit" disabled={saving} className="sb-btn text-sm">
               {saving ? "กำลังบันทึก..." : "บันทึกข้อมูลพนักงาน"}
             </button>
           </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </AdminModalShell>
   );
 }

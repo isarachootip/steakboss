@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Image as ImageIcon, LayoutTemplate, X } from "lucide-react";
+import { Image as ImageIcon, LayoutTemplate } from "lucide-react";
 import type {
   HeroSlideDto,
   HeroSlideMode,
@@ -10,6 +10,7 @@ import type {
 import { ImageUploadField } from "./ImageUploadField";
 import { HeroSlideOverlayFields } from "./HeroSlideOverlayFields";
 import { ScheduleFields } from "./ScheduleFields";
+import { AdminModalShell } from "./AdminModalShell";
 
 function toInitialForm(
   slide: HeroSlideDto | null,
@@ -72,29 +73,13 @@ export function HeroSlideFormModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
-      onClick={onClose}
+    <AdminModalShell
+      title={slide ? "แก้ไขสไลด์ Hero" : "เพิ่มสไลด์ Hero ใหม่"}
+      onClose={onClose}
+      disableClose={saving}
+      panelClassName="max-w-2xl max-h-[90vh] overflow-y-auto space-y-5"
     >
-      <div
-        className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl bg-sb-panel border border-sb-line p-5 sm:p-6 space-y-5"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-display font-extrabold text-xl">
-            {slide ? "แก้ไขสไลด์ Hero" : "เพิ่มสไลด์ Hero ใหม่"}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="sb-btn-dark px-2.5 py-2"
-            aria-label="ปิดหน้าต่าง"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-sb-bgDeep border border-sb-line">
             <button
               type="button"
@@ -177,15 +162,19 @@ export function HeroSlideFormModal({
           {err && <p className="text-xs text-sb-orange font-semibold">{err}</p>}
 
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} className="sb-btn-dark text-sm">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={onClose}
+              className="sb-btn-dark text-sm"
+            >
               ยกเลิก
             </button>
             <button type="submit" disabled={saving} className="sb-btn text-sm">
               {saving ? "กำลังบันทึก..." : "บันทึกสไลด์"}
             </button>
           </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </AdminModalShell>
   );
 }
