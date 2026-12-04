@@ -29,6 +29,7 @@ export interface ConnectJessyLiveCallbacks {
   onActivity: () => void;
   onTranscript: (speaker: "USER" | "JESSY" | "SYSTEM", text: string) => void;
   onTurnComplete: () => void;
+  onUsageMetadata?: (usage: unknown) => void;
   onOutputCollapse?: () => void;
   onStateChange: (next: LiveVoiceOrderState, quote: LiveQuoteSnapshot | null) => void;
   onOrderCreated: (order: LiveCreatedOrder) => void;
@@ -92,6 +93,9 @@ export async function connectJessyLiveSession(params: {
     },
     callbacks: {
       onmessage: (msg: LiveServerMessage) => {
+        if (msg.usageMetadata) {
+          callbacks.onUsageMetadata?.(msg.usageMetadata);
+        }
         if (collapseTriggered) return;
 
         if (msg.setupComplete && !greeted) {

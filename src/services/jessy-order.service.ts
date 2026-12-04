@@ -79,6 +79,7 @@ export async function tryHandleJessyLineOrder(params: {
     recentMessages: recentMsgs.reverse(),
     savedAddress: customerCtx.savedAddress,
     wholesaleMinPacks: settings.wholesaleMinPacks,
+    usageCtx: { threadId: params.threadId, userId: params.userId, channel: "LINE", customerName: params.customerName },
   });
 
   if (!decision) {

@@ -1,7 +1,12 @@
+import { extractGeminiUsageMetadata } from "@/domain/ai-token-pricing";
 import {
   jessyAudioTranscriptSchema,
   type JessyAudioTranscript,
 } from "@/schemas/jessy-order.schema";
+import {
+  recordServerAiUsage,
+  type ServerAiUsageContext,
+} from "../ai-usage-recorder.service";
 
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -27,6 +32,7 @@ export async function transcribeThaiAudioWithGemini(params: {
   fetchFn?: typeof fetch;
   apiKey?: string;
   model?: string;
+  usageCtx?: ServerAiUsageContext;
 }): Promise<JessyAudioTranscript | null> {
   const apiKey = (params.apiKey ?? process.env.GEMINI_API_KEY ?? "").trim();
   if (!apiKey || params.buffer.length === 0 || params.buffer.length > MAX_AUDIO_BYTES) {
@@ -44,6 +50,7 @@ export async function transcribeThaiAudioWithGemini(params: {
 
   const fetchImpl = params.fetchFn ?? fetch;
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const startedMs = Date.now();
 
   try {
     const res = await fetchImpl(endpoint, {
@@ -74,7 +81,22 @@ export async function transcribeThaiAudioWithGemini(params: {
 
     const json = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      usageMetadata?: unknown;
     };
+    const counts = extractGeminiUsageMetadata(json.usageMetadata);
+    if (counts) {
+      await recordServerAiUsage({
+        category: "CHAT",
+        feature: "LINE_AUDIO_STT",
+        channel: params.usageCtx?.channel ?? "LINE",
+        model,
+        counts,
+        userId: params.usageCtx?.userId,
+        threadId: params.usageCtx?.threadId,
+        customerName: params.usageCtx?.customerName,
+        latencyMs: Date.now() - startedMs,
+      });
+    }
     const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
     if (!rawText.trim()) return null;
 

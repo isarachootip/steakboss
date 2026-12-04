@@ -1,6 +1,11 @@
+import { extractGeminiUsageMetadata } from "@/domain/ai-token-pricing";
 import { roundBaht } from "@/domain/money";
 import type { ParsedSupplierSlipData } from "@/domain/supplier-slip-matcher";
 import { geminiReceiptRawSchema } from "@/schemas/supplier-slip-import.schema";
+import {
+  recordServerAiUsage,
+  type ServerAiUsageContext,
+} from "../ai-usage-recorder.service";
 
 export type ReceiptOcrStatus = "OK" | "NO_API_KEY" | "NOT_RECEIPT" | "FAILED";
 
@@ -54,6 +59,7 @@ export async function parseSupplierSlipWithGemini(params: {
   imageBase64: string;
   poItemNames?: ReadonlyArray<string>;
   fetchFn?: typeof fetch;
+  usageCtx?: ServerAiUsageContext;
 }): Promise<ReceiptOcrResult> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
@@ -70,6 +76,7 @@ export async function parseSupplierSlipWithGemini(params: {
   const fetchFn = params.fetchFn ?? fetch;
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
+  const startedMs = Date.now();
   try {
     const res = await fetchFn(endpoint, {
       method: "POST",
@@ -101,7 +108,22 @@ export async function parseSupplierSlipWithGemini(params: {
 
     const body = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      usageMetadata?: unknown;
     };
+    const counts = extractGeminiUsageMetadata(body.usageMetadata);
+    if (counts) {
+      await recordServerAiUsage({
+        category: "RECEIPT_OCR",
+        feature: "RECEIPT_OCR",
+        channel: params.usageCtx?.channel ?? "ADMIN",
+        model,
+        counts,
+        userId: params.usageCtx?.userId,
+        customerName: params.usageCtx?.customerName,
+        referenceLabel: params.usageCtx?.referenceLabel,
+        latencyMs: Date.now() - startedMs,
+      });
+    }
     const rawText = body.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
     const jsonStr = rawText.replace(/```json|```/gi, "").trim();
     const rawJson: unknown = JSON.parse(jsonStr);

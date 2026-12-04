@@ -22,6 +22,7 @@ model User {
   addresses    Address[]
   orders       Order[]
   chatThreads  ChatThread[]
+  aiUsageSessions AiUsageSession[]
 }
 
 model Address {
@@ -339,8 +340,9 @@ model ChatThread {
   orderDraftUpdatedAt DateTime?
   lastMessageAt       DateTime      @default(now())
   createdAt           DateTime      @default(now())
-  user                User?         @relation(fields: [userId], references: [id])
+  user                User?            @relation(fields: [userId], references: [id])
   messages            ChatMessage[]
+  aiUsageSessions     AiUsageSession[]
 
   @@unique([channel, externalId])
 }
@@ -429,4 +431,60 @@ model EventPopup {
   startsAt  DateTime?
   endsAt    DateTime?
   updatedAt DateTime  @updatedAt
+}
+
+model AiUsageSession {
+  id             String         @id @default(cuid())
+  category       String         // LIVE_VOICE | CHAT | SLIP_VERIFY | RECEIPT_OCR
+  channel        String         // WEB | LINE | ADMIN
+  model          String
+  userId         String?
+  threadId       String?
+  customerName   String         @default("ลูกค้าทั่วไป")
+  referenceLabel String         @default("")
+  status         String         @default("ACTIVE") // ACTIVE | COMPLETED | FAILED
+  startedAt      DateTime       @default(now())
+  lastEventAt    DateTime       @default(now())
+  endedAt        DateTime?
+  durationSec    Int            @default(0)
+  turnCount      Int            @default(0)
+  promptTokens   Int            @default(0)
+  outputTokens   Int            @default(0)
+  cachedTokens   Int            @default(0)
+  thinkingTokens Int            @default(0)
+  totalTokens    Int            @default(0)
+  costUsd        Float          @default(0)
+  costThb        Float          @default(0)
+  user           User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  thread         ChatThread?    @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  events         AiUsageEvent[]
+
+  @@index([startedAt])
+  @@index([category, startedAt])
+  @@index([channel, startedAt])
+  @@index([threadId, lastEventAt])
+}
+
+model AiUsageEvent {
+  id             String         @id @default(cuid())
+  sessionId      String
+  clientEventKey String?
+  feature        String         // LIVE_VOICE | CHAT_JESSY_ORDER | CHAT_BOSSBOT | LINE_AUDIO_STT | SLIP_VERIFY | RECEIPT_OCR
+  model          String
+  status         String         @default("OK") // OK | FAILED
+  promptTokens   Int            @default(0)
+  outputTokens   Int            @default(0)
+  cachedTokens   Int            @default(0)
+  thinkingTokens Int            @default(0)
+  totalTokens    Int            @default(0)
+  costUsd        Float          @default(0)
+  costThb        Float          @default(0)
+  latencyMs      Int?
+  createdAt      DateTime       @default(now())
+  session        AiUsageSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, clientEventKey])
+  @@index([createdAt])
+  @@index([sessionId, createdAt])
+  @@index([feature, createdAt])
 }

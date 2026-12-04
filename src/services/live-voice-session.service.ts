@@ -9,12 +9,15 @@ import type {
   LiveVoiceSessionResponse,
 } from "@/schemas/live-voice.schema";
 import { createJessyLiveEphemeralToken } from "./adapters/gemini-live-token.adapter";
+import { createLiveVoiceUsageSession } from "./ai-usage-recorder.service";
 import { listCatalogProducts } from "./product.service";
 import { getStoreSettings } from "./settings.service";
 
 export async function createJessyLiveVoiceSession(params: {
   channel: "LINE" | "WEB";
   userId?: string;
+  resumeUsageSessionId?: string;
+  resumeUsageReportToken?: string;
 }): Promise<LiveVoiceSessionResponse> {
   const [products, settings, user] = await Promise.all([
     listCatalogProducts(),
@@ -72,6 +75,20 @@ export async function createJessyLiveVoiceSession(params: {
   const effectiveChannel =
     params.channel === "LINE" || user?.lineUserId ? "LINE" : "WEB";
 
+  let usageMeta: { usageSessionId: string; usageReportToken: string } | null = null;
+  try {
+    usageMeta = await createLiveVoiceUsageSession({
+      channel: effectiveChannel,
+      model: liveToken.model,
+      userId: params.userId ?? null,
+      customerName: user?.name ?? null,
+      resumeUsageSessionId: params.resumeUsageSessionId,
+      resumeUsageReportToken: params.resumeUsageReportToken,
+    });
+  } catch (err) {
+    console.error("[AI_USAGE] createLiveVoiceUsageSession failed:", err);
+  }
+
   return {
     token: liveToken.token,
     model: liveToken.model,
@@ -89,5 +106,6 @@ export async function createJessyLiveVoiceSession(params: {
     freeShipThreshold: settings.freeShipThreshold,
     catalog,
     systemInstruction,
+    ...(usageMeta ?? {}),
   };
 }

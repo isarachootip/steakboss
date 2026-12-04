@@ -131,6 +131,7 @@ export async function submitCustomerPoSlipByToken(
     expectedPromptPayId: settings.promptpayId,
     expectedPromptPayName: settings.promptpayName,
     transRef: input.transRef,
+    usageCtx: { channel: "WEB", customerName: po.customerName || "ลูกค้า Quick PO", referenceLabel: po.poNo },
   });
 
   if (result.transRef) {

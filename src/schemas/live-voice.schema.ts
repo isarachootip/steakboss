@@ -78,9 +78,13 @@ export const liveVoiceSessionResponseSchema = z.object({
   freeShipThreshold: z.number(),
   catalog: z.array(liveCatalogItemSchema),
   systemInstruction: z.string().min(1),
+  usageSessionId: z.string().min(1).optional(),
+  usageReportToken: z.string().min(1).optional(),
 });
 export type LiveVoiceSessionResponse = z.infer<typeof liveVoiceSessionResponseSchema>;
 
 export const liveVoiceSessionRequestSchema = z.object({
   channel: z.enum(["LINE", "WEB"]).default("WEB"),
+  resumeUsageSessionId: z.string().trim().min(1).max(80).optional(),
+  resumeUsageReportToken: z.string().trim().min(1).max(240).optional(),
 });

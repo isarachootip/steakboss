@@ -74,6 +74,7 @@ export async function submitOrderSlip(
     expectedPromptPayId: settings.promptpayId,
     expectedPromptPayName: settings.promptpayName,
     transRef: input.transRef,
+    usageCtx: { channel: order.channel === "LINE" ? "LINE" : "WEB", userId: order.userId, customerName: order.customerName, referenceLabel: order.orderNo },
   });
 
   if (result.transRef) {

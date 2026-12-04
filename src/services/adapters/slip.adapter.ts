@@ -5,6 +5,7 @@ import {
   type SlipReceiverObserved,
 } from "@/domain/slip-verifier";
 import { verifySlipWithGeminiVision } from "./gemini-slip.adapter";
+import type { ServerAiUsageContext } from "../ai-usage-recorder.service";
 
 export interface SlipVerifyInput {
   slipBase64: string;
@@ -12,6 +13,7 @@ export interface SlipVerifyInput {
   expectedPromptPayId: string;
   expectedPromptPayName: string;
   transRef?: string;
+  usageCtx?: ServerAiUsageContext;
 }
 
 export interface SlipVerifyResult {

@@ -13,12 +13,8 @@ import { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
 import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
 import { fetchLiveVoiceSessionMeta, type ConnectedJessyLiveHandle } from "./jessy-live-connector";
 import { openManagedJessyLiveSocket } from "./jessy-live-session-runner";
-import {
-  fetchLiveOrderQuote,
-  submitLiveVoiceOrder,
-  type LiveCreatedOrder,
-  type LiveQuoteSnapshot,
-} from "./jessy-live-tools";
+import { JessyLiveUsageTracker } from "./jessy-live-usage-tracker";
+import { fetchLiveOrderQuote, submitLiveVoiceOrder, type LiveCreatedOrder, type LiveQuoteSnapshot } from "./jessy-live-tools";
 import { useJessyLiveAudioControls, type LiveTalkMode } from "./useJessyLiveAudioControls";
 
 export type { LiveTalkMode, LiveTranscriptItem };
@@ -51,6 +47,7 @@ export function useJessyLiveVoice() {
   const startNewBubbleRef = useRef(true);
   const sessionSeqRef = useRef(0);
   const recoveryCountRef = useRef(0);
+  const usageTrackerRef = useRef<JessyLiveUsageTracker | null>(null);
 
   const {
     talkMode, isPttHolding, isMuted,
@@ -77,6 +74,8 @@ export function useJessyLiveVoice() {
 
   const stopResources = useCallback(() => {
     sessionSeqRef.current += 1;
+    usageTrackerRef.current?.flushFinal();
+    usageTrackerRef.current = null;
     closeSocketOnly();
     audioRef.current?.stopAll();
     audioRef.current = null;
@@ -138,6 +137,9 @@ export function useJessyLiveVoice() {
 
       const meta = await fetchLiveVoiceSessionMeta();
       if (closingByUserRef.current) return;
+      const tracker = new JessyLiveUsageTracker();
+      tracker.attachSession(meta);
+      usageTrackerRef.current = tracker;
       sessionMetaRef.current = meta;
       setSessionMeta(meta);
       setRemainingSec(meta.maxDurationSec);
@@ -152,7 +154,7 @@ export function useJessyLiveVoice() {
 
       await openManagedJessyLiveSocket(
         {
-          liveHandleRef, audioRef, orderStateRef, sessionMetaRef,
+          liveHandleRef, audioRef, orderStateRef, sessionMetaRef, usageTrackerRef,
           lastActivityAtRef, isSpeakingRef, setupReadyRef, closingByUserRef,
           startNewBubbleRef, sessionSeqRef, recoveryCountRef,
           closeSocketOnly, stopResources, pushTranscript,

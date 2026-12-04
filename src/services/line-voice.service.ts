@@ -79,6 +79,12 @@ export async function handleIncomingLineAudio(
     buffer: downloaded.buffer,
     mimeType: downloaded.contentType,
     catalogHints: buildSttCatalogHints(catalog, 40),
+    usageCtx: {
+      threadId: thread.id,
+      userId: params.userId ?? thread.userId ?? undefined,
+      channel: "LINE",
+      customerName: params.customerName || thread.customerName,
+    },
   });
 
   if (!stt || stt.inaudible || !stt.transcript.trim()) {

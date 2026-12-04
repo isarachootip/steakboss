@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { formatBaht } from "@/lib/format";
+import { AiUsageReportPanel } from "./AiUsageReportPanel";
 
 interface ReportPayload {
   summary: {
@@ -31,14 +32,17 @@ interface ReportPayload {
 }
 
 export function ReportsDashboard() {
+  const [activeTab, setActiveTab] = useState<"sales" | "ai-tokens">("sales");
+  const [canViewAiUsage, setCanViewAiUsage] = useState(false);
   const [range, setRange] = useState<"7d" | "30d" | "90d" | "all">("30d");
   const [report, setReport] = useState<ReportPayload | null>(null);
 
   useEffect(() => {
     fetch(`/api/admin/reports/overview?range=${range}`)
       .then((r) => r.json())
-      .then((d: { report?: ReportPayload }) => {
+      .then((d: { report?: ReportPayload; includeCost?: boolean }) => {
         if (d.report) setReport(d.report);
+        if (typeof d.includeCost === "boolean") setCanViewAiUsage(d.includeCost);
       })
       .catch(() => {});
   }, [range]);
@@ -49,29 +53,62 @@ export function ReportsDashboard() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display font-extrabold text-3xl">รายงานยอดขาย กำไร & กระทบยอด</h1>
-          <p className="text-sm text-sb-mute">วิเคราะห์ยอดขายตามช่องทาง ต้นทุน COGS และการกระทบยอด PromptPay / COD</p>
+          <h1 className="font-display font-extrabold text-3xl">
+            {activeTab === "ai-tokens" ? "รายงานการใช้ AI Token" : "รายงานยอดขาย กำไร & กระทบยอด"}
+          </h1>
+          <p className="text-sm text-sb-mute">
+            {activeTab === "ai-tokens"
+              ? "ติดตามปริมาณ Token และค่าใช้จ่ายประมาณการรายครั้งและรายวัน (เฉพาะเจ้าของร้าน)"
+              : "วิเคราะห์ยอดขายตามช่องทาง ต้นทุน COGS และการกระทบยอด PromptPay / COD"}
+          </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {(["7d", "30d", "90d", "all"] as const).map((r) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => setRange(r)}
-              className={`px-3.5 py-2 rounded-full text-xs font-bold border ${
-                range === r ? "bg-sb-ink text-sb-bg border-sb-ink" : "border-sb-line"
-              }`}
-            >
-              {r === "all" ? "ทั้งหมด" : `${r}`}
-            </button>
-          ))}
-          <a href="/api/admin/reports/export" className="sb-btn min-h-[38px] px-4 text-xs">
-            <Download className="w-4 h-4" /> Export CSV (Excel)
-          </a>
-        </div>
+        {activeTab === "sales" && (
+          <div className="flex flex-wrap gap-2">
+            {(["7d", "30d", "90d", "all"] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRange(r)}
+                className={`px-3.5 py-2 rounded-full text-xs font-bold border ${
+                  range === r ? "bg-sb-ink text-sb-bg border-sb-ink" : "border-sb-line"
+                }`}
+              >
+                {r === "all" ? "ทั้งหมด" : `${r}`}
+              </button>
+            ))}
+            <a href="/api/admin/reports/export" className="sb-btn min-h-[38px] px-4 text-xs">
+              <Download className="w-4 h-4" /> Export CSV (Excel)
+            </a>
+          </div>
+        )}
       </div>
 
-      {!report ? (
+      {canViewAiUsage && (
+        <div className="flex gap-2 border-b border-sb-line pb-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("sales")}
+            className={`px-4 py-2 rounded-lg text-sm font-bold ${
+              activeTab === "sales" ? "bg-sb-ink text-sb-bg" : "text-sb-mute hover:bg-sb-panel2"
+            }`}
+          >
+            ยอดขาย & กำไร
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("ai-tokens")}
+            className={`px-4 py-2 rounded-lg text-sm font-bold ${
+              activeTab === "ai-tokens" ? "bg-sb-ink text-sb-bg" : "text-sb-mute hover:bg-sb-panel2"
+            }`}
+          >
+            รายงาน AI Token
+          </button>
+        </div>
+      )}
+
+      {activeTab === "ai-tokens" && canViewAiUsage ? (
+        <AiUsageReportPanel />
+      ) : !report ? (
         <div className="sb-panel text-center text-sb-mute py-10">กำลังคำนวณรายงาน...</div>
       ) : (
         <>

@@ -22,12 +22,9 @@ interface BotReplyOutput {
 }
 
 async function buildRuleReply(params: {
-  text: string;
-  channel: "WEB" | "LINE";
-  userId?: string;
-  externalId?: string;
+  text: string; channel: "WEB" | "LINE"; threadId?: string; customerName?: string; userId?: string; externalId?: string;
 }): Promise<BotReplyOutput> {
-  const { text, channel, userId, externalId } = params;
+  const { text, channel, threadId, customerName, userId, externalId } = params;
   const s = text.toLowerCase();
 
   const lineFlex = await buildLineMenuFlexIfMatched(text, channel);
@@ -99,7 +96,7 @@ async function buildRuleReply(params: {
     ? `คุณคือ "น้อง Jessy" ผู้ช่วยรับออเดอร์ร้าน STEAKBOSS DC ภายใต้ Brand SteakBoss (ซ.รามอินทรา 57 แยก 8 ท่าแร้ง บางเขน กทม.) พูดภาษาไทยสุภาพ น่ารัก ลงท้ายค่ะ/นะคะ สั้นไม่เกิน 5 บรรทัด`
     : `คุณคือ "บอสบอท" ผู้ช่วยร้าน STEAKBOSS DC ภายใต้ Brand SteakBoss (ซ.รามอินทรา 57 แยก 8 ท่าแร้ง บางเขน กทม.) ตอบภาษาไทยสุภาพ ลงท้ายครับ สั้นไม่เกิน 5 บรรทัด`;
   const sysPrompt = `${personaIntro}\nสั่งคละครบ ${settings.wholesaleMinPacks} แพ็คได้ราคาส่งอัตโนมัติ\nค่าส่งรถเย็น: กทม. ฿${settings.bkkShipBaht}, ตจว. ฿${settings.upcShipBaht}, ส่งฟรีเมื่อครบ ฿${settings.freeShipThreshold}\nรายการสินค้าทั้งหมด:\n${catalogSummary}`;
-  const aiText = await generateBossBotAiReply(sysPrompt, text);
+  const aiText = await generateBossBotAiReply(sysPrompt, text, { threadId, userId, channel, customerName });
   if (aiText) return { text: aiText };
 
   return {
@@ -173,6 +170,8 @@ export async function handleIncomingChatMessage(params: {
   const output = await buildRuleReply({
     text: cleanContent,
     channel: params.channel,
+    threadId: thread.id,
+    customerName: thread.customerName,
     userId: params.userId ?? thread.userId ?? undefined,
     externalId: params.externalId,
   });

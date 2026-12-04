@@ -1,7 +1,9 @@
+import { extractGeminiUsageMetadata } from "@/domain/ai-token-pricing";
 import {
   isSlipAmountMatched,
   isSlipReceiverMatched,
 } from "@/domain/slip-verifier";
+import { recordServerAiUsage } from "../ai-usage-recorder.service";
 import type { SlipVerifyInput, SlipVerifyResult } from "./slip.adapter";
 
 interface GeminiSlipJson {
@@ -41,6 +43,7 @@ Return ONLY raw JSON (no markdown) with keys:
 {"isSlip":boolean,"amount":number,"receiver":"string","receiverAccount":"string","refNumber":"string","confidence":"high"|"medium"|"low"}
 Extract exact numeric THB amount, receiver name (Thai/English), receiver PromptPay/account number (even if masked like xxx-xxx-6292), and transaction reference ID. If not a payment slip, set isSlip to false.`;
 
+  const startedMs = Date.now();
   try {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const res = await fetchFn(endpoint, {
@@ -70,7 +73,22 @@ Extract exact numeric THB amount, receiver name (Thai/English), receiver PromptP
 
     const body = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      usageMetadata?: unknown;
     };
+    const counts = extractGeminiUsageMetadata(body.usageMetadata);
+    if (counts) {
+      await recordServerAiUsage({
+        category: "SLIP_VERIFY",
+        feature: "SLIP_VERIFY",
+        channel: input.usageCtx?.channel ?? "WEB",
+        model,
+        counts,
+        userId: input.usageCtx?.userId,
+        customerName: input.usageCtx?.customerName,
+        referenceLabel: input.usageCtx?.referenceLabel,
+        latencyMs: Date.now() - startedMs,
+      });
+    }
     const rawText = body.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
     const jsonStr = rawText.replace(/```json|```/gi, "").trim();
     const parsed = JSON.parse(jsonStr) as GeminiSlipJson;

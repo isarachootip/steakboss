@@ -13,6 +13,7 @@ import {
   type ConnectedJessyLiveHandle,
 } from "./jessy-live-connector";
 import type { LiveCreatedOrder, LiveQuoteSnapshot } from "./jessy-live-tools";
+import type { JessyLiveUsageTracker } from "./jessy-live-usage-tracker";
 import type { LiveVoiceStatus } from "./useJessyLiveVoice";
 
 export interface LiveSessionRunnerDeps {
@@ -20,6 +21,7 @@ export interface LiveSessionRunnerDeps {
   audioRef: MutableRefObject<LivePcmAudioController | null>;
   orderStateRef: MutableRefObject<LiveVoiceOrderState>;
   sessionMetaRef: MutableRefObject<LiveVoiceSessionResponse | null>;
+  usageTrackerRef: MutableRefObject<JessyLiveUsageTracker | null>;
   lastActivityAtRef: MutableRefObject<number>;
   isSpeakingRef: MutableRefObject<boolean>;
   setupReadyRef: MutableRefObject<boolean>;
@@ -78,6 +80,10 @@ export async function openManagedJessyLiveSocket(
       },
       onTurnComplete: () => {
         deps.startNewBubbleRef.current = true;
+        deps.usageTrackerRef.current?.flushIncremental();
+      },
+      onUsageMetadata: (usage) => {
+        deps.usageTrackerRef.current?.recordUsageMetadata(usage);
       },
       onOutputCollapse: () => {
         if (mySeq !== deps.sessionSeqRef.current || deps.closingByUserRef.current) return;
@@ -97,8 +103,11 @@ export async function openManagedJessyLiveSocket(
         );
         void (async () => {
           try {
-            const freshMeta = await fetchLiveVoiceSessionMeta();
+            const freshMeta = await fetchLiveVoiceSessionMeta(
+              deps.usageTrackerRef.current?.getResumeCredentials()
+            );
             if (deps.closingByUserRef.current || !deps.audioRef.current) return;
+            deps.usageTrackerRef.current?.attachSession(freshMeta);
             deps.sessionMetaRef.current = freshMeta;
             deps.setSessionMeta(freshMeta);
             const prompt = buildLiveOrderResumePrompt(deps.orderStateRef.current, freshMeta.catalog);

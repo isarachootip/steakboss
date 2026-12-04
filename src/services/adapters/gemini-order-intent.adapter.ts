@@ -1,10 +1,15 @@
 import { formatCatalogForAiPrompt } from "@/domain/ai-catalog-context";
+import { extractGeminiUsageMetadata } from "@/domain/ai-token-pricing";
 import type { SavedCustomerAddress } from "@/domain/jessy-order-draft";
 import {
   jessyAiDecisionSchema,
   type JessyAiDecision,
   type JessyOrderDraft,
 } from "@/schemas/jessy-order.schema";
+import {
+  recordServerAiUsage,
+  type ServerAiUsageContext,
+} from "../ai-usage-recorder.service";
 
 export interface JessyCatalogItemForAi {
   id: string;
@@ -37,6 +42,7 @@ export async function extractJessyOrderIntentWithGemini(params: {
   fetchFn?: typeof fetch;
   apiKey?: string;
   model?: string;
+  usageCtx?: ServerAiUsageContext;
 }): Promise<JessyAiDecision | null> {
   const apiKey = (params.apiKey ?? process.env.GEMINI_API_KEY ?? "").trim();
   if (!apiKey) return null;
@@ -94,6 +100,7 @@ ${params.text}`;
 
   const fetchImpl = params.fetchFn ?? fetch;
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const startedMs = Date.now();
 
   try {
     const res = await fetchImpl(endpoint, {
@@ -113,7 +120,22 @@ ${params.text}`;
 
     const json = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      usageMetadata?: unknown;
     };
+    const counts = extractGeminiUsageMetadata(json.usageMetadata);
+    if (counts) {
+      await recordServerAiUsage({
+        category: "CHAT",
+        feature: "CHAT_JESSY_ORDER",
+        channel: params.usageCtx?.channel ?? "LINE",
+        model,
+        counts,
+        userId: params.usageCtx?.userId,
+        threadId: params.usageCtx?.threadId,
+        customerName: params.usageCtx?.customerName,
+        latencyMs: Date.now() - startedMs,
+      });
+    }
     const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
     if (!rawText.trim()) return null;
 

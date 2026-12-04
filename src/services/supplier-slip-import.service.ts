@@ -55,6 +55,7 @@ export async function parseSupplierSlipForPo(
   const ocr = await parseSupplierSlipWithGemini({
     imageBase64,
     poItemNames: po.items.map((item) => item.productNameSnapshot),
+    usageCtx: { channel: "ADMIN", customerName: po.supplierName, referenceLabel: po.poNo },
   });
 
   const matchResult = ocr.data
