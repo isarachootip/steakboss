@@ -177,6 +177,7 @@ export function AssistantVoiceTab({
           talkMode={voice.talkMode}
           isPttHolding={voice.isPttHolding}
           isMuted={voice.isMuted}
+          primaryActionMode="EXTERNAL_FAB"
           onStart={() => void voice.startCall()}
           onEnd={() => voice.endCall("วางสายเรียบร้อยแล้วค่ะ")}
           onToggleMute={voice.toggleMute}

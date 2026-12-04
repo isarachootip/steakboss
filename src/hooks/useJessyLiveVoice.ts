@@ -32,7 +32,7 @@ const SPEECH_RMS_THRESHOLD = 0.014;
 
 export function useJessyLiveVoice() {
   const [status, setStatus] = useState<LiveVoiceStatus>("IDLE");
-  const [talkMode, setTalkModeState] = useState<LiveTalkMode>("AUTO");
+  const [talkMode, setTalkModeState] = useState<LiveTalkMode>("PTT");
   const [isPttHolding, setIsPttHolding] = useState(false);
   const [sessionMeta, setSessionMeta] = useState<LiveVoiceSessionResponse | null>(null);
   const [orderState, setOrderState] = useState<LiveVoiceOrderState>(() =>
@@ -51,7 +51,8 @@ export function useJessyLiveVoice() {
   const orderStateRef = useRef<LiveVoiceOrderState>(orderState);
   const sessionMetaRef = useRef<LiveVoiceSessionResponse | null>(null);
   const lastActivityAtRef = useRef<number>(Date.now());
-  const talkModeRef = useRef<LiveTalkMode>("AUTO");
+  const talkModeRef = useRef<LiveTalkMode>("PTT");
+  const isPttHoldingRef = useRef(false);
   const isSpeakingRef = useRef(false);
   const setupReadyRef = useRef(false);
   const closingByUserRef = useRef(false);
@@ -82,6 +83,7 @@ export function useJessyLiveVoice() {
     liveHandleRef.current = null;
     setMicLevel(0);
     setIsMuted(false);
+    isPttHoldingRef.current = false;
     setIsPttHolding(false);
   }, []);
 
@@ -198,6 +200,7 @@ export function useJessyLiveVoice() {
   const setTalkMode = useCallback((mode: LiveTalkMode) => {
     talkModeRef.current = mode;
     setTalkModeState(mode);
+    isPttHoldingRef.current = false;
     setIsPttHolding(false);
     if (!audioRef.current) return;
     const muted = mode === "PTT";
@@ -210,7 +213,8 @@ export function useJessyLiveVoice() {
   }, [sendAudioEndSignal]);
 
   const startPttHold = useCallback(() => {
-    if (talkModeRef.current !== "PTT" || !audioRef.current) return;
+    if (talkModeRef.current !== "PTT" || !audioRef.current || isPttHoldingRef.current) return;
+    isPttHoldingRef.current = true;
     liveHandleRef.current?.clearPendingCaptions();
     audioRef.current.interruptPlayback((p) => { isSpeakingRef.current = p; });
     audioRef.current.setMuted(false);
@@ -220,7 +224,8 @@ export function useJessyLiveVoice() {
   }, []);
 
   const endPttHold = useCallback(() => {
-    if (talkModeRef.current !== "PTT" || !audioRef.current) return;
+    if (talkModeRef.current !== "PTT" || !audioRef.current || !isPttHoldingRef.current) return;
+    isPttHoldingRef.current = false;
     setIsPttHolding(false);
     audioRef.current.setMuted(true);
     setIsMuted(true);
