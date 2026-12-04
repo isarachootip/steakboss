@@ -65,28 +65,49 @@ export function decodePcm16Base64ToFloat32(base64: string): Float32Array {
   return output;
 }
 
+function formatMicError(err: unknown): Error {
+  const raw = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+  if (/NotAllowedError|Permission denied|PermissionDismissed/i.test(raw)) {
+    return new Error(
+      "เบราว์เซอร์บล็อกสิทธิ์ไมโครโฟน (Permission denied) หากเปิดจากใน LINE ให้กดปุ่ม 'เปิดใน Chrome / Safari' ด้านล่าง หรือเปิดสิทธิ์ไมค์ในการตั้งค่าแอปค่ะ"
+    );
+  }
+  if (/NotFoundError|DevicesNotFound/i.test(raw)) {
+    return new Error("ไม่พบไมโครโฟนบนอุปกรณ์นี้ กรุณาตรวจสอบไมค์แล้วลองใหม่ค่ะ");
+  }
+  return err instanceof Error ? err : new Error("ไม่สามารถเปิดไมโครโฟนได้");
+}
+
 export class LivePcmAudioController {
   private captureCtx: AudioContext | null = null;
   private playbackCtx: AudioContext | null = null;
   private stream: MediaStream | null = null;
+  private sourceNode: MediaStreamAudioSourceNode | null = null;
   private processor: ScriptProcessorNode | null = null;
+  private silentGainNode: GainNode | null = null;
   private activeSources = new Set<AudioBufferSourceNode>();
   private nextPlayTime = 0;
   private muted = false;
 
   async startMic(onChunk: (base64Pcm16: string, rms: number) => void): Promise<void> {
     if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error("เบราว์เซอร์นี้ไม่รองรับการใช้งานไมโครโฟน กรุณาเปิดผ่านแอป LINE หรือ Chrome/Safari");
+      throw new Error(
+        "เบราว์เซอร์นี้ไม่รองรับไมโครโฟน กรุณากดเปิดผ่าน Chrome หรือ Safari ค่ะ"
+      );
     }
 
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        channelCount: 1,
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-    });
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+    } catch (err) {
+      throw formatMicError(err);
+    }
 
     const AudioCtx = window.AudioContext;
     this.captureCtx = new AudioCtx();
@@ -95,23 +116,23 @@ export class LivePcmAudioController {
     this.playbackCtx = new AudioCtx({ sampleRate: PLAYBACK_SAMPLE_RATE });
     await this.playbackCtx.resume();
 
-    const source = this.captureCtx.createMediaStreamSource(this.stream);
-    const processor = this.captureCtx.createScriptProcessor(4096, 1, 1);
-    const silentGain = this.captureCtx.createGain();
-    silentGain.gain.value = 0;
+    // Retain all audio graph nodes on the instance to prevent Chromium GC mid-call
+    this.sourceNode = this.captureCtx.createMediaStreamSource(this.stream);
+    this.processor = this.captureCtx.createScriptProcessor(4096, 1, 1);
+    this.silentGainNode = this.captureCtx.createGain();
+    this.silentGainNode.gain.value = 0;
 
     const rate = this.captureCtx.sampleRate;
-    processor.onaudioprocess = (ev) => {
+    this.processor.onaudioprocess = (ev) => {
       if (this.muted) return;
       const channelData = ev.inputBuffer.getChannelData(0);
       const { base64, rms } = downsampleFloat32ToPcm16Base64(channelData, rate);
       onChunk(base64, rms);
     };
 
-    source.connect(processor);
-    processor.connect(silentGain);
-    silentGain.connect(this.captureCtx.destination);
-    this.processor = processor;
+    this.sourceNode.connect(this.processor);
+    this.processor.connect(this.silentGainNode);
+    this.silentGainNode.connect(this.captureCtx.destination);
   }
 
   playPcm24kBase64(
@@ -168,11 +189,15 @@ export class LivePcmAudioController {
 
   stopAll(): void {
     this.interruptPlayback();
+    this.sourceNode?.disconnect();
+    this.sourceNode = null;
     if (this.processor) {
       this.processor.disconnect();
       this.processor.onaudioprocess = null;
       this.processor = null;
     }
+    this.silentGainNode?.disconnect();
+    this.silentGainNode = null;
     if (this.stream) {
       for (const track of this.stream.getTracks()) track.stop();
       this.stream = null;

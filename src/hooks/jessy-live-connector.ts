@@ -31,16 +31,31 @@ export async function fetchLiveVoiceSessionMeta(): Promise<LiveVoiceSessionRespo
   return liveVoiceSessionResponseSchema.parse(json);
 }
 
+export function formatLiveCloseReason(ev: CloseEvent): string | null {
+  if (ev.code === 1000 || ev.code === 1001) return null;
+  const reason = (ev.reason || "").trim();
+  if (/quota|exhausted|429|limit|billing/i.test(reason)) {
+    return "โควต้า Gemini API เต็มชั่วคราว (Quota Exceeded) กรุณารอสักครู่หรือตรวจสอบ Billing/Quota ใน Google AI Studio ค่ะ";
+  }
+  if (/api key|auth|token|permission|403|401/i.test(reason)) {
+    return `สิทธิ์การเชื่อมต่อ Gemini ไม่ผ่าน (${reason || ev.code}) กรุณาตรวจสอบ GEMINI_API_KEY บนเซิร์ฟเวอร์ค่ะ`;
+  }
+  if (reason) {
+    return `สายถูกตัดจากระบบ AI (รหัส ${ev.code}): ${reason}`;
+  }
+  return `สายถูกตัดการเชื่อมต่อ (รหัส ${ev.code}) กรุณาลองกดเริ่มคุยใหม่อีกครั้งค่ะ`;
+}
+
 export interface ConnectJessyLiveCallbacks {
   getOrderState: () => LiveVoiceOrderState;
-  onConnected: () => void;
+  onSetupComplete: () => void;
   onSpeakingChange: (speaking: boolean) => void;
   onActivity: () => void;
   onTranscript: (speaker: "USER" | "JESSY" | "SYSTEM", text: string) => void;
   onStateChange: (next: LiveVoiceOrderState, quote: LiveQuoteSnapshot | null) => void;
   onOrderCreated: (order: LiveCreatedOrder) => void;
   onError: (message: string) => void;
-  onClosed: () => void;
+  onClosed: (reasonMessage: string | null) => void;
 }
 
 export async function connectJessyLiveSession(params: {
@@ -55,6 +70,7 @@ export async function connectJessyLiveSession(params: {
   });
 
   let liveSession: Session | null = null;
+  let greeted = false;
 
   liveSession = await ai.live.connect({
     model: meta.model,
@@ -67,12 +83,27 @@ export async function connectJessyLiveSession(params: {
       tools: [{ functionDeclarations: buildJessyLiveToolDeclarations() }],
       inputAudioTranscription: {},
       outputAudioTranscription: {},
+      temperature: 0.4,
     },
     callbacks: {
-      onopen: () => {
-        callbacks.onConnected();
-      },
       onmessage: (msg: LiveServerMessage) => {
+        if (msg.setupComplete && !greeted) {
+          greeted = true;
+          callbacks.onSetupComplete();
+          try {
+            liveSession?.sendClientContent({
+              turns: [
+                {
+                  role: "user",
+                  parts: [{ text: "เริ่มทักทายลูกค้าสั้นๆ เป็นภาษาไทยตอนนี้เลยค่ะ" }],
+                },
+              ],
+              turnComplete: true,
+            });
+          } catch {
+            // ignore if closing
+          }
+        }
         const sc = msg.serverContent;
         if (sc?.interrupted) {
           audio.interruptPlayback((playing) => callbacks.onSpeakingChange(playing));
@@ -110,11 +141,16 @@ export async function connectJessyLiveSession(params: {
           });
         }
       },
-      onerror: () => {
-        callbacks.onError("การเชื่อมต่อเสียงขัดข้อง กรุณากดเริ่มคุยใหม่อีกครั้งค่ะ");
+      onerror: (ev: ErrorEvent) => {
+        const detail = ev.message?.trim();
+        callbacks.onError(
+          detail
+            ? `การเชื่อมต่อเสียงขัดข้อง: ${detail}`
+            : "การเชื่อมต่อเสียงขัดข้อง กรุณากดเริ่มคุยใหม่อีกครั้งค่ะ"
+        );
       },
-      onclose: () => {
-        callbacks.onClosed();
+      onclose: (ev: CloseEvent) => {
+        callbacks.onClosed(formatLiveCloseReason(ev));
       },
     },
   });

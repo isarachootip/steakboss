@@ -42,6 +42,7 @@ export function JessyVoiceRoom() {
             micLevel={voice.micLevel}
             isMuted={voice.isMuted}
             error={voice.error}
+            activeModel={voice.sessionMeta?.model ?? null}
             onStart={() => void voice.startCall()}
             onEnd={() => voice.endCall("วางสายเรียบร้อยแล้วค่ะ")}
             onToggleMute={voice.toggleMute}

@@ -20,13 +20,7 @@ import {
 } from "./jessy-live-tools";
 
 export type LiveVoiceStatus =
-  | "IDLE"
-  | "CONNECTING"
-  | "LISTENING"
-  | "SPEAKING"
-  | "SUBMITTING"
-  | "ORDERED"
-  | "ERROR";
+  | "IDLE" | "CONNECTING" | "LISTENING" | "SPEAKING" | "SUBMITTING" | "ORDERED" | "ERROR";
 
 export interface LiveTranscriptItem {
   id: string;
@@ -34,7 +28,7 @@ export interface LiveTranscriptItem {
   text: string;
 }
 
-const SPEECH_RMS_THRESHOLD = 0.016;
+const SPEECH_RMS_THRESHOLD = 0.014;
 
 export function useJessyLiveVoice() {
   const [status, setStatus] = useState<LiveVoiceStatus>("IDLE");
@@ -56,6 +50,8 @@ export function useJessyLiveVoice() {
   const sessionMetaRef = useRef<LiveVoiceSessionResponse | null>(null);
   const lastActivityAtRef = useRef<number>(Date.now());
   const isSpeakingRef = useRef(false);
+  const setupReadyRef = useRef(false);
+  const closingByUserRef = useRef(false);
 
   const pushTranscript = useCallback((speaker: LiveTranscriptItem["speaker"], raw: string) => {
     const text = raw.trim();
@@ -69,22 +65,28 @@ export function useJessyLiveVoice() {
     });
   }, []);
 
+  const stopResources = useCallback(() => {
+    setupReadyRef.current = false;
+    isSpeakingRef.current = false;
+    audioRef.current?.stopAll();
+    audioRef.current = null;
+    try { liveSessionRef.current?.close(); } catch { /* already closed */ }
+    liveSessionRef.current = null;
+    setMicLevel(0);
+    setIsMuted(false);
+  }, []);
+
   const endCall = useCallback(
     (reason?: string) => {
-      audioRef.current?.stopAll();
-      audioRef.current = null;
-      try { liveSessionRef.current?.close(); } catch { /* already closed */ }
-      liveSessionRef.current = null;
-      isSpeakingRef.current = false;
-      setMicLevel(0);
-      setIsMuted(false);
+      closingByUserRef.current = true;
+      stopResources();
       if (reason) pushTranscript("SYSTEM", reason);
       setStatus((prev) => (prev === "ORDERED" ? "ORDERED" : "IDLE"));
     },
-    [pushTranscript]
+    [pushTranscript, stopResources]
   );
 
-  useEffect(() => () => endCall(), [endCall]);
+  useEffect(() => () => stopResources(), [stopResources]);
 
   useEffect(() => {
     if (status !== "LISTENING" && status !== "SPEAKING") return;
@@ -105,6 +107,8 @@ export function useJessyLiveVoice() {
   }, [status, endCall]);
 
   const startCall = useCallback(async () => {
+    closingByUserRef.current = false;
+    setupReadyRef.current = false;
     setError(null);
     setCreatedOrder(null);
     setTranscript([]);
@@ -112,6 +116,20 @@ export function useJessyLiveVoice() {
     lastActivityAtRef.current = Date.now();
 
     try {
+      // Request mic FIRST directly inside click handler to preserve mobile user gesture
+      const audio = new LivePcmAudioController();
+      audioRef.current = audio;
+      await audio.startMic((base64Pcm16, rms) => {
+        setMicLevel(Math.min(1, rms * 10));
+        if (rms >= SPEECH_RMS_THRESHOLD) lastActivityAtRef.current = Date.now();
+        if (!setupReadyRef.current || !liveSessionRef.current) return;
+        try {
+          liveSessionRef.current.sendRealtimeInput({
+            audio: { data: base64Pcm16, mimeType: "audio/pcm;rate=16000" },
+          });
+        } catch { /* socket closing */ }
+      });
+
       const meta = await fetchLiveVoiceSessionMeta();
       sessionMetaRef.current = meta;
       setSessionMeta(meta);
@@ -126,14 +144,14 @@ export function useJessyLiveVoice() {
       setOrderState(initial);
       setQuote(null);
 
-      const audio = new LivePcmAudioController();
-      audioRef.current = audio;
       liveSessionRef.current = await connectJessyLiveSession({
         meta,
         audio,
         callbacks: {
           getOrderState: () => orderStateRef.current,
-          onConnected: () => {
+          onSetupComplete: () => {
+            setupReadyRef.current = true;
+            lastActivityAtRef.current = Date.now();
             setStatus("LISTENING");
             pushTranscript("SYSTEM", "เชื่อมต่อสายคุยสดกับน้อง Jessy แล้ว พูดสั่งสเต๊กได้เลยค่ะ 🥩");
           },
@@ -149,24 +167,24 @@ export function useJessyLiveVoice() {
             setStatus("ORDERED");
             pushTranscript("SYSTEM", `สร้างออเดอร์ ${ord.orderNo} เรียบร้อยแล้วค่ะ`);
           },
-          onError: (msg) => { setError(msg); setStatus("ERROR"); },
-          onClosed: () => { setStatus((cur) => (cur === "ORDERED" || cur === "ERROR" ? cur : "IDLE")); },
+          onError: (msg) => { stopResources(); setError(msg); setStatus("ERROR"); },
+          onClosed: (reason) => {
+            stopResources();
+            if (!closingByUserRef.current && reason) {
+              setError(reason);
+              setStatus("ERROR");
+              return;
+            }
+            setStatus((cur) => (cur === "ORDERED" || cur === "ERROR" ? cur : "IDLE"));
+          },
         },
       });
-
-      await audio.startMic((base64Pcm16, rms) => {
-        setMicLevel(Math.min(1, rms * 10));
-        if (rms >= SPEECH_RMS_THRESHOLD) lastActivityAtRef.current = Date.now();
-        liveSessionRef.current?.sendRealtimeInput({
-          audio: { data: base64Pcm16, mimeType: "audio/pcm;rate=16000" },
-        });
-      });
     } catch (err) {
-      endCall();
+      stopResources();
       setError(err instanceof Error ? err.message : "ไม่สามารถเริ่มสายคุยเสียงได้");
       setStatus("ERROR");
     }
-  }, [endCall, pushTranscript]);
+  }, [pushTranscript, stopResources]);
 
   const toggleMute = useCallback(() => {
     setIsMuted((prev) => {
