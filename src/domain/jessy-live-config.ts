@@ -1,4 +1,10 @@
-import { Type, type FunctionDeclaration } from "@google/genai";
+import {
+  EndSensitivity,
+  StartSensitivity,
+  Type,
+  type FunctionDeclaration,
+  type RealtimeInputConfig,
+} from "@google/genai";
 import type { LiveCatalogItem, LiveSavedAddress } from "@/schemas/live-voice.schema";
 
 export {
@@ -15,6 +21,18 @@ export const DEFAULT_JESSY_LIVE_VOICE = "Aoede";
 export const DEFAULT_JESSY_LIVE_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025";
 export const JESSY_LIVE_MAX_DURATION_SEC = 300; // 5 minutes
 export const JESSY_LIVE_SILENCE_TIMEOUT_SEC = 60; // 60 seconds
+export const JESSY_VAD_SILENCE_MS = 500;
+
+export function buildJessyRealtimeInputConfig(): RealtimeInputConfig {
+  return {
+    automaticActivityDetection: {
+      startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_HIGH,
+      endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH,
+      silenceDurationMs: JESSY_VAD_SILENCE_MS,
+      prefixPaddingMs: 120,
+    },
+  };
+}
 
 export interface GeminiModelListEntry {
   name?: string;

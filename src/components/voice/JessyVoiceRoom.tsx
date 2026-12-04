@@ -38,6 +38,8 @@ export function JessyVoiceRoom() {
         <div className="lg:col-span-7 space-y-4">
           <VoiceOrbPanel
             status={voice.status}
+            talkMode={voice.talkMode}
+            isPttHolding={voice.isPttHolding}
             remainingSec={voice.remainingSec}
             micLevel={voice.micLevel}
             isMuted={voice.isMuted}
@@ -46,6 +48,10 @@ export function JessyVoiceRoom() {
             onStart={() => void voice.startCall()}
             onEnd={() => voice.endCall("วางสายเรียบร้อยแล้วค่ะ")}
             onToggleMute={voice.toggleMute}
+            onSetTalkMode={voice.setTalkMode}
+            onPttStart={voice.startPttHold}
+            onPttEnd={voice.endPttHold}
+            onFinishSpeaking={voice.finishSpeaking}
           />
           <VoiceTranscriptFeed items={voice.transcript} />
         </div>

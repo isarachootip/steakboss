@@ -1,6 +1,7 @@
 import { GoogleGenAI, Modality, type LiveServerMessage, type Session } from "@google/genai";
 import {
   buildJessyLiveToolDeclarations,
+  buildJessyRealtimeInputConfig,
   type LiveVoiceOrderState,
 } from "@/domain/jessy-live-config";
 import type { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
@@ -106,6 +107,7 @@ export async function connectJessyLiveSession(params: {
       tools: [{ functionDeclarations: buildJessyLiveToolDeclarations() }],
       inputAudioTranscription: {},
       outputAudioTranscription: {},
+      realtimeInputConfig: buildJessyRealtimeInputConfig(),
       temperature: 0.4,
     },
     callbacks: {

@@ -63,6 +63,10 @@ describe("Gemini Live Ephemeral Token adapter", () => {
       arg?.config?.liveConnectConstraints?.config?.speechConfig?.voiceConfig?.prebuiltVoiceConfig
         ?.voiceName
     ).toBe("Aoede");
+    expect(
+      arg?.config?.liveConnectConstraints?.config?.realtimeInputConfig?.automaticActivityDetection
+        ?.silenceDurationMs
+    ).toBe(500);
   });
 
   it("rejects cleanly when GEMINI_API_KEY is missing", async () => {

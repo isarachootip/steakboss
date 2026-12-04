@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ExternalLink, Loader2, Mic, MicOff, PhoneCall, PhoneOff, Volume2 } from "lucide-react";
-import type { LiveVoiceStatus } from "@/hooks/useJessyLiveVoice";
+import { ExternalLink, Loader2, Mic, MicOff, Volume2 } from "lucide-react";
+import type { LiveTalkMode, LiveVoiceStatus } from "@/hooks/useJessyLiveVoice";
+import { VoiceCallControls } from "./VoiceCallControls";
 
 function formatClock(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60);
@@ -13,7 +14,7 @@ function formatClock(totalSeconds: number): string {
 const STATUS_META: Record<LiveVoiceStatus, { label: string; sub: string }> = {
   IDLE: {
     label: "พร้อมคุยเสียงสดกับน้อง Jessy",
-    sub: "กดปุ่มโทรด้านล่างแล้วพูดสั่งสเต๊กได้เลยค่ะ (รองรับทั้งส่งรถเย็นและรับเอง)",
+    sub: "เลือกโหมดคุยอัตโนมัติ (0.5 วิ) หรือกดค้างเพื่อพูด แล้วกดเริ่มสายได้เลยค่ะ",
   },
   CONNECTING: {
     label: "กำลังต่อสายหาน้อง Jessy...",
@@ -21,7 +22,7 @@ const STATUS_META: Record<LiveVoiceStatus, { label: string; sub: string }> = {
   },
   LISTENING: {
     label: "น้อง Jessy กำลังฟังอยู่ค่ะ...",
-    sub: "พูดชื่อเมนูและจำนวนได้เลย เช่น “ขอสั่งพอร์คชอป 2 ซอง”",
+    sub: "พูดจบเงียบ 0.5 วิ น้อง Jessy จะตอบทันที หรือกดปุ่ม 'พูดจบแล้ว' เพื่อสั่งให้ตอบเลยค่ะ",
   },
   SPEAKING: {
     label: "น้อง Jessy กำลังพูด...",
@@ -43,6 +44,8 @@ const STATUS_META: Record<LiveVoiceStatus, { label: string; sub: string }> = {
 
 export function VoiceOrbPanel(props: {
   status: LiveVoiceStatus;
+  talkMode: LiveTalkMode;
+  isPttHolding: boolean;
   remainingSec: number;
   micLevel: number;
   isMuted: boolean;
@@ -51,6 +54,10 @@ export function VoiceOrbPanel(props: {
   onStart: () => void;
   onEnd: () => void;
   onToggleMute: () => void;
+  onSetTalkMode: (mode: LiveTalkMode) => void;
+  onPttStart: () => void;
+  onPttEnd: () => void;
+  onFinishSpeaking: () => void;
 }) {
   const [isLineIab, setIsLineIab] = useState(false);
   const [externalUrl, setExternalUrl] = useState("");
@@ -75,6 +82,12 @@ export function VoiceOrbPanel(props: {
   const showExternalHint =
     Boolean(externalUrl) &&
     (isLineIab || Boolean(props.error && /Permission|ไมโครโฟน/i.test(props.error)));
+  const pttHint =
+    props.status === "LISTENING" && props.talkMode === "PTT"
+      ? props.isPttHolding
+        ? "กำลังส่งเสียงให้น้อง Jessy... ปล่อยมือเมื่อพูดจบได้เลยค่ะ"
+        : "โหมดกดค้าง: กดปุ่มสีส้มค้างไว้ตอนพูด แล้วปล่อยมือเพื่อให้น้อง Jessy ตอบทันทีค่ะ"
+      : meta.sub;
 
   return (
     <section className="sb-panel p-5 sm:p-6 flex flex-col items-center text-center space-y-4">
@@ -107,7 +120,7 @@ export function VoiceOrbPanel(props: {
           className={`w-32 h-32 sm:w-36 sm:h-36 rounded-full grid place-items-center transition-transform duration-150 ${
             props.status === "SPEAKING"
               ? "bg-gradient-to-br from-amber-400 via-sb-pink to-rose-600 shadow-[0_0_45px_rgba(244,114,182,0.45)]"
-              : isActive
+              : isActive && !props.isMuted
                 ? "bg-gradient-to-br from-emerald-500 to-teal-700 shadow-[0_0_35px_rgba(16,185,129,0.4)]"
                 : "bg-sb-panel2 border border-sb-line"
           }`}
@@ -142,7 +155,7 @@ export function VoiceOrbPanel(props: {
 
       <div className="space-y-1 max-w-md">
         <h2 className="font-display font-bold text-lg sm:text-xl text-sb-ink">{meta.label}</h2>
-        <p className="text-xs sm:text-sm text-sb-mute">{meta.sub}</p>
+        <p className="text-xs sm:text-sm text-sb-mute">{pttHint}</p>
         {isLowTime && (
           <p className="text-xs font-semibold text-amber-300">
             ใกล้ครบ 5 นาทีแล้วค่ะ พูดยืนยันสั่งซื้อหรือกดปุ่มยืนยันบนจอได้เลยนะคะ
@@ -165,38 +178,19 @@ export function VoiceOrbPanel(props: {
         </a>
       )}
 
-      <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-        {!isActive && props.status !== "CONNECTING" && props.status !== "SUBMITTING" ? (
-          <button
-            type="button"
-            onClick={props.onStart}
-            className="sb-btn px-6 py-3 text-sm sm:text-base font-bold"
-          >
-            <PhoneCall className="w-4 h-4" />
-            <span>{props.status === "ORDERED" ? "เริ่มสั่งออเดอร์ใหม่" : "เริ่มคุยเสียงกับน้อง Jessy"}</span>
-          </button>
-        ) : (
-          <>
-            <button
-              type="button"
-              onClick={props.onToggleMute}
-              disabled={!isActive}
-              className="px-4 py-2.5 rounded-full bg-sb-panel2 hover:bg-sb-line text-sb-ink text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-50"
-            >
-              {props.isMuted ? <MicOff className="w-4 h-4 text-rose-400" /> : <Mic className="w-4 h-4" />}
-              <span>{props.isMuted ? "เปิดไมค์" : "ปิดไมค์ชั่วคราว"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={props.onEnd}
-              className="px-5 py-2.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold inline-flex items-center gap-2"
-            >
-              <PhoneOff className="w-4 h-4" />
-              <span>วางสาย</span>
-            </button>
-          </>
-        )}
-      </div>
+      <VoiceCallControls
+        status={props.status}
+        talkMode={props.talkMode}
+        isPttHolding={props.isPttHolding}
+        isMuted={props.isMuted}
+        onStart={props.onStart}
+        onEnd={props.onEnd}
+        onToggleMute={props.onToggleMute}
+        onSetTalkMode={props.onSetTalkMode}
+        onPttStart={props.onPttStart}
+        onPttEnd={props.onPttEnd}
+        onFinishSpeaking={props.onFinishSpeaking}
+      />
     </section>
   );
 }

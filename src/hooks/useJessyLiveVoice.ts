@@ -8,10 +8,7 @@ import {
   JESSY_LIVE_SILENCE_TIMEOUT_SEC,
   type LiveVoiceOrderState,
 } from "@/domain/jessy-live-config";
-import {
-  appendTranscriptChunk,
-  type LiveTranscriptItem,
-} from "@/domain/jessy-live-transcript";
+import { appendTranscriptChunk, type LiveTranscriptItem } from "@/domain/jessy-live-transcript";
 import { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
 import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
 import {
@@ -27,6 +24,7 @@ import {
 } from "./jessy-live-tools";
 
 export type { LiveTranscriptItem };
+export type LiveTalkMode = "AUTO" | "PTT";
 export type LiveVoiceStatus =
   | "IDLE" | "CONNECTING" | "LISTENING" | "SPEAKING" | "SUBMITTING" | "ORDERED" | "ERROR";
 
@@ -34,6 +32,8 @@ const SPEECH_RMS_THRESHOLD = 0.014;
 
 export function useJessyLiveVoice() {
   const [status, setStatus] = useState<LiveVoiceStatus>("IDLE");
+  const [talkMode, setTalkModeState] = useState<LiveTalkMode>("AUTO");
+  const [isPttHolding, setIsPttHolding] = useState(false);
   const [sessionMeta, setSessionMeta] = useState<LiveVoiceSessionResponse | null>(null);
   const [orderState, setOrderState] = useState<LiveVoiceOrderState>(() =>
     createInitialLiveOrderState({ customerName: null, customerPhone: null, savedAddress: null })
@@ -51,10 +51,19 @@ export function useJessyLiveVoice() {
   const orderStateRef = useRef<LiveVoiceOrderState>(orderState);
   const sessionMetaRef = useRef<LiveVoiceSessionResponse | null>(null);
   const lastActivityAtRef = useRef<number>(Date.now());
+  const talkModeRef = useRef<LiveTalkMode>("AUTO");
   const isSpeakingRef = useRef(false);
   const setupReadyRef = useRef(false);
   const closingByUserRef = useRef(false);
   const startNewBubbleRef = useRef(true);
+
+  const sendAudioEndSignal = useCallback(() => {
+    if (!setupReadyRef.current || !liveHandleRef.current) return;
+    try {
+      liveHandleRef.current.session.sendRealtimeInput({ audioStreamEnd: true });
+      lastActivityAtRef.current = Date.now();
+    } catch { /* socket closing */ }
+  }, []);
 
   const pushTranscript = useCallback((speaker: LiveTranscriptItem["speaker"], raw: string) => {
     const startNew = speaker === "SYSTEM" || startNewBubbleRef.current;
@@ -73,6 +82,7 @@ export function useJessyLiveVoice() {
     liveHandleRef.current = null;
     setMicLevel(0);
     setIsMuted(false);
+    setIsPttHolding(false);
   }, []);
 
   const endCall = useCallback(
@@ -128,12 +138,15 @@ export function useJessyLiveVoice() {
           });
         } catch { /* socket closing */ }
       });
+      if (talkModeRef.current === "PTT") {
+        audio.setMuted(true);
+        setIsMuted(true);
+      }
 
       const meta = await fetchLiveVoiceSessionMeta();
       sessionMetaRef.current = meta;
       setSessionMeta(meta);
       setRemainingSec(meta.maxDurationSec);
-
       const initial = createInitialLiveOrderState({
         customerName: meta.customerName,
         customerPhone: meta.customerPhone,
@@ -170,11 +183,7 @@ export function useJessyLiveVoice() {
           onError: (msg) => { stopResources(); setError(msg); setStatus("ERROR"); },
           onClosed: (reason) => {
             stopResources();
-            if (!closingByUserRef.current && reason) {
-              setError(reason);
-              setStatus("ERROR");
-              return;
-            }
+            if (!closingByUserRef.current && reason) { setError(reason); setStatus("ERROR"); return; }
             setStatus((cur) => (cur === "ORDERED" || cur === "ERROR" ? cur : "IDLE"));
           },
         },
@@ -186,14 +195,54 @@ export function useJessyLiveVoice() {
     }
   }, [pushTranscript, stopResources]);
 
+  const setTalkMode = useCallback((mode: LiveTalkMode) => {
+    talkModeRef.current = mode;
+    setTalkModeState(mode);
+    setIsPttHolding(false);
+    if (!audioRef.current) return;
+    const muted = mode === "PTT";
+    audioRef.current.setMuted(muted);
+    setIsMuted(muted);
+    if (muted) {
+      setMicLevel(0);
+      sendAudioEndSignal();
+    }
+  }, [sendAudioEndSignal]);
+
+  const startPttHold = useCallback(() => {
+    if (talkModeRef.current !== "PTT" || !audioRef.current) return;
+    liveHandleRef.current?.clearPendingCaptions();
+    audioRef.current.interruptPlayback((p) => { isSpeakingRef.current = p; });
+    audioRef.current.setMuted(false);
+    setIsMuted(false);
+    setIsPttHolding(true);
+    lastActivityAtRef.current = Date.now();
+  }, []);
+
+  const endPttHold = useCallback(() => {
+    if (talkModeRef.current !== "PTT" || !audioRef.current) return;
+    setIsPttHolding(false);
+    audioRef.current.setMuted(true);
+    setIsMuted(true);
+    setMicLevel(0);
+    sendAudioEndSignal();
+  }, [sendAudioEndSignal]);
+
+  const finishSpeaking = useCallback(() => {
+    sendAudioEndSignal();
+  }, [sendAudioEndSignal]);
+
   const toggleMute = useCallback(() => {
     setIsMuted((prev) => {
       const next = !prev;
       audioRef.current?.setMuted(next);
-      if (next) setMicLevel(0);
+      if (next) {
+        setMicLevel(0);
+        sendAudioEndSignal();
+      }
       return next;
     });
-  }, []);
+  }, [sendAudioEndSignal]);
 
   const applySavedAddressManual = useCallback(async () => {
     const meta = sessionMetaRef.current;
@@ -216,8 +265,9 @@ export function useJessyLiveVoice() {
   }, [endCall]);
 
   return {
-    status, sessionMeta, orderState, quote, transcript, remainingSec,
-    micLevel, isMuted, error, createdOrder,
-    startCall, endCall, toggleMute, applySavedAddressManual, submitOrderManual,
+    status, talkMode, isPttHolding, sessionMeta, orderState, quote, transcript,
+    remainingSec, micLevel, isMuted, error, createdOrder,
+    startCall, endCall, toggleMute, setTalkMode, startPttHold, endPttHold,
+    finishSpeaking, applySavedAddressManual, submitOrderManual,
   };
 }
