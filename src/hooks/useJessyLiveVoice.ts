@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Session } from "@google/genai";
 import {
   applyLiveDeliveryDetails,
   createInitialLiveOrderState,
@@ -9,9 +8,17 @@ import {
   JESSY_LIVE_SILENCE_TIMEOUT_SEC,
   type LiveVoiceOrderState,
 } from "@/domain/jessy-live-config";
+import {
+  appendTranscriptChunk,
+  type LiveTranscriptItem,
+} from "@/domain/jessy-live-transcript";
 import { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
 import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
-import { connectJessyLiveSession, fetchLiveVoiceSessionMeta } from "./jessy-live-connector";
+import {
+  connectJessyLiveSession,
+  fetchLiveVoiceSessionMeta,
+  type ConnectedJessyLiveHandle,
+} from "./jessy-live-connector";
 import {
   fetchLiveOrderQuote,
   submitLiveVoiceOrder,
@@ -19,14 +26,9 @@ import {
   type LiveQuoteSnapshot,
 } from "./jessy-live-tools";
 
+export type { LiveTranscriptItem };
 export type LiveVoiceStatus =
   | "IDLE" | "CONNECTING" | "LISTENING" | "SPEAKING" | "SUBMITTING" | "ORDERED" | "ERROR";
-
-export interface LiveTranscriptItem {
-  id: string;
-  speaker: "USER" | "JESSY" | "SYSTEM";
-  text: string;
-}
 
 const SPEECH_RMS_THRESHOLD = 0.014;
 
@@ -44,7 +46,7 @@ export function useJessyLiveVoice() {
   const [error, setError] = useState<string | null>(null);
   const [createdOrder, setCreatedOrder] = useState<LiveCreatedOrder | null>(null);
 
-  const liveSessionRef = useRef<Session | null>(null);
+  const liveHandleRef = useRef<ConnectedJessyLiveHandle | null>(null);
   const audioRef = useRef<LivePcmAudioController | null>(null);
   const orderStateRef = useRef<LiveVoiceOrderState>(orderState);
   const sessionMetaRef = useRef<LiveVoiceSessionResponse | null>(null);
@@ -52,26 +54,23 @@ export function useJessyLiveVoice() {
   const isSpeakingRef = useRef(false);
   const setupReadyRef = useRef(false);
   const closingByUserRef = useRef(false);
+  const startNewBubbleRef = useRef(true);
 
   const pushTranscript = useCallback((speaker: LiveTranscriptItem["speaker"], raw: string) => {
-    const text = raw.trim();
-    if (!text) return;
-    setTranscript((prev) => {
-      const last = prev[prev.length - 1];
-      if (last && last.speaker === speaker && speaker !== "SYSTEM") {
-        return [...prev.slice(0, -1), { ...last, text: `${last.text} ${text}`.trim() }];
-      }
-      return [...prev.slice(-24), { id: `${Date.now()}-${Math.random()}`, speaker, text }];
-    });
+    const startNew = speaker === "SYSTEM" || startNewBubbleRef.current;
+    if (speaker !== "SYSTEM") startNewBubbleRef.current = false;
+    setTranscript((prev) => appendTranscriptChunk(prev, speaker, raw, startNew));
   }, []);
 
   const stopResources = useCallback(() => {
     setupReadyRef.current = false;
     isSpeakingRef.current = false;
+    startNewBubbleRef.current = true;
+    liveHandleRef.current?.clearPendingCaptions();
     audioRef.current?.stopAll();
     audioRef.current = null;
-    try { liveSessionRef.current?.close(); } catch { /* already closed */ }
-    liveSessionRef.current = null;
+    try { liveHandleRef.current?.session.close(); } catch { /* already closed */ }
+    liveHandleRef.current = null;
     setMicLevel(0);
     setIsMuted(false);
   }, []);
@@ -109,6 +108,7 @@ export function useJessyLiveVoice() {
   const startCall = useCallback(async () => {
     closingByUserRef.current = false;
     setupReadyRef.current = false;
+    startNewBubbleRef.current = true;
     setError(null);
     setCreatedOrder(null);
     setTranscript([]);
@@ -116,15 +116,14 @@ export function useJessyLiveVoice() {
     lastActivityAtRef.current = Date.now();
 
     try {
-      // Request mic FIRST directly inside click handler to preserve mobile user gesture
       const audio = new LivePcmAudioController();
       audioRef.current = audio;
       await audio.startMic((base64Pcm16, rms) => {
         setMicLevel(Math.min(1, rms * 10));
         if (rms >= SPEECH_RMS_THRESHOLD) lastActivityAtRef.current = Date.now();
-        if (!setupReadyRef.current || !liveSessionRef.current) return;
+        if (!setupReadyRef.current || !liveHandleRef.current) return;
         try {
-          liveSessionRef.current.sendRealtimeInput({
+          liveHandleRef.current.session.sendRealtimeInput({
             audio: { data: base64Pcm16, mimeType: "audio/pcm;rate=16000" },
           });
         } catch { /* socket closing */ }
@@ -144,7 +143,7 @@ export function useJessyLiveVoice() {
       setOrderState(initial);
       setQuote(null);
 
-      liveSessionRef.current = await connectJessyLiveSession({
+      liveHandleRef.current = await connectJessyLiveSession({
         meta,
         audio,
         callbacks: {
@@ -161,6 +160,7 @@ export function useJessyLiveVoice() {
           },
           onActivity: () => { lastActivityAtRef.current = Date.now(); },
           onTranscript: pushTranscript,
+          onTurnComplete: () => { startNewBubbleRef.current = true; },
           onStateChange: (next, q) => { orderStateRef.current = next; setOrderState(next); setQuote(q); },
           onOrderCreated: (ord) => {
             setCreatedOrder(ord);

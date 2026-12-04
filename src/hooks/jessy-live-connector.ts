@@ -52,22 +52,45 @@ export interface ConnectJessyLiveCallbacks {
   onSpeakingChange: (speaking: boolean) => void;
   onActivity: () => void;
   onTranscript: (speaker: "USER" | "JESSY" | "SYSTEM", text: string) => void;
+  onTurnComplete: () => void;
   onStateChange: (next: LiveVoiceOrderState, quote: LiveQuoteSnapshot | null) => void;
   onOrderCreated: (order: LiveCreatedOrder) => void;
   onError: (message: string) => void;
   onClosed: (reasonMessage: string | null) => void;
 }
 
+export interface ConnectedJessyLiveHandle {
+  session: Session;
+  clearPendingCaptions: () => void;
+}
+
 export async function connectJessyLiveSession(params: {
   meta: LiveVoiceSessionResponse;
   audio: LivePcmAudioController;
   callbacks: ConnectJessyLiveCallbacks;
-}): Promise<Session> {
+}): Promise<ConnectedJessyLiveHandle> {
   const { meta, audio, callbacks } = params;
   const ai = new GoogleGenAI({
     apiKey: meta.token,
     httpOptions: { apiVersion: meta.apiVersion },
   });
+
+  const captionTimers = new Set<number>();
+  const clearPendingCaptions = () => {
+    for (const id of captionTimers) window.clearTimeout(id);
+    captionTimers.clear();
+  };
+  const scheduleSynced = (delayMs: number, fn: () => void) => {
+    if (delayMs <= 40) {
+      fn();
+      return;
+    }
+    const id = window.setTimeout(() => {
+      captionTimers.delete(id);
+      fn();
+    }, delayMs);
+    captionTimers.add(id);
+  };
 
   let liveSession: Session | null = null;
   let greeted = false;
@@ -100,21 +123,13 @@ export async function connectJessyLiveSession(params: {
               ],
               turnComplete: true,
             });
-          } catch {
-            // ignore if closing
-          }
+          } catch { /* ignore if closing */ }
         }
         const sc = msg.serverContent;
         if (sc?.interrupted) {
+          clearPendingCaptions();
           audio.interruptPlayback((playing) => callbacks.onSpeakingChange(playing));
-        }
-        if (sc?.inputTranscription?.text) {
-          callbacks.onActivity();
-          callbacks.onTranscript("USER", sc.inputTranscription.text);
-        }
-        if (sc?.outputTranscription?.text) {
-          callbacks.onActivity();
-          callbacks.onTranscript("JESSY", sc.outputTranscription.text);
+          callbacks.onTurnComplete();
         }
         for (const part of sc?.modelTurn?.parts ?? []) {
           if (part.inlineData?.data) {
@@ -123,6 +138,20 @@ export async function connectJessyLiveSession(params: {
               callbacks.onSpeakingChange(playing);
             });
           }
+        }
+        if (sc?.inputTranscription?.text) {
+          callbacks.onActivity();
+          callbacks.onTranscript("USER", sc.inputTranscription.text);
+        }
+        if (sc?.outputTranscription?.text) {
+          callbacks.onActivity();
+          const chunk = sc.outputTranscription.text;
+          const syncDelay = Math.max(0, audio.getQueuedPlaybackMs() - 260);
+          scheduleSynced(syncDelay, () => callbacks.onTranscript("JESSY", chunk));
+        }
+        if (sc?.turnComplete) {
+          const endDelay = Math.max(0, audio.getQueuedPlaybackMs() - 120);
+          scheduleSynced(endDelay, () => callbacks.onTurnComplete());
         }
         if (msg.toolCall?.functionCalls?.length) {
           void Promise.all(
@@ -142,6 +171,7 @@ export async function connectJessyLiveSession(params: {
         }
       },
       onerror: (ev: ErrorEvent) => {
+        clearPendingCaptions();
         const detail = ev.message?.trim();
         callbacks.onError(
           detail
@@ -150,10 +180,11 @@ export async function connectJessyLiveSession(params: {
         );
       },
       onclose: (ev: CloseEvent) => {
+        clearPendingCaptions();
         callbacks.onClosed(formatLiveCloseReason(ev));
       },
     },
   });
 
-  return liveSession;
+  return { session: liveSession, clearPendingCaptions };
 }

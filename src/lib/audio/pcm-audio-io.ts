@@ -168,6 +168,11 @@ export class LivePcmAudioController {
     src.start(startAt);
   }
 
+  getQueuedPlaybackMs(): number {
+    if (!this.playbackCtx) return 0;
+    return Math.max(0, Math.round((this.nextPlayTime - this.playbackCtx.currentTime) * 1000));
+  }
+
   interruptPlayback(onSpeakingChange?: (speaking: boolean) => void): void {
     for (const src of this.activeSources) {
       try {

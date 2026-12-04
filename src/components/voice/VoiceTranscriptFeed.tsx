@@ -6,9 +6,10 @@ import type { LiveTranscriptItem } from "@/hooks/useJessyLiveVoice";
 export function VoiceTranscriptFeed({ items }: { items: LiveTranscriptItem[] }) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
+  const lastText = items[items.length - 1]?.text ?? "";
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [items.length]);
+  }, [items.length, lastText]);
 
   return (
     <section className="sb-panel p-4 space-y-2.5">
