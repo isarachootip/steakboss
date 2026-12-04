@@ -35,7 +35,7 @@ export async function transcribeThaiAudioWithGemini(params: {
 
   const model = (params.model ?? process.env.GEMINI_MODEL ?? "").trim() || "gemini-flash-latest";
   const mimeType = normalizeLineAudioMimeType(params.mimeType);
-  const hints = (params.catalogHints ?? []).slice(0, 25).join(", ");
+  const hints = (params.catalogHints ?? []).slice(0, 40).join(", ");
   const prompt = `ถอดเสียงภาษาไทยจากคลิปเสียงลูกค้าที่กำลังสั่งอาหารร้าน SteakBoss (สเต๊กแช่แข็ง)
 คำศัพท์สินค้าที่อาจพบ: ${hints || "พอร์คชอป, สเต๊กหมูพริกไทยดำ, สเต๊กไก่สไปซี่, ปลาซาบะ, ซอง, แพ็ค, ส่งรถเย็น, รับเอง"}
 ตอบกลับเป็น JSON ล้วนเท่านั้น (ห้ามมี markdown):

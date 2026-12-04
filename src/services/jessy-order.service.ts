@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { pickPopularCatalogSamples } from "@/domain/ai-catalog-context";
 import {
   applyDecisionToDraft,
   createEmptyJessyDraft,
@@ -68,8 +69,12 @@ export async function tryHandleJessyLineOrder(params: {
       id: p.id,
       name: p.name,
       categoryName: p.categoryName,
+      weightGrams: p.weightGrams,
       priceBaht: p.priceBaht,
       wholesalePriceBaht: p.wholesalePriceBaht,
+      bulkPriceBaht: p.bulkPriceBaht,
+      bulkMinQty: p.bulkMinQty,
+      availableStock: p.availableStock,
     })),
     recentMessages: recentMsgs.reverse(),
     savedAddress: customerCtx.savedAddress,
@@ -123,7 +128,7 @@ export async function tryHandleJessyLineOrder(params: {
   if (nextDraft.items.length === 0) {
     return buildJessyBrowsingReply({
       assistantMessage: decision.assistantMessage,
-      popularSamples: catalog.slice(0, 4).map((p) => ({ name: p.name, priceBaht: p.priceBaht })),
+      popularSamples: pickPopularCatalogSamples(catalog, 4).map((p) => ({ name: p.name, priceBaht: p.priceBaht })),
     });
   }
 

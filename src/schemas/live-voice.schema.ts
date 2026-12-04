@@ -24,6 +24,12 @@ export const liveDeliveryArgsSchema = z.object({
 });
 export type LiveDeliveryArgs = z.infer<typeof liveDeliveryArgsSchema>;
 
+export const liveSearchCatalogArgsSchema = z.object({
+  query: z.string().trim().min(1).max(120),
+  category: z.string().trim().max(60).optional(),
+});
+export type LiveSearchCatalogArgs = z.infer<typeof liveSearchCatalogArgsSchema>;
+
 export const liveSubmitOrderArgsSchema = z.object({
   confirmedByCustomer: z.boolean().default(true),
 });
@@ -40,6 +46,9 @@ export const liveCatalogItemSchema = z.object({
   bulkMinQty: z.number().int().optional(),
   packSize: z.number().int().optional(),
   weightGrams: z.number(),
+  availableStock: z.number().int().min(0).optional(),
+  tag: z.string().optional(),
+  isBundle: z.boolean().optional(),
   platedImgUrl: z.string(),
 });
 export type LiveCatalogItem = z.infer<typeof liveCatalogItemSchema>;

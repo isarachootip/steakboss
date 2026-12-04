@@ -43,6 +43,9 @@ export async function createJessyLiveVoiceSession(params: {
     bulkMinQty: p.bulkMinQty,
     packSize: p.packSize,
     weightGrams: p.weightGrams,
+    availableStock: p.availableStock,
+    tag: p.tag,
+    isBundle: p.isBundle,
     platedImgUrl: p.platedImgUrl,
   }));
 

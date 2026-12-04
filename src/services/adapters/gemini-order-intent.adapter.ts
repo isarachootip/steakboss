@@ -1,3 +1,4 @@
+import { formatCatalogForAiPrompt } from "@/domain/ai-catalog-context";
 import type { SavedCustomerAddress } from "@/domain/jessy-order-draft";
 import {
   jessyAiDecisionSchema,
@@ -9,8 +10,12 @@ export interface JessyCatalogItemForAi {
   id: string;
   name: string;
   categoryName: string;
+  weightGrams?: number;
   priceBaht: number;
   wholesalePriceBaht: number;
+  bulkPriceBaht?: number | null;
+  bulkMinQty?: number;
+  availableStock?: number;
 }
 
 export interface JessyHistoryTurn {
@@ -37,13 +42,7 @@ export async function extractJessyOrderIntentWithGemini(params: {
   if (!apiKey) return null;
 
   const model = (params.model ?? process.env.GEMINI_MODEL ?? "").trim() || "gemini-flash-latest";
-  const catalogLines = params.catalog
-    .slice(0, 60)
-    .map(
-      (p) =>
-        `${p.id} | ${p.name} (${p.categoryName}) ปลีก฿${p.priceBaht}/ส่ง฿${p.wholesalePriceBaht}`
-    )
-    .join("\n");
+  const catalogLines = formatCatalogForAiPrompt(params.catalog);
 
   const historyLines = params.recentMessages
     .slice(-6)

@@ -1,4 +1,5 @@
 import type { FunctionCall } from "@google/genai";
+import { searchAiCatalog } from "@/domain/ai-catalog-context";
 import {
   applyLiveDeliveryDetails,
   applyLiveItemOps,
@@ -7,6 +8,7 @@ import {
 } from "@/domain/jessy-live-config";
 import {
   liveDeliveryArgsSchema,
+  liveSearchCatalogArgsSchema,
   liveSubmitOrderArgsSchema,
   liveUpdateCartArgsSchema,
   type LiveVoiceSessionResponse,
@@ -100,6 +102,23 @@ export async function executeJessyLiveToolCall(params: {
   onOrderCreated: (order: LiveCreatedOrder) => void;
 }): Promise<Record<string, unknown>> {
   const { call, sessionMeta, currentState } = params;
+  if (call.name === "search_catalog") {
+    const parsed = liveSearchCatalogArgsSchema.safeParse(call.args);
+    if (!parsed.success) return { ok: false, error: "คำค้นหาเมนูไม่ถูกต้อง" };
+    const matches = searchAiCatalog(
+      sessionMeta.catalog,
+      parsed.data.query,
+      parsed.data.category,
+      12
+    );
+    return {
+      ok: true,
+      query: parsed.data.query,
+      totalMatches: matches.length,
+      matches,
+    };
+  }
+
   const validIds = new Set(sessionMeta.catalog.map((c) => c.id));
   const nameMap = new Map(sessionMeta.catalog.map((c) => [c.id, c.name]));
 

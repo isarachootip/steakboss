@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { buildSttCatalogHints } from "@/domain/ai-catalog-context";
 import {
   transcribeThaiAudioWithGemini,
 } from "./adapters/gemini-audio.adapter";
@@ -77,7 +78,7 @@ export async function handleIncomingLineAudio(
   const stt = await transcribe({
     buffer: downloaded.buffer,
     mimeType: downloaded.contentType,
-    catalogHints: catalog.slice(0, 25).map((p) => p.name),
+    catalogHints: buildSttCatalogHints(catalog, 40),
   });
 
   if (!stt || stt.inaudible || !stt.transcript.trim()) {

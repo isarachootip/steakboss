@@ -245,6 +245,54 @@ describe("Jessy LINE Voice-to-Order adapters and end-to-end flow", () => {
     expect(decision?.itemOps).toEqual([{ action: "ADD", productId: "prod-pork-kp", quantity: 2 }]);
   });
 
+  it("sends full catalog beyond 60 items (including pork chops) to Gemini order intent prompt", async () => {
+    let sentBody = "";
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      sentBody = String(init?.body ?? "");
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      intent: "ORDER_UPDATE",
+                      itemOps: [{ action: "ADD", productId: "prod-pork-75", quantity: 2 }],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    }) as unknown as typeof fetch;
+
+    const largeCatalog = Array.from({ length: 85 }, (_, idx) => ({
+      id: idx === 75 ? "prod-pork-75" : `prod-item-${idx}`,
+      name: idx === 75 ? "สเต๊กหมูพอร์คชอป PREMIUM แถม เกรวี่" : `เมนู ${idx}`,
+      categoryName: idx >= 65 ? "หมู" : "อาหารพร้อมทาน",
+      priceBaht: 143.75,
+      wholesalePriceBaht: 115,
+    }));
+
+    const decision = await extractJessyOrderIntentWithGemini({
+      text: "ขอสั่งพอร์คชอป 2 ซอง",
+      draft: null,
+      catalog: largeCatalog,
+      recentMessages: [],
+      wholesaleMinPacks: 10,
+      apiKey: "test-key",
+      fetchFn: mockFetch,
+    });
+
+    expect(sentBody).toContain("prod-pork-75");
+    expect(sentBody).toContain("สเต๊กหมูพอร์คชอป PREMIUM แถม เกรวี่");
+    expect(decision?.itemOps).toEqual([{ action: "ADD", productId: "prod-pork-75", quantity: 2 }]);
+  });
+
   it("builds Jessy Order Summary Flex and step Quick Reply buttons", () => {
     const qr = buildJessyStepQuickReply({
       missingFields: ["DELIVERY_METHOD"],

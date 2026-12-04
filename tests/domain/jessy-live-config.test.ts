@@ -71,14 +71,43 @@ describe("Jessy Gemini Live Voice domain config & order reducer", () => {
     expect(prompt).toContain("submit_confirmed_order");
   });
 
-  it("exposes the 3 required Gemini Live function declarations", () => {
+  it("exposes the 4 required Gemini Live function declarations including search_catalog", () => {
     const tools = buildJessyLiveToolDeclarations();
     const names = tools.map((t) => t.name);
     expect(names).toEqual([
+      "search_catalog",
       "update_cart_items",
       "set_delivery_details",
       "submit_confirmed_order",
     ]);
+  });
+
+  it("includes products beyond index 60 (e.g., pork chop at index 70) and preorder/search guardrails", () => {
+    const largeCatalog = Array.from({ length: 90 }, (_, idx) => ({
+      id: idx === 70 ? "p-porkchop-70" : `p-item-${idx}`,
+      slug: idx === 70 ? "pork-chop-premium" : `item-${idx}`,
+      name: idx === 70 ? "สเต๊กหมูพอร์คชอป PREMIUM แถม เกรวี่" : `เมนูทดสอบ ${idx}`,
+      categoryName: idx >= 65 ? "หมู" : "อาหารพร้อมทาน",
+      priceBaht: 143.75,
+      wholesalePriceBaht: 115,
+      weightGrams: 320,
+      availableStock: idx === 70 ? 0 : 5,
+      platedImgUrl: "/images/pork.jpg",
+    }));
+
+    const prompt = buildJessyLiveSystemInstruction({
+      catalog: largeCatalog,
+      wholesaleMinPacks: 10,
+      bkkShipBaht: 60,
+      upcShipBaht: 120,
+      freeShipThreshold: 990,
+      savedAddress: null,
+    });
+
+    expect(prompt).toContain("p-porkchop-70");
+    expect(prompt).toContain("สเต๊กหมูพอร์คชอป PREMIUM แถม เกรวี่");
+    expect(prompt).toContain("[พรีออเดอร์]");
+    expect(prompt).toContain("search_catalog");
   });
 
   it("merges live cart item operations and delivery details safely", () => {

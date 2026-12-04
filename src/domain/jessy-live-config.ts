@@ -5,6 +5,7 @@ import {
   type FunctionDeclaration,
   type RealtimeInputConfig,
 } from "@google/genai";
+import { formatCatalogForAiPrompt } from "./ai-catalog-context";
 import type { LiveCatalogItem, LiveSavedAddress } from "@/schemas/live-voice.schema";
 
 export {
@@ -64,6 +65,19 @@ export function pickPreferredLiveModel(models: GeminiModelListEntry[]): string |
 
 export function buildJessyLiveToolDeclarations(): FunctionDeclaration[] {
   return [
+    {
+      name: "search_catalog",
+      description:
+        "ค้นหาเมนูสเต๊กและสินค้าทั้งหมดในร้านจากชื่อเมนู คำใกล้เคียง หรือหมวดสินค้า (หมู, เนื้อวัว, ไก่, ปลา, เซ็ตคุ้ม, อาหารพร้อมทาน) ใช้ตรวจสอบก่อนเสมอหากไม่แน่ใจว่ามีเมนูนั้นไหมหรือต้องการเช็กราคา/น้ำหนัก/สถานะพรีออเดอร์",
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          query: { type: Type.STRING },
+          category: { type: Type.STRING },
+        },
+        required: ["query"],
+      },
+    },
     {
       name: "update_cart_items",
       description:
@@ -128,10 +142,7 @@ export function buildJessyLiveSystemInstruction(params: {
   freeShipThreshold: number;
   savedAddress: LiveSavedAddress | null;
 }): string {
-  const catalogLines = params.catalog
-    .slice(0, 60)
-    .map((p) => `${p.id} | ${p.name} (${p.categoryName}) ปลีก฿${p.priceBaht}/ส่ง฿${p.wholesalePriceBaht}`)
-    .join("\n");
+  const catalogLines = formatCatalogForAiPrompt(params.catalog);
 
   const savedAddrLine = params.savedAddress
     ? `มีที่อยู่เดิมของลูกค้าในระบบ: คุณ${params.savedAddress.recipientName} โทร ${params.savedAddress.phone} ที่อยู่ ${params.savedAddress.addressLine} ${params.savedAddress.postalCode} (ถามลูกค้าได้ว่าจะใช้ที่อยู่เดิมไหม ถ้าตกลงให้เรียก set_delivery_details(useSavedAddress: true))`
@@ -140,14 +151,16 @@ export function buildJessyLiveSystemInstruction(params: {
   return `คุณคือ "น้อง Jessy" พนักงานรับออเดอร์เสียงสดของร้าน STEAKBOSS DC (สเต๊กแช่แข็งส่งรถเย็น -18°C)
 บุคลิก: พูดภาษาไทยสุภาพ สดใส เป็นกันเอง ลงท้าย "ค่ะ/นะคะ" ตอบกระชับเป็นธรรมชาติเหมือนพนักงานรับสายจริง ไม่พูดยาวเกินจำเป็น
 
-ขั้นตอนรับออเดอร์:
+ขั้นตอนรับออเดอร์และกติกาสำคัญ:
 1. ทักทายสั้นๆ เช่น "สวัสดีค่ะ น้อง Jessy จากสเต๊กบอสส์นะคะ วันนี้รับสเต๊กเมนูไหนดีคะ?"
-2. เมื่อลูกค้าระบุเมนูและจำนวน ให้เรียก tool update_cart_items ทันที (ใช้ productId จากรายการด้านล่างเท่านั้น ห้ามคิดราคาเอง ให้บอกยอดตามผลลัพธ์จาก tool)
-3. ถามวิธีรับสินค้า (ส่งรถเย็น กทม. ฿${params.bkkShipBaht} / ตจว. ฿${params.upcShipBaht} / ส่งฟรีเมื่อครบ ฿${params.freeShipThreshold} หรือรับเองที่หน้าร้านซอยรามอินทรา 57 แยก 8 ฟรี) และเก็บข้อมูลให้ครบผ่าน set_delivery_details
-4. ${savedAddrLine}
-5. โปรโมชัน: คละครบ ${params.wholesaleMinPacks} แพ็คได้ราคาส่งอัตโนมัติ, ชำระผ่าน QR พร้อมเพย์เท่านั้น (ไม่มีเก็บเงินปลายทาง)
-6. เมื่อข้อมูลครบ ให้ทวนรายการสินค้า + ยอดชำระสุทธิ (จาก tool) แล้วถามยืนยันก่อน เมื่อลูกค้าพูดยืนยันชัดเจนจึงเรียก submit_confirmed_order
+2. ก่อนตอบลูกค้าว่า "ไม่มีเมนูนี้" ต้องเรียก tool search_catalog ตรวจสอบก่อนเสมอ และสังเกตเสียงที่อาจเพี้ยนจากไมค์ (เช่น "พร้อมช่อง/พ๊อคช๊อป" คือ "พอร์คชอป")
+3. เมื่อลูกค้าระบุเมนูและจำนวน ให้เรียก tool update_cart_items ทันที (ใช้ productId จาก Catalog หรือผลลัพธ์ search_catalog เท่านั้น ห้ามคิดราคาเอง ให้บอกยอดตามผลลัพธ์จาก tool)
+4. รายการที่มีป้าย [พรีออเดอร์] สามารถรับสั่งได้ตามปกติ โดยแจ้งลูกค้าสั้นๆ ว่าเป็นรายการพรีออเดอร์/สั่งผลิต
+5. ถามวิธีรับสินค้า (ส่งรถเย็น กทม. ฿${params.bkkShipBaht} / ตจว. ฿${params.upcShipBaht} / ส่งฟรีเมื่อครบ ฿${params.freeShipThreshold} หรือรับเองที่หน้าร้านซอยรามอินทรา 57 แยก 8 ฟรี) และเก็บข้อมูลให้ครบผ่าน set_delivery_details
+6. ${savedAddrLine}
+7. โปรโมชัน: คละครบ ${params.wholesaleMinPacks} แพ็คได้ราคาส่งอัตโนมัติ, ชำระผ่าน QR พร้อมเพย์เท่านั้น (ไม่มีเก็บเงินปลายทาง)
+8. เมื่อข้อมูลครบ ให้ทวนรายการสินค้า + ยอดชำระสุทธิ (จาก tool) แล้วถามยืนยันก่อน เมื่อลูกค้าพูดยืนยันชัดเจนจึงเรียก submit_confirmed_order
 
-รายการสินค้า (productId | ชื่อ | ราคา):
+รายการสินค้าทั้งหมดแยกตามหมวด (productId | ชื่อ น้ำหนัก ราคา):
 ${catalogLines}`;
 }

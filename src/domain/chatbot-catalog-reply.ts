@@ -18,11 +18,11 @@ function formatProductLine(p: ChatCatalogItem): string {
 }
 
 function matchCategoryFilter(text: string): string | null {
-  if (/ปลา|ซาบะ|แซลมอน/.test(text)) return "fish";
-  if (/เนื้อ|วัว|ริบอาย|ทีโบน|สตริปลอยน์|เซอร์ลอยน์|เป็ด/.test(text)) return "beef";
+  if (/ปลา|ซาบะ|แซลม[่็]?อน|salmon|saba/i.test(text)) return "fish";
+  if (/เนื้อ|วัว|ริ[บป]อาย|ทีโบน|สตริปลอย|เซอร์ลอย|เป็ด|rib\s*eye|t[\s-]*bone/i.test(text)) return "beef";
   if (/สปาเก็ตตี้|สปาเกตตี|มันบด|สลัด|ซอส|พร้อมทาน|ตุ๋น/.test(text)) return "ready-meal";
-  if (/ไก่/.test(text)) return "chicken";
-  if (/หมู|พอร์คชอป/.test(text)) return "pork";
+  if (/ไก่|chicken/i.test(text)) return "chicken";
+  if (/หมู|พ[๊็]?อ[ร์ค]?ค\s*ช[๊็]?อป|พอก\s*ชอป|pork\s*chop/i.test(text)) return "pork";
   return null;
 }
 

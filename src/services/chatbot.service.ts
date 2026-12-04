@@ -4,6 +4,7 @@ import { getStoreSettings } from "./settings.service";
 import { listPublishedGuides } from "./content.service";
 import { lookupOrderForTracking } from "./order.service";
 import { resolveShippingZone, ZONE_LABELS } from "@/domain/shipping";
+import { formatCatalogForAiPrompt } from "@/domain/ai-catalog-context";
 import { buildCatalogChatReply } from "@/domain/chatbot-catalog-reply";
 import { formatBaht } from "@/lib/format";
 import { formatGuideChatReply, matchGuideForChatQuery } from "@/domain/content-defaults";
@@ -11,10 +12,7 @@ import { generateBossBotAiReply } from "./adapters/llm.adapter";
 import { pushLineMessage, type LineMessagePayload } from "./adapters/line.adapter";
 import { buildLineMenuFlexIfMatched } from "./chatbot-line-menu";
 import { tryHandleJessyLineOrder, type JessyExtractFn } from "./jessy-order.service";
-import {
-  buildLatestOrderStatusReply,
-  buildLinePendingPaymentReply,
-} from "./line-payment-reply.service";
+import { buildLatestOrderStatusReply, buildLinePendingPaymentReply } from "./line-payment-reply.service";
 
 const HANDOFF_REGEX = /แอดมิน|พนักงาน|เจ้าหน้าที่|คุยกับคน|เคลม|สินค้าเสียหาย|ร้องเรียน/;
 
@@ -95,12 +93,12 @@ async function buildRuleReply(params: {
   const catalogReply = buildCatalogChatReply(s, products, settings.wholesaleMinPacks);
   if (catalogReply) return { text: catalogReply };
 
-  const topSamples = products.slice(0, 12).map((p) => `${p.name} ปลีก฿${p.priceBaht}/ส่ง฿${p.wholesalePriceBaht}`).join(", ");
+  const catalogSummary = formatCatalogForAiPrompt(products);
   const isLine = channel === "LINE";
   const personaIntro = isLine
     ? `คุณคือ "น้อง Jessy" ผู้ช่วยรับออเดอร์ร้าน STEAKBOSS DC ภายใต้ Brand SteakBoss (ซ.รามอินทรา 57 แยก 8 ท่าแร้ง บางเขน กทม.) พูดภาษาไทยสุภาพ น่ารัก ลงท้ายค่ะ/นะคะ สั้นไม่เกิน 5 บรรทัด`
     : `คุณคือ "บอสบอท" ผู้ช่วยร้าน STEAKBOSS DC ภายใต้ Brand SteakBoss (ซ.รามอินทรา 57 แยก 8 ท่าแร้ง บางเขน กทม.) ตอบภาษาไทยสุภาพ ลงท้ายครับ สั้นไม่เกิน 5 บรรทัด`;
-  const sysPrompt = `${personaIntro}\nสั่งคละครบ ${settings.wholesaleMinPacks} แพ็คได้ราคาส่งอัตโนมัติ ตัวอย่างสินค้า: ${topSamples}\nค่าส่งรถเย็น: กทม. ฿${settings.bkkShipBaht}, ตจว. ฿${settings.upcShipBaht}, ส่งฟรีเมื่อครบ ฿${settings.freeShipThreshold}`;
+  const sysPrompt = `${personaIntro}\nสั่งคละครบ ${settings.wholesaleMinPacks} แพ็คได้ราคาส่งอัตโนมัติ\nค่าส่งรถเย็น: กทม. ฿${settings.bkkShipBaht}, ตจว. ฿${settings.upcShipBaht}, ส่งฟรีเมื่อครบ ฿${settings.freeShipThreshold}\nรายการสินค้าทั้งหมด:\n${catalogSummary}`;
   const aiText = await generateBossBotAiReply(sysPrompt, text);
   if (aiText) return { text: aiText };
 
