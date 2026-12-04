@@ -39,6 +39,9 @@ export async function createJessyLiveVoiceSession(params: {
     categoryName: p.categoryName,
     priceBaht: p.priceBaht,
     wholesalePriceBaht: p.wholesalePriceBaht,
+    bulkPriceBaht: p.bulkPriceBaht,
+    bulkMinQty: p.bulkMinQty,
+    packSize: p.packSize,
     weightGrams: p.weightGrams,
     platedImgUrl: p.platedImgUrl,
   }));

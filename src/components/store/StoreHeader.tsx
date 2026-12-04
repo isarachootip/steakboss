@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Mic, ShoppingBag, User } from "lucide-react";
+import { ShoppingBag, User } from "lucide-react";
 import { useCart } from "./CartProvider";
 
 export function StoreHeader() {
@@ -38,12 +38,6 @@ export function StoreHeader() {
           <Link href="/track" className="px-3 py-2 rounded-full hover:bg-sb-panel2">
             ติดตามพัสดุ
           </Link>
-          <Link
-            href="/voice"
-            className="px-3 py-2 rounded-full bg-sb-pink/15 text-sb-pink2 hover:bg-sb-pink/25 inline-flex items-center gap-1"
-          >
-            <Mic className="w-4 h-4" /> น้อง Jessy
-          </Link>
           <Link href="/account" className="px-3 py-2 rounded-full hover:bg-sb-panel2 inline-flex items-center gap-1">
             <User className="w-4 h-4" /> บัญชีฉัน
           </Link>
@@ -67,9 +61,6 @@ export function StoreHeader() {
       </div>
 
       <div className="flex md:hidden gap-1.5 overflow-x-auto no-scrollbar px-3 pb-2 text-xs font-semibold">
-        <Link href="/voice" className="shrink-0 px-3 py-1.5 rounded-full bg-sb-pink/20 text-sb-pink2 inline-flex items-center gap-1">
-          <Mic className="w-3.5 h-3.5" /> โทรสั่งน้อง Jessy
-        </Link>
         <Link href="/#menu" className="shrink-0 px-3 py-1.5 rounded-full bg-sb-panel2">เมนู</Link>
         <Link href="/#cook" className="shrink-0 px-3 py-1.5 rounded-full bg-sb-panel2">วิธีปรุง</Link>
         <Link href="/guides" className="shrink-0 px-3 py-1.5 rounded-full bg-sb-panel2">คู่มือหม้อทอด</Link>

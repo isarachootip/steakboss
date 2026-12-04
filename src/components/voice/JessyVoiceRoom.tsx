@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
-import { useJessyLiveVoice } from "@/hooks/useJessyLiveVoice";
+import { useVoiceAssistant } from "./VoiceAssistantProvider";
 import { VoiceOrbPanel } from "./VoiceOrbPanel";
 import { VoiceOrderSummaryCard } from "./VoiceOrderSummaryCard";
 import { VoiceTranscriptFeed } from "./VoiceTranscriptFeed";
 
 export function JessyVoiceRoom() {
-  const voice = useJessyLiveVoice();
+  const voice = useVoiceAssistant();
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-6 sm:py-8 space-y-5">

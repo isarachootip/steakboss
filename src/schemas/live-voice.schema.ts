@@ -36,6 +36,9 @@ export const liveCatalogItemSchema = z.object({
   categoryName: z.string(),
   priceBaht: z.number(),
   wholesalePriceBaht: z.number(),
+  bulkPriceBaht: z.number().nullable().optional(),
+  bulkMinQty: z.number().int().optional(),
+  packSize: z.number().int().optional(),
   weightGrams: z.number(),
   platedImgUrl: z.string(),
 });

@@ -70,6 +70,7 @@ export function VoiceCallControls(props: {
             }}
             onPointerUp={() => props.onPttEnd()}
             onPointerCancel={() => props.onPttEnd()}
+            onContextMenu={(e) => e.preventDefault()}
             className={`w-full py-3.5 px-5 rounded-full font-bold text-sm sm:text-base inline-flex items-center justify-center gap-2 select-none touch-none transition-all disabled:opacity-50 ${
               props.isPttHolding
                 ? "bg-emerald-500 text-white scale-[1.02] shadow-[0_0_24px_rgba(16,185,129,0.5)]"
