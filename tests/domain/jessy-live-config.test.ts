@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyLiveDeliveryDetails,
   applyLiveItemOps,
+  buildJessyContextWindowCompressionConfig,
   buildJessyLiveSystemInstruction,
   buildJessyLiveToolDeclarations,
   createInitialLiveOrderState,
@@ -153,5 +154,15 @@ describe("Jessy Gemini Live Voice domain config & order reducer", () => {
     expect(ready.deliveryMethod).toBe("COLD_CHAIN");
     expect(ready.postalCode).toBe("10230");
     expect(getMissingLiveOrderFields(ready)).toEqual([]);
+  });
+
+  it("builds sliding-window context compression config to avoid long-session output collapse", () => {
+    const compression = buildJessyContextWindowCompressionConfig();
+    expect(compression).toEqual({
+      triggerTokens: "24000",
+      slidingWindow: {
+        targetTokens: "12000",
+      },
+    });
   });
 });

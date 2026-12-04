@@ -67,6 +67,14 @@ describe("Gemini Live Ephemeral Token adapter", () => {
       arg?.config?.liveConnectConstraints?.config?.realtimeInputConfig?.automaticActivityDetection
         ?.silenceDurationMs
     ).toBe(500);
+    expect(
+      arg?.config?.liveConnectConstraints?.config?.contextWindowCompression
+    ).toEqual({
+      triggerTokens: "24000",
+      slidingWindow: {
+        targetTokens: "12000",
+      },
+    });
   });
 
   it("rejects cleanly when GEMINI_API_KEY is missing", async () => {

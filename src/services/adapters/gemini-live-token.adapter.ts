@@ -1,5 +1,6 @@
 import { GoogleGenAI, Modality, type CreateAuthTokenParameters } from "@google/genai";
 import {
+  buildJessyContextWindowCompressionConfig,
   buildJessyLiveToolDeclarations,
   buildJessyRealtimeInputConfig,
   DEFAULT_JESSY_LIVE_MODEL,
@@ -119,6 +120,7 @@ export async function createJessyLiveEphemeralToken(params: {
           inputAudioTranscription: {},
           outputAudioTranscription: {},
           realtimeInputConfig: buildJessyRealtimeInputConfig(),
+          contextWindowCompression: buildJessyContextWindowCompressionConfig(),
           temperature: 0.4,
         },
       },

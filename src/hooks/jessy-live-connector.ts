@@ -1,51 +1,26 @@
 import { GoogleGenAI, Modality, type LiveServerMessage, type Session } from "@google/genai";
 import {
+  buildJessyContextWindowCompressionConfig,
   buildJessyLiveToolDeclarations,
   buildJessyRealtimeInputConfig,
   type LiveVoiceOrderState,
 } from "@/domain/jessy-live-config";
-import type { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
 import {
-  liveVoiceSessionResponseSchema,
-  type LiveVoiceSessionResponse,
-} from "@/schemas/live-voice.schema";
+  createOutputCollapseTracker,
+  sanitizeLiveTranscriptChunk,
+} from "@/domain/jessy-live-transcript";
+import type { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
+import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
+import { fetchLiveVoiceSessionMeta, formatLiveCloseReason } from "./jessy-live-session-meta";
 import {
   executeJessyLiveToolCall,
   type LiveCreatedOrder,
   type LiveQuoteSnapshot,
 } from "./jessy-live-tools";
 
-export async function fetchLiveVoiceSessionMeta(): Promise<LiveVoiceSessionResponse> {
-  const channel =
-    typeof window !== "undefined" && localStorage.getItem("sb_order_channel") === "LINE"
-      ? "LINE"
-      : "WEB";
-  const res = await fetch("/api/voice/session", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ channel }),
-  });
-  const json = await res.json();
-  if (!res.ok) {
-    throw new Error((json as { error?: string }).error || "เปิดสายคุยไม่สำเร็จ");
-  }
-  return liveVoiceSessionResponseSchema.parse(json);
-}
+export { fetchLiveVoiceSessionMeta, formatLiveCloseReason };
 
-export function formatLiveCloseReason(ev: CloseEvent): string | null {
-  if (ev.code === 1000 || ev.code === 1001) return null;
-  const reason = (ev.reason || "").trim();
-  if (/quota|exhausted|429|limit|billing/i.test(reason)) {
-    return "โควต้า Gemini API เต็มชั่วคราว (Quota Exceeded) กรุณารอสักครู่หรือตรวจสอบ Billing/Quota ใน Google AI Studio ค่ะ";
-  }
-  if (/api key|auth|token|permission|403|401/i.test(reason)) {
-    return `สิทธิ์การเชื่อมต่อ Gemini ไม่ผ่าน (${reason || ev.code}) กรุณาตรวจสอบ GEMINI_API_KEY บนเซิร์ฟเวอร์ค่ะ`;
-  }
-  if (reason) {
-    return `สายถูกตัดจากระบบ AI (รหัส ${ev.code}): ${reason}`;
-  }
-  return `สายถูกตัดการเชื่อมต่อ (รหัส ${ev.code}) กรุณาลองกดเริ่มคุยใหม่อีกครั้งค่ะ`;
-}
+const DEFAULT_GREETING_PROMPT = "เริ่มทักทายลูกค้าสั้นๆ เป็นภาษาไทยตอนนี้เลยค่ะ";
 
 export interface ConnectJessyLiveCallbacks {
   getOrderState: () => LiveVoiceOrderState;
@@ -54,6 +29,7 @@ export interface ConnectJessyLiveCallbacks {
   onActivity: () => void;
   onTranscript: (speaker: "USER" | "JESSY" | "SYSTEM", text: string) => void;
   onTurnComplete: () => void;
+  onOutputCollapse?: () => void;
   onStateChange: (next: LiveVoiceOrderState, quote: LiveQuoteSnapshot | null) => void;
   onOrderCreated: (order: LiveCreatedOrder) => void;
   onError: (message: string) => void;
@@ -68,9 +44,10 @@ export interface ConnectedJessyLiveHandle {
 export async function connectJessyLiveSession(params: {
   meta: LiveVoiceSessionResponse;
   audio: LivePcmAudioController;
+  initialUserPrompt?: string;
   callbacks: ConnectJessyLiveCallbacks;
 }): Promise<ConnectedJessyLiveHandle> {
-  const { meta, audio, callbacks } = params;
+  const { meta, audio, initialUserPrompt, callbacks } = params;
   const ai = new GoogleGenAI({
     apiKey: meta.token,
     httpOptions: { apiVersion: meta.apiVersion },
@@ -93,8 +70,10 @@ export async function connectJessyLiveSession(params: {
     captionTimers.add(id);
   };
 
+  const collapseTracker = createOutputCollapseTracker();
   let liveSession: Session | null = null;
   let greeted = false;
+  let collapseTriggered = false;
 
   liveSession = await ai.live.connect({
     model: meta.model,
@@ -108,10 +87,13 @@ export async function connectJessyLiveSession(params: {
       inputAudioTranscription: {},
       outputAudioTranscription: {},
       realtimeInputConfig: buildJessyRealtimeInputConfig(),
+      contextWindowCompression: buildJessyContextWindowCompressionConfig(),
       temperature: 0.4,
     },
     callbacks: {
       onmessage: (msg: LiveServerMessage) => {
+        if (collapseTriggered) return;
+
         if (msg.setupComplete && !greeted) {
           greeted = true;
           callbacks.onSetupComplete();
@@ -120,7 +102,7 @@ export async function connectJessyLiveSession(params: {
               turns: [
                 {
                   role: "user",
-                  parts: [{ text: "เริ่มทักทายลูกค้าสั้นๆ เป็นภาษาไทยตอนนี้เลยค่ะ" }],
+                  parts: [{ text: initialUserPrompt ?? DEFAULT_GREETING_PROMPT }],
                 },
               ],
               turnComplete: true,
@@ -129,6 +111,7 @@ export async function connectJessyLiveSession(params: {
         }
         const sc = msg.serverContent;
         if (sc?.interrupted) {
+          collapseTracker.reset();
           clearPendingCaptions();
           audio.interruptPlayback((playing) => callbacks.onSpeakingChange(playing));
           callbacks.onTurnComplete();
@@ -142,16 +125,30 @@ export async function connectJessyLiveSession(params: {
           }
         }
         if (sc?.inputTranscription?.text) {
-          callbacks.onActivity();
-          callbacks.onTranscript("USER", sc.inputTranscription.text);
+          const { cleanText } = sanitizeLiveTranscriptChunk(sc.inputTranscription.text);
+          if (cleanText) {
+            callbacks.onActivity();
+            callbacks.onTranscript("USER", cleanText);
+          }
         }
         if (sc?.outputTranscription?.text) {
-          callbacks.onActivity();
-          const chunk = sc.outputTranscription.text;
-          const syncDelay = Math.max(0, audio.getQueuedPlaybackMs() - 260);
-          scheduleSynced(syncDelay, () => callbacks.onTranscript("JESSY", chunk));
+          const inspected = collapseTracker.inspect(sc.outputTranscription.text);
+          if (inspected.collapsed) {
+            collapseTriggered = true;
+            clearPendingCaptions();
+            audio.interruptPlayback((playing) => callbacks.onSpeakingChange(playing));
+            callbacks.onOutputCollapse?.();
+            return;
+          }
+          if (inspected.cleanText) {
+            callbacks.onActivity();
+            const chunk = inspected.cleanText;
+            const syncDelay = Math.max(0, audio.getQueuedPlaybackMs() - 260);
+            scheduleSynced(syncDelay, () => callbacks.onTranscript("JESSY", chunk));
+          }
         }
         if (sc?.turnComplete) {
+          collapseTracker.reset();
           const endDelay = Math.max(0, audio.getQueuedPlaybackMs() - 120);
           scheduleSynced(endDelay, () => callbacks.onTurnComplete());
         }
@@ -168,7 +165,9 @@ export async function connectJessyLiveSession(params: {
               return { id: call.id, name: call.name, response };
             })
           ).then((functionResponses) => {
-            liveSession?.sendToolResponse({ functionResponses });
+            if (!collapseTriggered) {
+              liveSession?.sendToolResponse({ functionResponses });
+            }
           });
         }
       },
