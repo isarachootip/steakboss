@@ -1,7 +1,7 @@
 import type { LiveVoiceOrderState } from "@/domain/jessy-live-config";
 import type { LiveCatalogItem } from "@/schemas/live-voice.schema";
 
-export const MAX_LIVE_AUTO_RECOVERY_ATTEMPTS = 2;
+export const MAX_LIVE_AUTO_RECOVERY_ATTEMPTS = 4;
 
 export function buildLiveOrderResumePrompt(
   state: LiveVoiceOrderState,

@@ -13,10 +13,13 @@ interface UseJessyLiveAudioControlsParams {
   isSpeakingRef: MutableRefObject<boolean>;
   lastActivityAtRef: MutableRefObject<number>;
   setMicLevel: (level: number) => void;
+  onUserTurnSubmitted?: () => void;
 }
 
 export function useJessyLiveAudioControls(params: UseJessyLiveAudioControlsParams) {
-  const { audioRef, liveHandleRef, setupReadyRef, isSpeakingRef, lastActivityAtRef, setMicLevel } = params;
+  const {
+    audioRef, liveHandleRef, setupReadyRef, isSpeakingRef, lastActivityAtRef, setMicLevel, onUserTurnSubmitted,
+  } = params;
 
   const [talkMode, setTalkModeState] = useState<LiveTalkMode>("PTT");
   const [isPttHolding, setIsPttHolding] = useState(false);
@@ -30,8 +33,9 @@ export function useJessyLiveAudioControls(params: UseJessyLiveAudioControlsParam
     try {
       liveHandleRef.current.session.sendRealtimeInput({ audioStreamEnd: true });
       lastActivityAtRef.current = Date.now();
+      onUserTurnSubmitted?.();
     } catch { /* socket closing */ }
-  }, [lastActivityAtRef, liveHandleRef, setupReadyRef]);
+  }, [lastActivityAtRef, liveHandleRef, onUserTurnSubmitted, setupReadyRef]);
 
   const resetAudioControls = useCallback(() => {
     setMicLevel(0);

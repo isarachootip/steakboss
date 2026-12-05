@@ -9,13 +9,7 @@ interface ChatMsg {
   content: string;
 }
 
-const QUICK_REPLIES = [
-  "แนะนำเมนูหน่อย",
-  "ค่าส่งเท่าไหร่",
-  "วิธีปรุง",
-  "สายคลีนกินอะไรดี",
-  "คุยแอดมิน",
-];
+const QUICK_REPLIES = ["แนะนำเมนูหน่อย", "ค่าส่งเท่าไหร่", "วิธีปรุง", "สายคลีนกินอะไรดี", "คุยแอดมิน"];
 
 const INITIAL_BOT_MESSAGE: ChatMsg = {
   sender: "BOT",
@@ -23,13 +17,7 @@ const INITIAL_BOT_MESSAGE: ChatMsg = {
     "สวัสดีครับ ผมบอสบอท ผู้ช่วยร้าน Steakboss\nถามเรื่องเมนู ค่าส่ง ติดตามพัสดุ หรือพิมพ์ \"คุยแอดมิน\" เพื่อติดต่อทีมงานได้เลยครับ",
 };
 
-export function AssistantChatTab({
-  active,
-  lineOaUrl,
-}: {
-  active: boolean;
-  lineOaUrl: string;
-}) {
+export function AssistantChatTab({ active, lineOaUrl }: { active: boolean; lineOaUrl: string }) {
   const [mode, setMode] = useState<"BOT" | "HUMAN">("BOT");
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -73,22 +61,42 @@ export function AssistantChatTab({
     setMessages((prev) => [...prev, { sender: "CUSTOMER", content: clean }]);
 
     try {
+      const signal =
+        typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(15_000)
+          : undefined;
       const res = await fetch("/api/chat/web", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId, message: clean }),
+        ...(signal ? { signal } : {}),
       });
       const data = (await res.json()) as { mode?: "BOT" | "HUMAN"; reply?: string | null };
       if (data.mode) setMode(data.mode);
-      if (data.reply) {
-        setMessages((prev) => [...prev, { sender: "BOT", content: data.reply! }]);
-      }
+      if (data.reply) setMessages((prev) => [...prev, { sender: "BOT", content: data.reply! }]);
     } catch {
       setMessages((prev) => [
         ...prev,
-        { sender: "BOT", content: "ขออภัย ระบบเชื่อมต่อขัดข้องชั่วคราวครับ" },
+        { sender: "BOT", content: "ขออภัย ระบบตอบช้าหรือเชื่อมต่อขัดข้องชั่วคราว กรุณาลองส่งอีกครั้งครับ" },
       ]);
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resumeBotMode() {
+    if (!sessionId || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/chat/web", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, mode: "BOT" }),
+      });
+      const data = (await res.json()) as { mode?: "BOT" | "HUMAN"; reply?: string };
+      if (data.mode) setMode(data.mode);
+      if (data.reply) setMessages((prev) => [...prev, { sender: "BOT", content: data.reply! }]);
+    } catch { /* ignore transient error */ } finally {
       setBusy(false);
     }
   }
@@ -97,18 +105,30 @@ export function AssistantChatTab({
     <div className={active ? "flex-1 min-h-0 flex flex-col" : "hidden"}>
       <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-sb-line/70 bg-sb-panel2/50">
         <p className="text-[11px] text-sb-mute truncate">
-          {mode === "HUMAN" ? "🟢 โหมดแอดมินดูแลต่อ" : "บอสบอท · ผู้ช่วยอัตโนมัติ + เชื่อม LINE OA"}
+          {mode === "HUMAN" ? "🟢 โหมดแอดมินดูแลต่อ (บอทหยุดพัก)" : "บอสบอท · ผู้ช่วยอัตโนมัติ + เชื่อม LINE OA"}
         </p>
-        {lineOaUrl && (
-          <a
-            href={lineOaUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="shrink-0 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#06C755] text-white hover:brightness-110"
-          >
-            LINE OA
-          </a>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {mode === "HUMAN" && (
+            <button
+              type="button"
+              onClick={() => void resumeBotMode()}
+              disabled={busy}
+              className="text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-sb-pink text-sb-pink hover:bg-sb-pink/10"
+            >
+              กลับไปคุยกับบอท
+            </button>
+          )}
+          {lineOaUrl && (
+            <a
+              href={lineOaUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#06C755] text-white hover:brightness-110"
+            >
+              LINE OA
+            </a>
+          )}
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
@@ -131,6 +151,11 @@ export function AssistantChatTab({
             {m.content}
           </div>
         ))}
+        {busy && (
+          <div className="max-w-[70%] rounded-2xl px-3.5 py-2 text-xs bg-sb-panel2 text-sb-mute rounded-bl-sm animate-pulse">
+            บอสบอทกำลังพิมพ์...
+          </div>
+        )}
         <div ref={endRef} />
       </div>
 

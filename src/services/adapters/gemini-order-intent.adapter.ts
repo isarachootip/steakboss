@@ -10,6 +10,7 @@ import {
   recordServerAiUsage,
   type ServerAiUsageContext,
 } from "../ai-usage-recorder.service";
+import { postGeminiGenerateContent } from "./gemini-rest-fetch";
 
 export interface JessyCatalogItemForAi {
   id: string;
@@ -98,15 +99,12 @@ ${historyLines || "ยังไม่มี"}
 === ข้อความล่าสุดของลูกค้า ===
 ${params.text}`;
 
-  const fetchImpl = params.fetchFn ?? fetch;
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const startedMs = Date.now();
-
   try {
-    const res = await fetchImpl(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    const result = await postGeminiGenerateContent({
+      apiKey,
+      primaryModel: model,
+      fetchFn: params.fetchFn,
+      body: {
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: "user", parts: [{ text: userPayload }] }],
         generationConfig: {
@@ -114,29 +112,25 @@ ${params.text}`;
           maxOutputTokens: 500,
           responseMimeType: "application/json",
         },
-      }),
+      },
     });
-    if (!res.ok) return null;
+    if (!result) return null;
 
-    const json = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      usageMetadata?: unknown;
-    };
-    const counts = extractGeminiUsageMetadata(json.usageMetadata);
+    const counts = extractGeminiUsageMetadata(result.json.usageMetadata);
     if (counts) {
       await recordServerAiUsage({
         category: "CHAT",
         feature: "CHAT_JESSY_ORDER",
         channel: params.usageCtx?.channel ?? "LINE",
-        model,
+        model: result.modelUsed,
         counts,
         userId: params.usageCtx?.userId,
         threadId: params.usageCtx?.threadId,
         customerName: params.usageCtx?.customerName,
-        latencyMs: Date.now() - startedMs,
+        latencyMs: result.latencyMs,
       });
     }
-    const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    const rawText = result.json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
     if (!rawText.trim()) return null;
 
     const parsed = JSON.parse(stripJsonFence(rawText)) as unknown;

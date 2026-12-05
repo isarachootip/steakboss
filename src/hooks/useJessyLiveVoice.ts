@@ -5,7 +5,6 @@ import {
   applyLiveDeliveryDetails,
   createInitialLiveOrderState,
   JESSY_LIVE_MAX_DURATION_SEC,
-  JESSY_LIVE_SILENCE_TIMEOUT_SEC,
   type LiveVoiceOrderState,
 } from "@/domain/jessy-live-config";
 import { appendTranscriptChunk, type LiveTranscriptItem } from "@/domain/jessy-live-transcript";
@@ -16,6 +15,7 @@ import { openManagedJessyLiveSocket } from "./jessy-live-session-runner";
 import { JessyLiveUsageTracker } from "./jessy-live-usage-tracker";
 import { fetchLiveOrderQuote, submitLiveVoiceOrder, type LiveCreatedOrder, type LiveQuoteSnapshot } from "./jessy-live-tools";
 import { useJessyLiveAudioControls, type LiveTalkMode } from "./useJessyLiveAudioControls";
+import { useJessyLiveTimers } from "./useJessyLiveTimers";
 
 export type { LiveTalkMode, LiveTranscriptItem };
 export type LiveVoiceStatus =
@@ -48,6 +48,9 @@ export function useJessyLiveVoice() {
   const sessionSeqRef = useRef(0);
   const recoveryCountRef = useRef(0);
   const usageTrackerRef = useRef<JessyLiveUsageTracker | null>(null);
+  const clearWatchdogRef = useRef<() => void>(() => {});
+  const armWatchdogRef = useRef<() => void>(() => {});
+  const onUserTurnSubmitted = useCallback(() => armWatchdogRef.current(), []);
 
   const {
     talkMode, isPttHolding, isMuted,
@@ -55,6 +58,7 @@ export function useJessyLiveVoice() {
     setTalkMode, startPttHold, endPttHold, finishSpeaking, toggleMute,
   } = useJessyLiveAudioControls({
     audioRef, liveHandleRef, setupReadyRef, isSpeakingRef, lastActivityAtRef, setMicLevel,
+    onUserTurnSubmitted,
   });
 
   const pushTranscript = useCallback((speaker: LiveTranscriptItem["speaker"], raw: string) => {
@@ -64,6 +68,7 @@ export function useJessyLiveVoice() {
   }, []);
 
   const closeSocketOnly = useCallback(() => {
+    clearWatchdogRef.current();
     setupReadyRef.current = false;
     isSpeakingRef.current = false;
     startNewBubbleRef.current = true;
@@ -89,25 +94,14 @@ export function useJessyLiveVoice() {
     setStatus((prev) => (prev === "ORDERED" ? "ORDERED" : "IDLE"));
   }, [pushTranscript, stopResources]);
 
-  useEffect(() => () => stopResources(), [stopResources]);
+  const { watchdogTimerRef, triggerWatchdogRef, clearWatchdog, armResponseWatchdog } =
+    useJessyLiveTimers({
+      status, sessionMetaRef, isSpeakingRef, lastActivityAtRef, setRemainingSec, endCall,
+    });
+  clearWatchdogRef.current = clearWatchdog;
+  armWatchdogRef.current = armResponseWatchdog;
 
-  useEffect(() => {
-    if (status !== "LISTENING" && status !== "SPEAKING") return;
-    const silenceMs = (sessionMetaRef.current?.silenceTimeoutSec ?? JESSY_LIVE_SILENCE_TIMEOUT_SEC) * 1000;
-    const timer = window.setInterval(() => {
-      setRemainingSec((prev) => {
-        if (prev <= 1) {
-          endCall("หมดเวลาสนทนาสูงสุด 5 นาที ระบบวางสายอัตโนมัติเพื่อประหยัดค่าใช้งานค่ะ");
-          return 0;
-        }
-        return prev - 1;
-      });
-      if (!isSpeakingRef.current && Date.now() - lastActivityAtRef.current >= silenceMs) {
-        endCall("ไม่มีเสียงสนทนาเกิน 60 วินาที ระบบวางสายอัตโนมัติค่ะ");
-      }
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [status, endCall]);
+  useEffect(() => () => stopResources(), [stopResources]);
 
   const startCall = useCallback(async () => {
     closingByUserRef.current = false;
@@ -156,8 +150,8 @@ export function useJessyLiveVoice() {
         {
           liveHandleRef, audioRef, orderStateRef, sessionMetaRef, usageTrackerRef,
           lastActivityAtRef, isSpeakingRef, setupReadyRef, closingByUserRef,
-          startNewBubbleRef, sessionSeqRef, recoveryCountRef,
-          closeSocketOnly, stopResources, pushTranscript,
+          startNewBubbleRef, sessionSeqRef, recoveryCountRef, watchdogTimerRef,
+          triggerWatchdogRef, clearWatchdog, closeSocketOnly, stopResources, pushTranscript,
           setStatus, setSessionMeta, setOrderState, setQuote, setCreatedOrder, setError,
         },
         meta,
@@ -168,7 +162,7 @@ export function useJessyLiveVoice() {
       setError(err instanceof Error ? err.message : "ไม่สามารถเริ่มสายคุยเสียงได้");
       setStatus("ERROR");
     }
-  }, [closeSocketOnly, pushTranscript, stopResources, syncInitialMicMute]);
+  }, [clearWatchdog, closeSocketOnly, pushTranscript, stopResources, syncInitialMicMute]);
 
   const applySavedAddressManual = useCallback(async () => {
     const meta = sessionMetaRef.current;
