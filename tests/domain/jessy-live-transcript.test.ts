@@ -60,4 +60,14 @@ describe("Jessy live transcript streaming joiner", () => {
     expect(tracker.inspect("รับทราบค่ะ").collapsed).toBe(false);
     expect(tracker.inspect("<ctrl46><ctrl46>").collapsed).toBe(false);
   });
+
+  it("detects repetitive loop drift and foreign-script hallucination without false positives on Thai/English menus", () => {
+    const loopTracker = createOutputCollapseTracker(4);
+    expect(loopTracker.inspect("รับพอร์คชอป KP 081-000-0000 2 แพ็คค่ะ").collapsed).toBe(false);
+    expect(loopTracker.inspect("ค่ะ ค่ะ ค่ะ ค่ะ ค่ะ").collapsed).toBe(true);
+
+    const langTracker = createOutputCollapseTracker(4);
+    expect(langTracker.inspect("สเต๊กเนื้อ PREMIUM 300g ค่ะ").collapsed).toBe(false);
+    expect(langTracker.inspect("你好世界这是一个模型漂移测试句子").collapsed).toBe(true);
+  });
 });

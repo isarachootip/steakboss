@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  applyLiveDeliveryDetails, createInitialLiveOrderState, JESSY_LIVE_MAX_DURATION_SEC, type LiveVoiceOrderState,
+  createInitialLiveOrderState, JESSY_LIVE_MAX_DURATION_SEC, type LiveVoiceOrderState,
 } from "@/domain/jessy-live-config";
 import { appendTranscriptChunk, type LiveTranscriptItem } from "@/domain/jessy-live-transcript";
 import { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
@@ -10,8 +10,9 @@ import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
 import { fetchLiveVoiceSessionMeta, type ConnectedJessyLiveHandle } from "./jessy-live-connector";
 import { openManagedJessyLiveSocket } from "./jessy-live-session-runner";
 import { JessyLiveUsageTracker } from "./jessy-live-usage-tracker";
-import { fetchLiveOrderQuote, submitLiveVoiceOrder, type LiveCreatedOrder, type LiveQuoteSnapshot } from "./jessy-live-tools";
+import type { LiveCreatedOrder, LiveQuoteSnapshot } from "./jessy-live-tools";
 import { useJessyLiveAudioControls, type LiveTalkMode } from "./useJessyLiveAudioControls";
+import { useJessyLiveOrderActions } from "./useJessyLiveOrderActions";
 import { useJessyLiveTimers } from "./useJessyLiveTimers";
 
 export type { LiveTalkMode, LiveTranscriptItem };
@@ -37,6 +38,7 @@ export function useJessyLiveVoice() {
   const audioRef = useRef<LivePcmAudioController | null>(null);
   const orderStateRef = useRef<LiveVoiceOrderState>(orderState);
   const sessionMetaRef = useRef<LiveVoiceSessionResponse | null>(null);
+  const transcriptRef = useRef<LiveTranscriptItem[]>([]);
   const lastActivityAtRef = useRef<number>(Date.now());
   const isSpeakingRef = useRef(false);
   const setupReadyRef = useRef(false);
@@ -45,21 +47,30 @@ export function useJessyLiveVoice() {
   const sessionSeqRef = useRef(0);
   const recoveryCountRef = useRef(0);
   const usageTrackerRef = useRef<JessyLiveUsageTracker | null>(null);
+  const manualRefreshRef = useRef<(() => void) | null>(null);
   const clearWatchdogRef = useRef<() => void>(() => {});
   const armWatchdogRef = useRef<() => void>(() => {});
   const onUserTurnSubmitted = useCallback(() => armWatchdogRef.current(), []);
 
+  const updateTranscript = useCallback((speaker: LiveTranscriptItem["speaker"], raw: string, forceNew: boolean) => {
+    setTranscript((prev) => {
+      const next = appendTranscriptChunk(prev, speaker, raw, forceNew);
+      transcriptRef.current = next;
+      return next;
+    });
+  }, []);
+
   const pushTranscript = useCallback((speaker: LiveTranscriptItem["speaker"], raw: string) => {
     const startNew = speaker === "SYSTEM" || startNewBubbleRef.current;
     if (speaker !== "SYSTEM") startNewBubbleRef.current = false;
-    setTranscript((prev) => appendTranscriptChunk(prev, speaker, raw, startNew));
-  }, []);
+    updateTranscript(speaker, raw, startNew);
+  }, [updateTranscript]);
 
   const pushLocalUserText = useCallback((text: string) => {
     startNewBubbleRef.current = true;
-    setTranscript((prev) => appendTranscriptChunk(prev, "USER", text, true));
+    updateTranscript("USER", text, true);
     startNewBubbleRef.current = true;
-  }, []);
+  }, [updateTranscript]);
 
   const {
     talkMode, isPttHolding, isMuted,
@@ -115,7 +126,9 @@ export function useJessyLiveVoice() {
     startNewBubbleRef.current = true;
     setError(null);
     setCreatedOrder(null);
-    setTranscript(initialClean ? appendTranscriptChunk([], "USER", initialClean, true) : []);
+    const initialTranscript = initialClean ? appendTranscriptChunk([], "USER", initialClean, true) : [];
+    transcriptRef.current = initialTranscript;
+    setTranscript(initialTranscript);
     setStatus("CONNECTING");
     lastActivityAtRef.current = Date.now();
 
@@ -150,13 +163,13 @@ export function useJessyLiveVoice() {
       setQuote(null);
       await openManagedJessyLiveSocket(
         {
-          liveHandleRef, audioRef, orderStateRef, sessionMetaRef, usageTrackerRef,
+          liveHandleRef, audioRef, orderStateRef, sessionMetaRef, transcriptRef, usageTrackerRef,
           lastActivityAtRef, isSpeakingRef, setupReadyRef, closingByUserRef,
           startNewBubbleRef, sessionSeqRef, recoveryCountRef, watchdogTimerRef,
-          triggerWatchdogRef, clearWatchdog, closeSocketOnly, stopResources, pushTranscript,
-          setStatus, setSessionMeta, setOrderState, setQuote, setCreatedOrder, setError,
+          triggerWatchdogRef, manualRefreshRef, clearWatchdog, closeSocketOnly, stopResources,
+          pushTranscript, setStatus, setSessionMeta, setOrderState, setQuote, setCreatedOrder, setError,
         },
-        meta, audio, initialClean
+        meta, audio, initialClean ? { initialUserPrompt: initialClean } : {}
       );
     } catch (err) {
       stopResources();
@@ -171,30 +184,17 @@ export function useJessyLiveVoice() {
     if (status === "IDLE" || status === "ERROR" || status === "ORDERED") await startCall(clean);
   }, [sendTextTurn, startCall, status]);
 
-  const applySavedAddressManual = useCallback(async () => {
-    const meta = sessionMetaRef.current;
-    if (!meta?.savedAddress) return;
-    const next = applyLiveDeliveryDetails(orderStateRef.current, { useSavedAddress: true }, meta.savedAddress);
-    orderStateRef.current = next;
-    setOrderState(next);
-    setQuote(await fetchLiveOrderQuote(next));
-  }, []);
+  const { applySavedAddressManual, submitOrderManual } = useJessyLiveOrderActions({
+    sessionMetaRef, orderStateRef, setOrderState, setQuote,
+    setCreatedOrder, setStatus, setError, endCall,
+  });
 
-  const submitOrderManual = useCallback(async () => {
-    const meta = sessionMetaRef.current;
-    if (!meta) return;
-    setStatus("SUBMITTING");
-    const res = await submitLiveVoiceOrder({ state: orderStateRef.current, channel: meta.channel });
-    if (!res.ok) { setError(res.error); setStatus("LISTENING"); return; }
-    setCreatedOrder(res.order);
-    setStatus("ORDERED");
-    endCall(`ยืนยันเปิดออเดอร์ ${res.order.orderNo} เรียบร้อยแล้วค่ะ`);
-  }, [endCall]);
+  const refreshSession = useCallback(() => manualRefreshRef.current?.(), []);
 
   return {
     status, talkMode, isPttHolding, sessionMeta, orderState, quote, transcript,
     remainingSec, micLevel, isMuted, error, createdOrder,
     startCall, endCall, toggleMute, setTalkMode, startPttHold, endPttHold,
-    finishSpeaking, sendTextMessage, applySavedAddressManual, submitOrderManual,
+    finishSpeaking, sendTextMessage, refreshSession, applySavedAddressManual, submitOrderManual,
   };
 }

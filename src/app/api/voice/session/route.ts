@@ -1,15 +1,21 @@
 import { NextResponse } from "next/server";
+import { verifyLiveUsageReportToken } from "@/lib/auth/ai-usage-token";
 import { getSession } from "@/lib/auth/session";
 import { liveVoiceSessionRequestSchema } from "@/schemas/live-voice.schema";
 import { createJessyLiveVoiceSession } from "@/services/live-voice-session.service";
 
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_SESSIONS_PER_WINDOW = 8;
+const MAX_RESUME_ROLLOVERS_PER_WINDOW = 20;
 const rateBuckets = new Map<string, number[]>();
 
-function isRateLimited(key: string, now: number = Date.now()): boolean {
+function isRateLimited(
+  key: string,
+  maxAllowed: number = MAX_SESSIONS_PER_WINDOW,
+  now: number = Date.now()
+): boolean {
   const hits = (rateBuckets.get(key) ?? []).filter((ts) => now - ts < WINDOW_MS);
-  if (hits.length >= MAX_SESSIONS_PER_WINDOW) {
+  if (hits.length >= maxAllowed) {
     rateBuckets.set(key, hits);
     return true;
   }
@@ -31,8 +37,23 @@ export async function POST(req: Request) {
       req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       req.headers.get("x-real-ip")?.trim() ||
       "local";
-    const rateKey = session?.userId ? `u:${session.userId}` : `ip:${ip}`;
-    if (isRateLimited(rateKey)) {
+    const isVerifiedResume = Boolean(
+      parsed.data.resumeUsageSessionId &&
+        parsed.data.resumeUsageReportToken &&
+        verifyLiveUsageReportToken(
+          parsed.data.resumeUsageReportToken,
+          parsed.data.resumeUsageSessionId
+        )
+    );
+    const rateKey = isVerifiedResume
+      ? `resume:${parsed.data.resumeUsageSessionId}`
+      : session?.userId
+        ? `u:${session.userId}`
+        : `ip:${ip}`;
+    const maxAllowed = isVerifiedResume
+      ? MAX_RESUME_ROLLOVERS_PER_WINDOW
+      : MAX_SESSIONS_PER_WINDOW;
+    if (isRateLimited(rateKey, maxAllowed)) {
       return NextResponse.json(
         { error: "เปิดสายคุยบ่อยเกินกำหนด กรุณารอสักครู่แล้วลองใหม่ค่ะ" },
         { status: 429 }

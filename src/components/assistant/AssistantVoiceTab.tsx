@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ExternalLink, Loader2, MessageCircle, Mic, MicOff, Volume2 } from "lucide-react";
+import { ExternalLink, Loader2, MessageCircle, Mic, MicOff, RefreshCw, Volume2 } from "lucide-react";
 import { mapVoiceItemsToCartInputs } from "@/domain/assistant-widget-policy";
 import { useCart } from "@/components/store/CartProvider";
 import { useVoiceAssistant } from "@/components/voice/VoiceAssistantProvider";
@@ -103,15 +103,26 @@ export function AssistantVoiceTab({
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-bold text-sb-ink truncate">{SHORT_STATUS[voice.status]}</p>
             {isActive && (
-              <span
-                className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold shrink-0 ${
-                  isLowTime
-                    ? "bg-amber-500/20 text-amber-300 border border-amber-400/40"
-                    : "bg-sb-panel2 text-sb-ink"
-                }`}
-              >
-                {formatClock(voice.remainingSec)}
-              </span>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={voice.refreshSession}
+                  title="รีเฟรชสายคุยโดยเก็บตะกร้าเดิมไว้"
+                  aria-label="รีเฟรชสายคุย"
+                  className="p-1 rounded-full bg-sb-panel2 hover:bg-sb-line text-sb-mute hover:text-sb-ink"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                </button>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold ${
+                    isLowTime
+                      ? "bg-amber-500/20 text-amber-300 border border-amber-400/40"
+                      : "bg-sb-panel2 text-sb-ink"
+                  }`}
+                >
+                  {formatClock(voice.remainingSec)}
+                </span>
+              </div>
             )}
           </div>
           {isActive ? (

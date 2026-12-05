@@ -1,0 +1,53 @@
+import type { MutableRefObject } from "react";
+import type { LiveVoiceOrderState } from "@/domain/jessy-live-config";
+import type { LiveTranscriptItem } from "@/domain/jessy-live-transcript";
+import type { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
+import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
+import type { ConnectedJessyLiveHandle } from "./jessy-live-connector";
+import type { LiveCreatedOrder, LiveQuoteSnapshot } from "./jessy-live-tools";
+import type { JessyLiveUsageTracker } from "./jessy-live-usage-tracker";
+import type { LiveVoiceStatus } from "./useJessyLiveVoice";
+
+export type LiveRecoveryReason = "collapse" | "goAway" | "watchdog" | "manual";
+
+export interface ManagedSocketMode {
+  initialUserPrompt?: string;
+  silentHandoffPrompt?: string;
+  isRecovery?: boolean;
+}
+
+export interface LiveSessionRunnerDeps {
+  liveHandleRef: MutableRefObject<ConnectedJessyLiveHandle | null>;
+  audioRef: MutableRefObject<LivePcmAudioController | null>;
+  orderStateRef: MutableRefObject<LiveVoiceOrderState>;
+  sessionMetaRef: MutableRefObject<LiveVoiceSessionResponse | null>;
+  transcriptRef: MutableRefObject<LiveTranscriptItem[]>;
+  usageTrackerRef: MutableRefObject<JessyLiveUsageTracker | null>;
+  lastActivityAtRef: MutableRefObject<number>;
+  isSpeakingRef: MutableRefObject<boolean>;
+  setupReadyRef: MutableRefObject<boolean>;
+  closingByUserRef: MutableRefObject<boolean>;
+  startNewBubbleRef: MutableRefObject<boolean>;
+  sessionSeqRef: MutableRefObject<number>;
+  recoveryCountRef: MutableRefObject<number>;
+  watchdogTimerRef: MutableRefObject<number | null>;
+  triggerWatchdogRef: MutableRefObject<(() => void) | null>;
+  manualRefreshRef: MutableRefObject<(() => void) | null>;
+  clearWatchdog: () => void;
+  closeSocketOnly: () => void;
+  stopResources: () => void;
+  pushTranscript: (speaker: LiveTranscriptItem["speaker"], raw: string) => void;
+  setStatus: (updater: LiveVoiceStatus | ((cur: LiveVoiceStatus) => LiveVoiceStatus)) => void;
+  setSessionMeta: (meta: LiveVoiceSessionResponse) => void;
+  setOrderState: (next: LiveVoiceOrderState) => void;
+  setQuote: (quote: LiveQuoteSnapshot | null) => void;
+  setCreatedOrder: (order: LiveCreatedOrder) => void;
+  setError: (msg: string | null) => void;
+}
+
+export const RECOVERY_NOTICE: Record<LiveRecoveryReason, string> = {
+  goAway: "ระบบกำลังต่ออายุสายสนทนาให้อัตโนมัติโดยเก็บตะกร้าเดิมไว้ค่ะ...",
+  watchdog: "น้อง Jessy ตอบช้ากว่าปกติ กำลังเชื่อมต่อสายใหม่ให้โดยเก็บตะกร้าเดิมไว้ค่ะ...",
+  manual: "กำลังรีเฟรชสมองน้อง Jessy โดยเก็บรายการในตะกร้าเดิมไว้ให้ค่ะ...",
+  collapse: "สัญญาณเสียง AI สะดุดชั่วคราว กำลังเชื่อมต่อสายใหม่ให้โดยเก็บตะกร้าเดิมไว้ค่ะ...",
+};

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildLiveOrderResumePrompt } from "@/domain/jessy-live-recovery";
+import {
+  buildLiveOrderResumePrompt,
+  buildLiveSilentHandoffPrompt,
+  PROACTIVE_ROLLOVER_AGE_MS,
+  PROACTIVE_ROLLOVER_PROMPT_TOKENS,
+  shouldTriggerProactiveRollover,
+} from "@/domain/jessy-live-recovery";
 import type { LiveVoiceOrderState } from "@/domain/jessy-live-config";
 import type { LiveCatalogItem } from "@/schemas/live-voice.schema";
 
@@ -52,5 +58,36 @@ describe("Jessy live session recovery resume prompt", () => {
     const prompt = buildLiveOrderResumePrompt(state, CATALOG);
     expect(prompt).toContain("เชื่อมต่อสายใหม่");
     expect(prompt).toContain("ยังไม่มีสินค้าในตะกร้า");
+  });
+
+  it("triggers proactive silent rollover at 2 minutes or 15k prompt tokens", () => {
+    expect(shouldTriggerProactiveRollover({ socketAgeMs: 60_000, lastPromptTokens: 8_000 })).toBe(false);
+    expect(
+      shouldTriggerProactiveRollover({ socketAgeMs: PROACTIVE_ROLLOVER_AGE_MS, lastPromptTokens: 5_000 })
+    ).toBe(true);
+    expect(
+      shouldTriggerProactiveRollover({ socketAgeMs: 45_000, lastPromptTokens: PROACTIVE_ROLLOVER_PROMPT_TOKENS })
+    ).toBe(true);
+  });
+
+  it("builds a silent handoff prompt containing cart, delivery, and recent transcript without apology", () => {
+    const state: LiveVoiceOrderState = {
+      items: [{ productId: "p-tbone", quantity: 2 }],
+      deliveryMethod: "FACTORY_PICKUP",
+      customerName: "คุณต้น",
+      customerPhone: "0812345678",
+      addressText: "",
+      postalCode: "",
+      couponCode: "",
+      note: "",
+    };
+
+    const handoff = buildLiveSilentHandoffPrompt(state, CATALOG, [
+      { id: "1", speaker: "USER", text: "เอาทีโบน 2 แพ็ค รับเองหน้าร้าน" },
+      { id: "2", speaker: "JESSY", text: "รับทราบค่ะ ทีโบน 2 แพ็ค รับเองหน้าร้านนะคะ" },
+    ]);
+    expect(handoff).toContain("สเต๊กเนื้อทีโบน");
+    expect(handoff).toContain("เอาทีโบน 2 แพ็ค");
+    expect(handoff).toContain("อย่าทักทายซ้ำ");
   });
 });

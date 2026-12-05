@@ -21,8 +21,12 @@ export interface OutputCollapseTracker {
 const ASCII_WORD_END = /[A-Za-z0-9]$/;
 const ASCII_WORD_START = /^[A-Za-z0-9]/;
 const GEMINI_CONTROL_TOKEN_RE = /<ctrl\d+>/gi;
+const REPETITION_LOOP_RE = /([^\d\s].{1,38}?)(?:\s*\1){4,}/u;
+const FOREIGN_SCRIPT_CHAR_RE =
+  /[\u0400-\u04FF\u0590-\u06FF\u0900-\u097F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/g;
 
 export const DEFAULT_OUTPUT_COLLAPSE_THRESHOLD = 4;
+const FOREIGN_SCRIPT_BURST_THRESHOLD = 10;
 
 export function sanitizeLiveTranscriptChunk(raw: string): SanitizedTranscriptChunk {
   if (!raw) return { cleanText: "", controlTokenCount: 0 };
@@ -44,23 +48,32 @@ export function createOutputCollapseTracker(
   threshold: number = DEFAULT_OUTPUT_COLLAPSE_THRESHOLD
 ): OutputCollapseTracker {
   let consecutiveControlTokens = 0;
+  let turnBuffer = "";
 
   return {
     inspect(rawChunk: string) {
       const { cleanText, controlTokenCount } = sanitizeLiveTranscriptChunk(rawChunk);
       if (cleanText.trim().length > 0) {
         consecutiveControlTokens = 0;
+        turnBuffer = joinStreamingText(turnBuffer, cleanText).slice(-500);
       } else if (controlTokenCount > 0) {
         consecutiveControlTokens += controlTokenCount;
       }
+
+      const foreignMatches = turnBuffer.match(FOREIGN_SCRIPT_CHAR_RE);
+      const hasDrift =
+        REPETITION_LOOP_RE.test(turnBuffer) ||
+        (foreignMatches !== null && foreignMatches.length >= FOREIGN_SCRIPT_BURST_THRESHOLD);
+
       return {
         cleanText,
         controlTokenCount,
-        collapsed: consecutiveControlTokens >= threshold,
+        collapsed: consecutiveControlTokens >= threshold || hasDrift,
       };
     },
     reset() {
       consecutiveControlTokens = 0;
+      turnBuffer = "";
     },
   };
 }

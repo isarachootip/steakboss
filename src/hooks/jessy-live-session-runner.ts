@@ -1,79 +1,35 @@
-import type { MutableRefObject } from "react";
+import { extractGeminiUsageMetadata } from "@/domain/ai-token-pricing";
 import { LIVE_RESPONSE_WATCHDOG_MS } from "@/domain/gemini-resilience";
-import type { LiveVoiceOrderState } from "@/domain/jessy-live-config";
 import {
   buildLiveOrderResumePrompt,
+  buildLiveSilentHandoffPrompt,
   MAX_LIVE_AUTO_RECOVERY_ATTEMPTS,
+  shouldTriggerProactiveRollover,
 } from "@/domain/jessy-live-recovery";
-import type { LiveTranscriptItem } from "@/domain/jessy-live-transcript";
 import type { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
 import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
+import { connectJessyLiveSession, fetchLiveVoiceSessionMeta } from "./jessy-live-connector";
 import {
-  connectJessyLiveSession,
-  fetchLiveVoiceSessionMeta,
-  type ConnectedJessyLiveHandle,
-} from "./jessy-live-connector";
-import type { LiveCreatedOrder, LiveQuoteSnapshot } from "./jessy-live-tools";
-import type { JessyLiveUsageTracker } from "./jessy-live-usage-tracker";
-import type { LiveVoiceStatus } from "./useJessyLiveVoice";
+  RECOVERY_NOTICE,
+  type LiveRecoveryReason,
+  type LiveSessionRunnerDeps,
+  type ManagedSocketMode,
+} from "./jessy-live-runner-types";
 
-export interface LiveSessionRunnerDeps {
-  liveHandleRef: MutableRefObject<ConnectedJessyLiveHandle | null>;
-  audioRef: MutableRefObject<LivePcmAudioController | null>;
-  orderStateRef: MutableRefObject<LiveVoiceOrderState>;
-  sessionMetaRef: MutableRefObject<LiveVoiceSessionResponse | null>;
-  usageTrackerRef: MutableRefObject<JessyLiveUsageTracker | null>;
-  lastActivityAtRef: MutableRefObject<number>;
-  isSpeakingRef: MutableRefObject<boolean>;
-  setupReadyRef: MutableRefObject<boolean>;
-  closingByUserRef: MutableRefObject<boolean>;
-  startNewBubbleRef: MutableRefObject<boolean>;
-  sessionSeqRef: MutableRefObject<number>;
-  recoveryCountRef: MutableRefObject<number>;
-  watchdogTimerRef: MutableRefObject<number | null>;
-  triggerWatchdogRef: MutableRefObject<(() => void) | null>;
-  clearWatchdog: () => void;
-  closeSocketOnly: () => void;
-  stopResources: () => void;
-  pushTranscript: (speaker: LiveTranscriptItem["speaker"], raw: string) => void;
-  setStatus: (updater: LiveVoiceStatus | ((cur: LiveVoiceStatus) => LiveVoiceStatus)) => void;
-  setSessionMeta: (meta: LiveVoiceSessionResponse) => void;
-  setOrderState: (next: LiveVoiceOrderState) => void;
-  setQuote: (quote: LiveQuoteSnapshot | null) => void;
-  setCreatedOrder: (order: LiveCreatedOrder) => void;
-  setError: (msg: string | null) => void;
-}
+export type { LiveSessionRunnerDeps, ManagedSocketMode } from "./jessy-live-runner-types";
 
 export async function openManagedJessyLiveSocket(
   deps: LiveSessionRunnerDeps,
   meta: LiveVoiceSessionResponse,
   audio: LivePcmAudioController,
-  resumePrompt?: string,
-  isRecovery: boolean = false
+  mode: ManagedSocketMode = {}
 ): Promise<void> {
   const mySeq = ++deps.sessionSeqRef.current;
+  const socketOpenedAt = Date.now();
+  let lastPromptTokens = 0;
+  let rolloverPending = false;
 
-  const triggerAutoRecovery = (reason: "collapse" | "goAway" | "watchdog") => {
-    if (mySeq !== deps.sessionSeqRef.current || deps.closingByUserRef.current) return;
-    deps.clearWatchdog();
-    if (deps.recoveryCountRef.current >= MAX_LIVE_AUTO_RECOVERY_ATTEMPTS) {
-      deps.stopResources();
-      deps.setError("สัญญาณเสียง AI ขัดข้องซ้ำ กรุณากดเริ่มคุยใหม่อีกครั้งค่ะ");
-      deps.setStatus("ERROR");
-      return;
-    }
-    deps.recoveryCountRef.current += 1;
-    deps.sessionSeqRef.current += 1;
-    deps.closeSocketOnly();
-    deps.setStatus("CONNECTING");
-    const notice =
-      reason === "goAway"
-        ? "ระบบกำลังต่ออายุสายสนทนาให้อัตโนมัติโดยเก็บตะกร้าเดิมไว้ค่ะ..."
-        : reason === "watchdog"
-          ? "น้อง Jessy ตอบช้ากว่าปกติ กำลังเชื่อมต่อสายใหม่ให้โดยเก็บตะกร้าเดิมไว้ค่ะ..."
-          : "สัญญาณเสียง AI สะดุดชั่วคราว กำลังเชื่อมต่อสายใหม่ให้โดยเก็บตะกร้าเดิมไว้ค่ะ...";
-    deps.pushTranscript("SYSTEM", notice);
-
+  const reconnectWithFreshMeta = (silent: boolean) => {
     void (async () => {
       try {
         const freshMeta = await fetchLiveVoiceSessionMeta(
@@ -83,8 +39,23 @@ export async function openManagedJessyLiveSocket(
         deps.usageTrackerRef.current?.attachSession(freshMeta);
         deps.sessionMetaRef.current = freshMeta;
         deps.setSessionMeta(freshMeta);
-        const prompt = buildLiveOrderResumePrompt(deps.orderStateRef.current, freshMeta.catalog);
-        await openManagedJessyLiveSocket(deps, freshMeta, deps.audioRef.current, prompt, true);
+        const nextMode: ManagedSocketMode = silent
+          ? {
+              silentHandoffPrompt: buildLiveSilentHandoffPrompt(
+                deps.orderStateRef.current,
+                freshMeta.catalog,
+                deps.transcriptRef.current
+              ),
+            }
+          : {
+              initialUserPrompt: buildLiveOrderResumePrompt(
+                deps.orderStateRef.current,
+                freshMeta.catalog,
+                deps.transcriptRef.current
+              ),
+              isRecovery: true,
+            };
+        await openManagedJessyLiveSocket(deps, freshMeta, deps.audioRef.current, nextMode);
       } catch (err) {
         if (deps.closingByUserRef.current) return;
         deps.stopResources();
@@ -96,6 +67,33 @@ export async function openManagedJessyLiveSocket(
     })();
   };
 
+  const triggerAutoRecovery = (reason: LiveRecoveryReason) => {
+    if (mySeq !== deps.sessionSeqRef.current || deps.closingByUserRef.current) return;
+    deps.clearWatchdog();
+    if (reason !== "manual" && deps.recoveryCountRef.current >= MAX_LIVE_AUTO_RECOVERY_ATTEMPTS) {
+      deps.stopResources();
+      deps.setError("สัญญาณเสียง AI ขัดข้องซ้ำ กรุณากดเริ่มคุยใหม่อีกครั้งค่ะ");
+      deps.setStatus("ERROR");
+      return;
+    }
+    if (reason !== "manual") deps.recoveryCountRef.current += 1;
+    deps.sessionSeqRef.current += 1;
+    deps.closeSocketOnly();
+    deps.setStatus("CONNECTING");
+    deps.pushTranscript("SYSTEM", RECOVERY_NOTICE[reason]);
+    reconnectWithFreshMeta(false);
+  };
+
+  const performSilentRollover = () => {
+    if (rolloverPending || mySeq !== deps.sessionSeqRef.current || deps.closingByUserRef.current) return;
+    rolloverPending = true;
+    deps.clearWatchdog();
+    deps.sessionSeqRef.current += 1;
+    deps.closeSocketOnly();
+    reconnectWithFreshMeta(true);
+  };
+
+  deps.manualRefreshRef.current = () => triggerAutoRecovery("manual");
   deps.triggerWatchdogRef.current = () => {
     deps.clearWatchdog();
     deps.watchdogTimerRef.current = window.setTimeout(() => {
@@ -108,7 +106,8 @@ export async function openManagedJessyLiveSocket(
   const handle = await connectJessyLiveSession({
     meta,
     audio,
-    initialUserPrompt: resumePrompt,
+    initialUserPrompt: mode.initialUserPrompt,
+    silentHandoffPrompt: mode.silentHandoffPrompt,
     callbacks: {
       getOrderState: () => deps.orderStateRef.current,
       onSetupComplete: () => {
@@ -116,21 +115,21 @@ export async function openManagedJessyLiveSocket(
         deps.setupReadyRef.current = true;
         deps.lastActivityAtRef.current = Date.now();
         deps.setStatus("LISTENING");
-        deps.pushTranscript(
-          "SYSTEM",
-          isRecovery
-            ? "เชื่อมต่อสายใหม่เรียบร้อยแล้ว คุยต่อจากเดิมได้เลยค่ะ"
-            : "เชื่อมต่อสายคุยสดกับน้อง Jessy แล้ว พูดหรือพิมพ์สั่งสเต๊กได้เลยค่ะ 🥩"
-        );
+        if (!mode.silentHandoffPrompt) {
+          deps.pushTranscript(
+            "SYSTEM",
+            mode.isRecovery
+              ? "เชื่อมต่อสายใหม่เรียบร้อยแล้ว คุยต่อจากเดิมได้เลยค่ะ"
+              : "เชื่อมต่อสายคุยสดกับน้อง Jessy แล้ว พูดหรือพิมพ์สั่งสเต๊กได้เลยค่ะ 🥩"
+          );
+        }
       },
       onSpeakingChange: (playing) => {
         if (mySeq !== deps.sessionSeqRef.current) return;
         deps.isSpeakingRef.current = playing;
         deps.setStatus((cur) => (cur === "ORDERED" ? cur : playing ? "SPEAKING" : "LISTENING"));
       },
-      onActivity: () => {
-        deps.lastActivityAtRef.current = Date.now();
-      },
+      onActivity: () => { deps.lastActivityAtRef.current = Date.now(); },
       onTranscript: (speaker, text) => {
         if (mySeq !== deps.sessionSeqRef.current) return;
         deps.pushTranscript(speaker, text);
@@ -139,13 +138,21 @@ export async function openManagedJessyLiveSocket(
         deps.clearWatchdog();
         deps.startNewBubbleRef.current = true;
         deps.usageTrackerRef.current?.flushIncremental();
+        if (
+          shouldTriggerProactiveRollover({
+            socketAgeMs: Date.now() - socketOpenedAt,
+            lastPromptTokens,
+          })
+        ) {
+          performSilentRollover();
+        }
       },
-      onResponseProgress: () => {
-        deps.clearWatchdog();
-      },
+      onResponseProgress: () => { deps.clearWatchdog(); },
       onGoAway: () => triggerAutoRecovery("goAway"),
       onUsageMetadata: (usage) => {
         deps.usageTrackerRef.current?.recordUsageMetadata(usage);
+        const counts = extractGeminiUsageMetadata(usage);
+        if (counts && counts.promptTokens > 0) lastPromptTokens = counts.promptTokens;
       },
       onOutputCollapse: () => triggerAutoRecovery("collapse"),
       onStateChange: (next, quote) => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ExternalLink, Loader2, Mic, MicOff, Volume2 } from "lucide-react";
+import { ExternalLink, Loader2, Mic, MicOff, RefreshCw, Volume2 } from "lucide-react";
 import type { LiveTalkMode, LiveVoiceStatus } from "@/hooks/useJessyLiveVoice";
 
 function formatClock(totalSeconds: number): string {
@@ -50,6 +50,7 @@ export function VoiceOrbPanel(props: {
   isMuted: boolean;
   error: string | null;
   activeModel?: string | null;
+  onRefreshSession?: () => void;
 }) {
   const [isLineIab, setIsLineIab] = useState(false);
   const [externalUrl, setExternalUrl] = useState("");
@@ -111,15 +112,28 @@ export function VoiceOrbPanel(props: {
               {meta.label}
             </h2>
             {isActive && (
-              <span
-                className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-bold shrink-0 ${
-                  isLowTime
-                    ? "bg-amber-500/20 text-amber-300 border border-amber-400/40"
-                    : "bg-sb-panel2 text-sb-ink"
-                }`}
-              >
-                เหลือ {formatClock(props.remainingSec)}
-              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {props.onRefreshSession && (
+                  <button
+                    type="button"
+                    onClick={props.onRefreshSession}
+                    title="รีเฟรชสายคุยโดยเก็บตะกร้าเดิมไว้"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sb-panel2 hover:bg-sb-line text-sb-mute hover:text-sb-ink border border-sb-line"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span className="hidden sm:inline">รีเฟรชสาย</span>
+                  </button>
+                )}
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-bold ${
+                    isLowTime
+                      ? "bg-amber-500/20 text-amber-300 border border-amber-400/40"
+                      : "bg-sb-panel2 text-sb-ink"
+                  }`}
+                >
+                  เหลือ {formatClock(props.remainingSec)}
+                </span>
+              </div>
             )}
           </div>
           <p className="text-xs text-sb-mute leading-snug">{pttHint}</p>

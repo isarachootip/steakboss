@@ -46,6 +46,7 @@ export function JessyVoiceRoom() {
             isMuted={voice.isMuted}
             error={voice.error}
             activeModel={voice.sessionMeta?.model ?? null}
+            onRefreshSession={voice.refreshSession}
           />
           <VoiceTranscriptFeed items={voice.transcript} />
           <VoiceBottomActionDock

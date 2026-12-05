@@ -49,9 +49,10 @@ export async function connectJessyLiveSession(params: {
   meta: LiveVoiceSessionResponse;
   audio: LivePcmAudioController;
   initialUserPrompt?: string;
+  silentHandoffPrompt?: string;
   callbacks: ConnectJessyLiveCallbacks;
 }): Promise<ConnectedJessyLiveHandle> {
-  const { meta, audio, initialUserPrompt, callbacks } = params;
+  const { meta, audio, initialUserPrompt, silentHandoffPrompt, callbacks } = params;
   const ai = new GoogleGenAI({
     apiKey: meta.token,
     httpOptions: { apiVersion: meta.apiVersion },
@@ -119,9 +120,10 @@ export async function connectJessyLiveSession(params: {
           greeted = true;
           callbacks.onSetupComplete();
           try {
+            const promptText = silentHandoffPrompt ?? initialUserPrompt ?? DEFAULT_GREETING_PROMPT;
             liveSession?.sendClientContent({
-              turns: [{ role: "user", parts: [{ text: initialUserPrompt ?? DEFAULT_GREETING_PROMPT }] }],
-              turnComplete: true,
+              turns: [{ role: "user", parts: [{ text: promptText }] }],
+              turnComplete: !silentHandoffPrompt,
             });
           } catch { /* ignore if closing */ }
         }
