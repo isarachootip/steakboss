@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, Loader2, Mic, MicOff, Volume2 } from "lucide-react";
 import type { LiveTalkMode, LiveVoiceStatus } from "@/hooks/useJessyLiveVoice";
-import { VoiceCallControls } from "./VoiceCallControls";
 
 function formatClock(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60);
@@ -14,7 +13,7 @@ function formatClock(totalSeconds: number): string {
 const STATUS_META: Record<LiveVoiceStatus, { label: string; sub: string }> = {
   IDLE: {
     label: "พร้อมคุยเสียงสดกับน้อง Jessy",
-    sub: "เลือกโหมดคุยอัตโนมัติ (0.5 วิ) หรือกดค้างเพื่อพูด แล้วกดเริ่มสายได้เลยค่ะ",
+    sub: "กดเริ่มคุยด้านล่าง หรือสลับเป็นโหมดพิมพ์ (Key) เพื่อส่งข้อความได้เลยค่ะ",
   },
   CONNECTING: {
     label: "กำลังต่อสายหาน้อง Jessy...",
@@ -22,11 +21,11 @@ const STATUS_META: Record<LiveVoiceStatus, { label: string; sub: string }> = {
   },
   LISTENING: {
     label: "น้อง Jessy กำลังฟังอยู่ค่ะ...",
-    sub: "พูดจบเงียบ 0.5 วิ น้อง Jessy จะตอบทันที หรือกดปุ่ม 'พูดจบแล้ว' เพื่อสั่งให้ตอบเลยค่ะ",
+    sub: "พูดจบเงียบ 0.5 วิ น้อง Jessy จะตอบทันที หรือพิมพ์ข้อความส่งเข้าสายก็ได้ค่ะ",
   },
   SPEAKING: {
     label: "น้อง Jessy กำลังพูด...",
-    sub: "คุณสามารถพูดแทรกได้ทันทีหากต้องการแก้ไขรายการค่ะ",
+    sub: "สามารถพูดแทรกหรือพิมพ์แก้ไขรายการได้ทันทีค่ะ",
   },
   SUBMITTING: {
     label: "กำลังยืนยันคำสั่งซื้อ...",
@@ -51,13 +50,6 @@ export function VoiceOrbPanel(props: {
   isMuted: boolean;
   error: string | null;
   activeModel?: string | null;
-  onStart: () => void;
-  onEnd: () => void;
-  onToggleMute: () => void;
-  onSetTalkMode: (mode: LiveTalkMode) => void;
-  onPttStart: () => void;
-  onPttEnd: () => void;
-  onFinishSpeaking: () => void;
 }) {
   const [isLineIab, setIsLineIab] = useState(false);
   const [externalUrl, setExternalUrl] = useState("");
@@ -73,9 +65,9 @@ export function VoiceOrbPanel(props: {
   const isLowTime = isActive && props.remainingSec <= 30;
   const scale =
     props.status === "SPEAKING"
-      ? 1.12
+      ? 1.08
       : props.status === "LISTENING"
-        ? 1 + props.micLevel * 0.22
+        ? 1 + props.micLevel * 0.16
         : 1;
   const meta = STATUS_META[props.status];
   const micPercent = Math.round(Math.min(100, props.micLevel * 100));
@@ -86,88 +78,89 @@ export function VoiceOrbPanel(props: {
     props.status === "LISTENING" && props.talkMode === "PTT"
       ? props.isPttHolding
         ? "กำลังส่งเสียงให้น้อง Jessy... ปล่อยมือเมื่อพูดจบได้เลยค่ะ"
-        : "โหมดกดค้าง: กดปุ่มสีส้มค้างไว้ตอนพูด แล้วปล่อยมือเพื่อให้น้อง Jessy ตอบทันทีค่ะ"
+        : "โหมดกดค้าง: กดปุ่มสีส้มด้านล่างค้างไว้ตอนพูด หรือสลับไปโหมดพิมพ์ได้ค่ะ"
       : meta.sub;
 
   return (
-    <section className="sb-panel p-5 sm:p-6 flex flex-col items-center text-center space-y-4">
-      <div className="w-full flex items-center justify-between gap-2 text-xs text-sb-mute">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-sb-ink truncate">
-          <span
-            className={`w-2 h-2 rounded-full shrink-0 ${
-              isActive ? "bg-emerald-400 animate-pulse" : "bg-sb-line"
-            }`}
-          />
-          <span className="truncate">
-            น้อง Jessy · เสียงสด{props.activeModel ? ` (${props.activeModel})` : " (Aoede)"}
-          </span>
-        </span>
-        {isActive && (
-          <span
-            className={`px-2.5 py-0.5 rounded-full font-mono font-bold shrink-0 ${
-              isLowTime
-                ? "bg-amber-500/20 text-amber-300 border border-amber-400/40"
-                : "bg-sb-panel2 text-sb-ink"
-            }`}
-          >
-            เหลือ {formatClock(props.remainingSec)}
-          </span>
-        )}
-      </div>
-
-      <div className="relative py-3">
+    <section className="sb-panel p-4 space-y-3">
+      <div className="flex items-center gap-3.5">
         <div
-          className={`w-32 h-32 sm:w-36 sm:h-36 rounded-full grid place-items-center transition-transform duration-150 ${
+          className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full shrink-0 grid place-items-center transition-transform duration-150 ${
             props.status === "SPEAKING"
-              ? "bg-gradient-to-br from-amber-400 via-sb-pink to-rose-600 shadow-[0_0_45px_rgba(244,114,182,0.45)]"
+              ? "bg-gradient-to-br from-amber-400 via-sb-pink to-rose-600 shadow-[0_0_28px_rgba(244,114,182,0.45)]"
               : isActive && !props.isMuted
-                ? "bg-gradient-to-br from-emerald-500 to-teal-700 shadow-[0_0_35px_rgba(16,185,129,0.4)]"
+                ? "bg-gradient-to-br from-emerald-500 to-teal-700 shadow-[0_0_24px_rgba(16,185,129,0.4)]"
                 : "bg-sb-panel2 border border-sb-line"
           }`}
           style={{ transform: `scale(${scale.toFixed(3)})` }}
         >
           {props.status === "CONNECTING" || props.status === "SUBMITTING" ? (
-            <Loader2 className="w-11 h-11 text-white animate-spin" />
+            <Loader2 className="w-7 h-7 text-white animate-spin" />
           ) : props.status === "SPEAKING" ? (
-            <Volume2 className="w-12 h-12 text-white animate-pulse" />
+            <Volume2 className="w-7 h-7 text-white animate-pulse" />
           ) : props.isMuted ? (
-            <MicOff className="w-11 h-11 text-white/80" />
+            <MicOff className="w-7 h-7 text-white/80" />
           ) : (
-            <Mic className="w-11 h-11 text-white" />
+            <Mic className="w-7 h-7 text-white" />
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display font-bold text-sm sm:text-base text-sb-ink truncate">
+              {meta.label}
+            </h2>
+            {isActive && (
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-bold shrink-0 ${
+                  isLowTime
+                    ? "bg-amber-500/20 text-amber-300 border border-amber-400/40"
+                    : "bg-sb-panel2 text-sb-ink"
+                }`}
+              >
+                เหลือ {formatClock(props.remainingSec)}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-sb-mute leading-snug">{pttHint}</p>
+          <div className="flex items-center justify-between gap-2 text-[11px] text-sb-mute pt-0.5">
+            <span className="inline-flex items-center gap-1.5 truncate">
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  isActive ? "bg-emerald-400 animate-pulse" : "bg-sb-line"
+                }`}
+              />
+              <span className="truncate">
+                น้อง Jessy{props.activeModel ? ` · ${props.activeModel}` : " · Aoede"}
+              </span>
+            </span>
+            {isActive && (
+              <span className="shrink-0">
+                {props.isMuted ? "ปิดไมค์อยู่" : `ไมค์ ${micPercent}%`}
+              </span>
+            )}
+          </div>
+          {isActive && (
+            <div className="h-1.5 w-full rounded-full bg-sb-panel2 overflow-hidden">
+              <div
+                className="h-full bg-emerald-400 transition-all duration-75"
+                style={{ width: `${props.isMuted ? 0 : micPercent}%` }}
+              />
+            </div>
           )}
         </div>
       </div>
 
-      {isActive && (
-        <div className="w-full max-w-xs space-y-1">
-          <div className="flex justify-between text-[11px] text-sb-mute">
-            <span>ระดับเสียงไมโครโฟน</span>
-            <span>{props.isMuted ? "ปิดไมค์อยู่" : `${micPercent}%`}</span>
-          </div>
-          <div className="h-1.5 w-full rounded-full bg-sb-panel2 overflow-hidden">
-            <div
-              className="h-full bg-emerald-400 transition-all duration-75"
-              style={{ width: `${props.isMuted ? 0 : micPercent}%` }}
-            />
-          </div>
-        </div>
+      {isLowTime && (
+        <p className="text-xs font-semibold text-amber-300">
+          ใกล้ครบ 10 นาทีแล้วค่ะ พูดหรือพิมพ์ยืนยันสั่งซื้อได้เลยนะคะ
+        </p>
       )}
-
-      <div className="space-y-1 max-w-md">
-        <h2 className="font-display font-bold text-lg sm:text-xl text-sb-ink">{meta.label}</h2>
-        <p className="text-xs sm:text-sm text-sb-mute">{pttHint}</p>
-        {isLowTime && (
-          <p className="text-xs font-semibold text-amber-300">
-            ใกล้ครบ 5 นาทีแล้วค่ะ พูดยืนยันสั่งซื้อหรือกดปุ่มยืนยันบนจอได้เลยนะคะ
-          </p>
-        )}
-        {props.error && (
-          <p className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2 mt-2 text-left leading-relaxed">
-            {props.error}
-          </p>
-        )}
-      </div>
-
+      {props.error && (
+        <p className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2 leading-relaxed">
+          {props.error}
+        </p>
+      )}
       {showExternalHint && (
         <a
           href={externalUrl}
@@ -177,20 +170,6 @@ export function VoiceOrbPanel(props: {
           <span>เปิดใน Chrome / Safari (แก้ LINE บล็อกไมค์)</span>
         </a>
       )}
-
-      <VoiceCallControls
-        status={props.status}
-        talkMode={props.talkMode}
-        isPttHolding={props.isPttHolding}
-        isMuted={props.isMuted}
-        onStart={props.onStart}
-        onEnd={props.onEnd}
-        onToggleMute={props.onToggleMute}
-        onSetTalkMode={props.onSetTalkMode}
-        onPttStart={props.onPttStart}
-        onPttEnd={props.onPttEnd}
-        onFinishSpeaking={props.onFinishSpeaking}
-      />
     </section>
   );
 }

@@ -36,8 +36,17 @@ const SAMPLE_CATALOG = [
 
 describe("Jessy Gemini Live Voice domain config & order reducer", () => {
   it("picks the highest-priority bidiGenerateContent model from API model list", () => {
+    const withV4 = [
+      { name: "models/gemini-flash-latest", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemini-4-live-translate", supportedGenerationMethods: ["bidiGenerateContent"] },
+      { name: "models/gemini-3.1-flash-live-preview", supportedGenerationMethods: ["bidiGenerateContent"] },
+      { name: "models/gemini-4-live", supportedGenerationMethods: ["bidiGenerateContent"] },
+    ];
+    expect(pickPreferredLiveModel(withV4)).toBe("gemini-4-live");
+
     const models = [
       { name: "models/gemini-flash-latest", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemini-4-live-translate", supportedGenerationMethods: ["bidiGenerateContent"] },
       { name: "models/gemini-2.5-flash-native-audio-preview-12-2025", supportedGenerationMethods: ["bidiGenerateContent"] },
       { name: "models/gemini-3.1-flash-live-preview", supportedGenerationMethods: ["bidiGenerateContent"] },
     ];

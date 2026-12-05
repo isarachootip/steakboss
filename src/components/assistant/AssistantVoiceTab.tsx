@@ -1,20 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  ExternalLink,
-  Loader2,
-  MessageCircle,
-  Mic,
-  MicOff,
-  Volume2,
-} from "lucide-react";
+import { ExternalLink, Loader2, MessageCircle, Mic, MicOff, Volume2 } from "lucide-react";
 import { mapVoiceItemsToCartInputs } from "@/domain/assistant-widget-policy";
 import { useCart } from "@/components/store/CartProvider";
 import { useVoiceAssistant } from "@/components/voice/VoiceAssistantProvider";
-import { VoiceCallControls } from "@/components/voice/VoiceCallControls";
 import type { LiveVoiceStatus } from "@/hooks/useJessyLiveVoice";
 import { AssistantVoiceCartBar } from "./AssistantVoiceCartBar";
+import { AssistantVoiceDock } from "./AssistantVoiceDock";
 import { AssistantVoiceTranscript } from "./AssistantVoiceTranscript";
 
 function formatClock(totalSeconds: number): string {
@@ -171,22 +164,20 @@ export function AssistantVoiceTab({
 
       <AssistantVoiceTranscript items={voice.transcript} active={active} />
 
-      <div className="px-3 pb-3 pt-2 border-t border-sb-line bg-sb-panel2/40">
-        <VoiceCallControls
-          status={voice.status}
-          talkMode={voice.talkMode}
-          isPttHolding={voice.isPttHolding}
-          isMuted={voice.isMuted}
-          primaryActionMode="EXTERNAL_FAB"
-          onStart={() => void voice.startCall()}
-          onEnd={() => voice.endCall("วางสายเรียบร้อยแล้วค่ะ")}
-          onToggleMute={voice.toggleMute}
-          onSetTalkMode={voice.setTalkMode}
-          onPttStart={voice.startPttHold}
-          onPttEnd={voice.endPttHold}
-          onFinishSpeaking={voice.finishSpeaking}
-        />
-      </div>
+      <AssistantVoiceDock
+        status={voice.status}
+        talkMode={voice.talkMode}
+        isPttHolding={voice.isPttHolding}
+        isMuted={voice.isMuted}
+        onStart={() => void voice.startCall()}
+        onEnd={() => voice.endCall("วางสายเรียบร้อยแล้วค่ะ")}
+        onToggleMute={voice.toggleMute}
+        onSetTalkMode={voice.setTalkMode}
+        onPttStart={voice.startPttHold}
+        onPttEnd={voice.endPttHold}
+        onFinishSpeaking={voice.finishSpeaking}
+        onSendText={(text) => void voice.sendTextMessage(text)}
+      />
     </div>
   );
 }

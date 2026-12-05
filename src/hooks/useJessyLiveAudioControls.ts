@@ -14,11 +14,13 @@ interface UseJessyLiveAudioControlsParams {
   lastActivityAtRef: MutableRefObject<number>;
   setMicLevel: (level: number) => void;
   onUserTurnSubmitted?: () => void;
+  onLocalUserText?: (text: string) => void;
 }
 
 export function useJessyLiveAudioControls(params: UseJessyLiveAudioControlsParams) {
   const {
-    audioRef, liveHandleRef, setupReadyRef, isSpeakingRef, lastActivityAtRef, setMicLevel, onUserTurnSubmitted,
+    audioRef, liveHandleRef, setupReadyRef, isSpeakingRef, lastActivityAtRef, setMicLevel,
+    onUserTurnSubmitted, onLocalUserText,
   } = params;
 
   const [talkMode, setTalkModeState] = useState<LiveTalkMode>("PTT");
@@ -103,9 +105,28 @@ export function useJessyLiveAudioControls(params: UseJessyLiveAudioControlsParam
     });
   }, [audioRef, sendAudioEndSignal, setMicLevel]);
 
+  const sendTextTurn = useCallback((rawText: string): boolean => {
+    const clean = rawText.trim();
+    if (!clean || !setupReadyRef.current || !liveHandleRef.current) return false;
+    liveHandleRef.current.clearPendingCaptions();
+    audioRef.current?.interruptPlayback((playing) => { isSpeakingRef.current = playing; });
+    try {
+      liveHandleRef.current.session.sendClientContent({
+        turns: [{ role: "user", parts: [{ text: clean }] }],
+        turnComplete: true,
+      });
+      lastActivityAtRef.current = Date.now();
+      onLocalUserText?.(clean);
+      onUserTurnSubmitted?.();
+      return true;
+    } catch {
+      return false;
+    }
+  }, [audioRef, isSpeakingRef, lastActivityAtRef, liveHandleRef, onLocalUserText, onUserTurnSubmitted, setupReadyRef]);
+
   return {
     talkMode, isPttHolding, isMuted,
     resetAudioControls, syncInitialMicMute,
-    setTalkMode, startPttHold, endPttHold, finishSpeaking, toggleMute,
+    setTalkMode, startPttHold, endPttHold, finishSpeaking, toggleMute, sendTextTurn,
   };
 }

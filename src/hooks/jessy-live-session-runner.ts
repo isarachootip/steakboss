@@ -48,7 +48,8 @@ export async function openManagedJessyLiveSocket(
   deps: LiveSessionRunnerDeps,
   meta: LiveVoiceSessionResponse,
   audio: LivePcmAudioController,
-  resumePrompt?: string
+  resumePrompt?: string,
+  isRecovery: boolean = false
 ): Promise<void> {
   const mySeq = ++deps.sessionSeqRef.current;
 
@@ -83,7 +84,7 @@ export async function openManagedJessyLiveSocket(
         deps.sessionMetaRef.current = freshMeta;
         deps.setSessionMeta(freshMeta);
         const prompt = buildLiveOrderResumePrompt(deps.orderStateRef.current, freshMeta.catalog);
-        await openManagedJessyLiveSocket(deps, freshMeta, deps.audioRef.current, prompt);
+        await openManagedJessyLiveSocket(deps, freshMeta, deps.audioRef.current, prompt, true);
       } catch (err) {
         if (deps.closingByUserRef.current) return;
         deps.stopResources();
@@ -117,9 +118,9 @@ export async function openManagedJessyLiveSocket(
         deps.setStatus("LISTENING");
         deps.pushTranscript(
           "SYSTEM",
-          resumePrompt
+          isRecovery
             ? "เชื่อมต่อสายใหม่เรียบร้อยแล้ว คุยต่อจากเดิมได้เลยค่ะ"
-            : "เชื่อมต่อสายคุยสดกับน้อง Jessy แล้ว พูดสั่งสเต๊กได้เลยค่ะ 🥩"
+            : "เชื่อมต่อสายคุยสดกับน้อง Jessy แล้ว พูดหรือพิมพ์สั่งสเต๊กได้เลยค่ะ 🥩"
         );
       },
       onSpeakingChange: (playing) => {

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { useVoiceAssistant } from "./VoiceAssistantProvider";
+import { VoiceBottomActionDock } from "./VoiceBottomActionDock";
 import { VoiceOrbPanel } from "./VoiceOrbPanel";
 import { VoiceOrderSummaryCard } from "./VoiceOrderSummaryCard";
 import { VoiceTranscriptFeed } from "./VoiceTranscriptFeed";
@@ -11,7 +12,7 @@ export function JessyVoiceRoom() {
   const voice = useVoiceAssistant();
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-6 sm:py-8 space-y-5">
+    <div className="max-w-5xl mx-auto px-4 py-5 sm:py-7 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <Link
@@ -22,20 +23,20 @@ export function JessyVoiceRoom() {
             <span>กลับหน้าร้าน SteakBoss</span>
           </Link>
           <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-sb-ink">
-            โทรสั่งสเต๊กกับ <span className="text-sb-pink">น้อง Jessy</span>
+            สั่งสเต๊กกับ <span className="text-sb-pink">น้อง Jessy</span>
           </h1>
           <p className="text-xs sm:text-sm text-sb-mute mt-0.5">
-            คุยเสียงสดแบบ Real-time เลือกเมนู คำนวณค่าส่งรถเย็น และยืนยันรับ QR พร้อมเพย์ได้ทันที
+            คุยเสียงสดหรือพิมพ์ข้อความสลับกันได้ในสายเดียว คำนวณค่าส่งรถเย็นและรับ QR พร้อมเพย์ทันที
           </p>
         </div>
         <div className="inline-flex items-center gap-1.5 text-[11px] text-sb-mute bg-sb-panel2 px-3 py-1.5 rounded-full">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-          <span>สูงสุด 5 นาที/สาย · ตัดสายอัตโนมัติเมื่อเงียบ 60 วิ</span>
+          <span>สูงสุด 10 นาที/สาย · ตัดสายอัตโนมัติเมื่อเงียบ 60 วิ</span>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-7 space-y-4">
+        <div className="lg:col-span-7 flex flex-col gap-3.5">
           <VoiceOrbPanel
             status={voice.status}
             talkMode={voice.talkMode}
@@ -45,6 +46,13 @@ export function JessyVoiceRoom() {
             isMuted={voice.isMuted}
             error={voice.error}
             activeModel={voice.sessionMeta?.model ?? null}
+          />
+          <VoiceTranscriptFeed items={voice.transcript} />
+          <VoiceBottomActionDock
+            status={voice.status}
+            talkMode={voice.talkMode}
+            isPttHolding={voice.isPttHolding}
+            isMuted={voice.isMuted}
             onStart={() => void voice.startCall()}
             onEnd={() => voice.endCall("วางสายเรียบร้อยแล้วค่ะ")}
             onToggleMute={voice.toggleMute}
@@ -52,8 +60,8 @@ export function JessyVoiceRoom() {
             onPttStart={voice.startPttHold}
             onPttEnd={voice.endPttHold}
             onFinishSpeaking={voice.finishSpeaking}
+            onSendText={(text) => void voice.sendTextMessage(text)}
           />
-          <VoiceTranscriptFeed items={voice.transcript} />
         </div>
 
         <div className="lg:col-span-5">

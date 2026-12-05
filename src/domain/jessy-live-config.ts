@@ -53,18 +53,20 @@ export interface GeminiModelListEntry {
 }
 
 const PREFERRED_LIVE_MODEL_PATTERNS: RegExp[] = [
+  /^gemini-4(?:\.\d+)?-live$/i,
+  /^gemini-4.*live(?!.*translate)/i,
   /^gemini-3\.1-flash-live-preview/i,
   /^gemini-2\.5-flash-native-audio-preview/i,
-  /^gemini-.*flash.*live/i,
+  /^gemini-.*flash.*live(?!.*translate)/i,
   /^gemini-.*native-audio/i,
-  /^gemini-.*live/i,
+  /^gemini-.*live(?!.*translate)/i,
 ];
 
 export function pickPreferredLiveModel(models: GeminiModelListEntry[]): string | null {
   const liveIds = models
     .filter((m) => m.supportedGenerationMethods?.includes("bidiGenerateContent"))
     .map((m) => (m.name || "").replace(/^models\//, "").trim())
-    .filter(Boolean);
+    .filter((id) => Boolean(id) && !/translate/i.test(id));
 
   if (liveIds.length === 0) return null;
 

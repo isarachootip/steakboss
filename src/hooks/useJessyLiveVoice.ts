@@ -2,10 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  applyLiveDeliveryDetails,
-  createInitialLiveOrderState,
-  JESSY_LIVE_MAX_DURATION_SEC,
-  type LiveVoiceOrderState,
+  applyLiveDeliveryDetails, createInitialLiveOrderState, JESSY_LIVE_MAX_DURATION_SEC, type LiveVoiceOrderState,
 } from "@/domain/jessy-live-config";
 import { appendTranscriptChunk, type LiveTranscriptItem } from "@/domain/jessy-live-transcript";
 import { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
@@ -52,20 +49,27 @@ export function useJessyLiveVoice() {
   const armWatchdogRef = useRef<() => void>(() => {});
   const onUserTurnSubmitted = useCallback(() => armWatchdogRef.current(), []);
 
-  const {
-    talkMode, isPttHolding, isMuted,
-    resetAudioControls, syncInitialMicMute,
-    setTalkMode, startPttHold, endPttHold, finishSpeaking, toggleMute,
-  } = useJessyLiveAudioControls({
-    audioRef, liveHandleRef, setupReadyRef, isSpeakingRef, lastActivityAtRef, setMicLevel,
-    onUserTurnSubmitted,
-  });
-
   const pushTranscript = useCallback((speaker: LiveTranscriptItem["speaker"], raw: string) => {
     const startNew = speaker === "SYSTEM" || startNewBubbleRef.current;
     if (speaker !== "SYSTEM") startNewBubbleRef.current = false;
     setTranscript((prev) => appendTranscriptChunk(prev, speaker, raw, startNew));
   }, []);
+
+  const pushLocalUserText = useCallback((text: string) => {
+    startNewBubbleRef.current = true;
+    setTranscript((prev) => appendTranscriptChunk(prev, "USER", text, true));
+    startNewBubbleRef.current = true;
+  }, []);
+
+  const {
+    talkMode, isPttHolding, isMuted,
+    resetAudioControls, syncInitialMicMute,
+    setTalkMode, startPttHold, endPttHold, finishSpeaking, toggleMute, sendTextTurn,
+  } = useJessyLiveAudioControls({
+    audioRef, liveHandleRef, setupReadyRef, isSpeakingRef, lastActivityAtRef, setMicLevel,
+    onUserTurnSubmitted,
+    onLocalUserText: pushLocalUserText,
+  });
 
   const closeSocketOnly = useCallback(() => {
     clearWatchdogRef.current();
@@ -103,14 +107,15 @@ export function useJessyLiveVoice() {
 
   useEffect(() => () => stopResources(), [stopResources]);
 
-  const startCall = useCallback(async () => {
+  const startCall = useCallback(async (initialUserText?: string) => {
+    const initialClean = initialUserText?.trim() || undefined;
     closingByUserRef.current = false;
     recoveryCountRef.current = 0;
     setupReadyRef.current = false;
     startNewBubbleRef.current = true;
     setError(null);
     setCreatedOrder(null);
-    setTranscript([]);
+    setTranscript(initialClean ? appendTranscriptChunk([], "USER", initialClean, true) : []);
     setStatus("CONNECTING");
     lastActivityAtRef.current = Date.now();
 
@@ -138,14 +143,11 @@ export function useJessyLiveVoice() {
       setSessionMeta(meta);
       setRemainingSec(meta.maxDurationSec);
       const initial = createInitialLiveOrderState({
-        customerName: meta.customerName,
-        customerPhone: meta.customerPhone,
-        savedAddress: meta.savedAddress,
+        customerName: meta.customerName, customerPhone: meta.customerPhone, savedAddress: meta.savedAddress,
       });
       orderStateRef.current = initial;
       setOrderState(initial);
       setQuote(null);
-
       await openManagedJessyLiveSocket(
         {
           liveHandleRef, audioRef, orderStateRef, sessionMetaRef, usageTrackerRef,
@@ -154,8 +156,7 @@ export function useJessyLiveVoice() {
           triggerWatchdogRef, clearWatchdog, closeSocketOnly, stopResources, pushTranscript,
           setStatus, setSessionMeta, setOrderState, setQuote, setCreatedOrder, setError,
         },
-        meta,
-        audio
+        meta, audio, initialClean
       );
     } catch (err) {
       stopResources();
@@ -163,6 +164,12 @@ export function useJessyLiveVoice() {
       setStatus("ERROR");
     }
   }, [clearWatchdog, closeSocketOnly, pushTranscript, stopResources, syncInitialMicMute]);
+
+  const sendTextMessage = useCallback(async (rawText: string) => {
+    const clean = rawText.trim();
+    if (!clean || sendTextTurn(clean)) return;
+    if (status === "IDLE" || status === "ERROR" || status === "ORDERED") await startCall(clean);
+  }, [sendTextTurn, startCall, status]);
 
   const applySavedAddressManual = useCallback(async () => {
     const meta = sessionMetaRef.current;
@@ -188,6 +195,6 @@ export function useJessyLiveVoice() {
     status, talkMode, isPttHolding, sessionMeta, orderState, quote, transcript,
     remainingSec, micLevel, isMuted, error, createdOrder,
     startCall, endCall, toggleMute, setTalkMode, startPttHold, endPttHold,
-    finishSpeaking, applySavedAddressManual, submitOrderManual,
+    finishSpeaking, sendTextMessage, applySavedAddressManual, submitOrderManual,
   };
 }
