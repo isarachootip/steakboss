@@ -8,7 +8,7 @@ import type { LiveCreatedOrder, LiveQuoteSnapshot } from "./jessy-live-tools";
 import type { JessyLiveUsageTracker } from "./jessy-live-usage-tracker";
 import type { LiveVoiceStatus } from "./useJessyLiveVoice";
 
-export type LiveRecoveryReason = "collapse" | "goAway" | "watchdog" | "manual";
+export type LiveRecoveryReason = "collapse" | "goAway" | "watchdog" | "disconnect" | "manual";
 
 export interface ManagedSocketMode {
   initialUserPrompt?: string;
@@ -48,6 +48,7 @@ export interface LiveSessionRunnerDeps {
 export const RECOVERY_NOTICE: Record<LiveRecoveryReason, string> = {
   goAway: "ระบบกำลังต่ออายุสายสนทนาให้อัตโนมัติโดยเก็บตะกร้าเดิมไว้ค่ะ...",
   watchdog: "น้อง Jessy ตอบช้ากว่าปกติ กำลังเชื่อมต่อสายใหม่ให้โดยเก็บตะกร้าเดิมไว้ค่ะ...",
-  manual: "กำลังรีเฟรชสมองน้อง Jessy โดยเก็บรายการในตะกร้าเดิมไว้ให้ค่ะ...",
-  collapse: "สัญญาณเสียง AI สะดุดชั่วคราว กำลังเชื่อมต่อสายใหม่ให้โดยเก็บตะกร้าเดิมไว้ค่ะ...",
+  disconnect: "สายสนทนาหลุดชั่วคราว กำลังเชื่อมต่อต่อจากจุดเดิมให้ค่ะ...",
+  manual: "กำลังรีเฟรชสายสนทนาโดยต่อจากจุดเดิมและเก็บตะกร้าเดิมไว้ค่ะ...",
+  collapse: "สัญญาณเสียง AI สะดุดชั่วคราว กำลังเชื่อมต่อต่อจากจุดเดิมให้ค่ะ...",
 };

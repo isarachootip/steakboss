@@ -18,6 +18,7 @@ export async function createJessyLiveVoiceSession(params: {
   userId?: string;
   resumeUsageSessionId?: string;
   resumeUsageReportToken?: string;
+  resumeContext?: string;
 }): Promise<LiveVoiceSessionResponse> {
   const [products, settings, user] = await Promise.all([
     listCatalogProducts(),
@@ -69,6 +70,7 @@ export async function createJessyLiveVoiceSession(params: {
     upcShipBaht: settings.upcShipBaht,
     freeShipThreshold: settings.freeShipThreshold,
     savedAddress,
+    resumeContext: params.resumeContext,
   });
 
   const liveToken = await createJessyLiveEphemeralToken({ systemInstruction });

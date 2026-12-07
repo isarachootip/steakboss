@@ -1,7 +1,8 @@
 "use client";
 
-import { Hand, Mic, MicOff, PhoneCall, PhoneOff, SendHorizontal } from "lucide-react";
+import { Hand, Mic, MicOff, PhoneCall, PhoneOff, RotateCcw, SendHorizontal } from "lucide-react";
 import type { LiveTalkMode, LiveVoiceStatus } from "@/hooks/useJessyLiveVoice";
+import { VoiceFabCallControls } from "./VoiceFabCallControls";
 import { VoiceTalkModeSelect } from "./VoiceTalkModeSelect";
 
 export type VoicePrimaryActionMode = "INLINE" | "EXTERNAL_FAB";
@@ -11,9 +12,11 @@ export function VoiceCallControls(props: {
   talkMode: LiveTalkMode;
   isPttHolding: boolean;
   isMuted: boolean;
+  hasResumableSession?: boolean;
   primaryActionMode?: VoicePrimaryActionMode;
   onStart: () => void;
   onEnd: () => void;
+  onResetSession?: () => void;
   onToggleMute: () => void;
   onSetTalkMode: (mode: LiveTalkMode) => void;
   onPttStart: () => void;
@@ -26,73 +29,16 @@ export function VoiceCallControls(props: {
 
   if (mode === "EXTERNAL_FAB") {
     return (
-      <div className="w-full flex flex-col gap-2 pt-0.5">
-        <VoiceTalkModeSelect
-          value={props.talkMode}
-          disabled={props.status === "SUBMITTING"}
-          onChange={props.onSetTalkMode}
-        />
-
-        {!isActive && !isBusy ? (
-          <p className="text-[11px] text-sb-mute text-right leading-snug">
-            แตะปุ่มไมค์สีเหลืองมุมขวาล่างเพื่อเริ่มคุย ↘
-          </p>
-        ) : isBusy ? (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-sb-mute">
-              {props.status === "CONNECTING"
-                ? "กำลังเชื่อมต่อสายคุยเสียง..."
-                : "กำลังบันทึกออเดอร์..."}
-            </span>
-            {props.status === "CONNECTING" && (
-              <button
-                type="button"
-                onClick={props.onEnd}
-                className="px-3.5 py-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1.5"
-              >
-                <PhoneOff className="w-3.5 h-3.5" />
-                <span>ยกเลิก</span>
-              </button>
-            )}
-          </div>
-        ) : props.talkMode === "PTT" ? (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-sb-mute leading-snug">
-              {props.isPttHolding
-                ? "กำลังพูด... ปล่อยปุ่มเหลืองเพื่อให้ตอบ"
-                : "กดค้างปุ่มเหลืองขวาล่างเพื่อพูด ↘"}
-            </span>
-            <button
-              type="button"
-              onClick={props.onEnd}
-              className="px-3.5 py-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
-            >
-              <PhoneOff className="w-3.5 h-3.5" />
-              <span>วางสาย</span>
-            </button>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={props.onFinishSpeaking}
-              disabled={!isActive}
-              className="px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
-            >
-              <SendHorizontal className="w-3.5 h-3.5" />
-              <span>พูดจบแล้ว (ให้ตอบเลย)</span>
-            </button>
-            <button
-              type="button"
-              onClick={props.onEnd}
-              className="px-3.5 py-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1.5"
-            >
-              <PhoneOff className="w-3.5 h-3.5" />
-              <span>วางสาย</span>
-            </button>
-          </div>
-        )}
-      </div>
+      <VoiceFabCallControls
+        status={props.status}
+        talkMode={props.talkMode}
+        isPttHolding={props.isPttHolding}
+        hasResumableSession={props.hasResumableSession}
+        onEnd={props.onEnd}
+        onResetSession={props.onResetSession}
+        onSetTalkMode={props.onSetTalkMode}
+        onFinishSpeaking={props.onFinishSpeaking}
+      />
     );
   }
 
@@ -107,18 +53,32 @@ export function VoiceCallControls(props: {
       </div>
 
       {!isActive && !isBusy ? (
-        <button
-          type="button"
-          onClick={props.onStart}
-          className="sb-btn px-6 py-3 text-sm sm:text-base font-bold"
-        >
-          <PhoneCall className="w-4 h-4" />
-          <span>
-            {props.status === "ORDERED"
-              ? "เริ่มสั่งออเดอร์ใหม่"
-              : "เริ่มคุยเสียงกับน้อง Jessy"}
-          </span>
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={props.onStart}
+            className="sb-btn px-6 py-3 text-sm sm:text-base font-bold"
+          >
+            <PhoneCall className="w-4 h-4" />
+            <span>
+              {props.status === "ORDERED"
+                ? "เริ่มสั่งออเดอร์ใหม่"
+                : props.hasResumableSession
+                  ? "เชื่อมต่อคุยต่อจากเดิม"
+                  : "เริ่มคุยเสียงกับน้อง Jessy"}
+            </span>
+          </button>
+          {props.hasResumableSession && props.onResetSession && (
+            <button
+              type="button"
+              onClick={props.onResetSession}
+              className="px-3.5 py-2.5 rounded-full bg-sb-panel2 hover:bg-sb-line text-sb-mute hover:text-sb-ink text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>เริ่มใหม่</span>
+            </button>
+          )}
+        </div>
       ) : props.talkMode === "PTT" ? (
         <div className="w-full max-w-sm flex flex-col items-center gap-2.5">
           <button

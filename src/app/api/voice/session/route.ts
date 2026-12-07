@@ -65,6 +65,7 @@ export async function POST(req: Request) {
       userId: session?.userId,
       resumeUsageSessionId: parsed.data.resumeUsageSessionId,
       resumeUsageReportToken: parsed.data.resumeUsageReportToken,
+      resumeContext: parsed.data.resumeContext,
     });
     return NextResponse.json(data, { status: 200 });
   } catch (err) {

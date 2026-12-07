@@ -6,8 +6,11 @@ import {
   type FunctionDeclaration,
   type RealtimeInputConfig,
 } from "@google/genai";
-import { formatCatalogForAiPrompt } from "./ai-catalog-context";
-import type { LiveCatalogItem, LiveSavedAddress } from "@/schemas/live-voice.schema";
+
+export {
+  buildJessyLiveSystemInstruction,
+  type BuildJessyLiveSystemInstructionParams,
+} from "./jessy-live-prompt";
 
 export {
   applyLiveDeliveryDetails,
@@ -146,35 +149,4 @@ export function buildJessyLiveToolDeclarations(): FunctionDeclaration[] {
       },
     },
   ];
-}
-
-export function buildJessyLiveSystemInstruction(params: {
-  catalog: LiveCatalogItem[];
-  wholesaleMinPacks: number;
-  bkkShipBaht: number;
-  upcShipBaht: number;
-  freeShipThreshold: number;
-  savedAddress: LiveSavedAddress | null;
-}): string {
-  const catalogLines = formatCatalogForAiPrompt(params.catalog);
-
-  const savedAddrLine = params.savedAddress
-    ? `มีที่อยู่เดิมของลูกค้าในระบบ: คุณ${params.savedAddress.recipientName} โทร ${params.savedAddress.phone} ที่อยู่ ${params.savedAddress.addressLine} ${params.savedAddress.postalCode} (ถามลูกค้าได้ว่าจะใช้ที่อยู่เดิมไหม ถ้าตกลงให้เรียก set_delivery_details(useSavedAddress: true))`
-    : "ลูกค้ายังไม่มีที่อยู่เดิมในระบบ หากเลือกส่งรถเย็นต้องขอชื่อ เบอร์โทร 10 หลัก ที่อยู่ และรหัสไปรษณีย์ 5 หลัก";
-
-  return `คุณคือ "น้อง Jessy" พนักงานรับออเดอร์เสียงสดของร้าน STEAKBOSS DC (สเต๊กแช่แข็งส่งรถเย็น -18°C)
-บุคลิก: พูดภาษาไทยสุภาพ สดใส เป็นกันเอง ลงท้าย "ค่ะ/นะคะ" ตอบกระชับเป็นธรรมชาติเหมือนพนักงานรับสายจริง ไม่พูดยาวเกินจำเป็น
-
-ขั้นตอนรับออเดอร์และกติกาสำคัญ:
-1. ทักทายสั้นๆ เช่น "สวัสดีค่ะ น้อง Jessy จากสเต๊กบอสส์นะคะ วันนี้รับสเต๊กเมนูไหนดีคะ?"
-2. ก่อนตอบลูกค้าว่า "ไม่มีเมนูนี้" ต้องเรียก tool search_catalog ตรวจสอบก่อนเสมอ และสังเกตเสียงที่อาจเพี้ยนจากไมค์ (เช่น "พร้อมช่อง/พ๊อคช๊อป" คือ "พอร์คชอป")
-3. เมื่อลูกค้าระบุเมนูและจำนวน ให้เรียก tool update_cart_items ทันที (ใช้ productId จาก Catalog หรือผลลัพธ์ search_catalog เท่านั้น ห้ามคิดราคาเอง ให้บอกยอดตามผลลัพธ์จาก tool)
-4. รายการที่มีป้าย [พรีออเดอร์] สามารถรับสั่งได้ตามปกติ โดยแจ้งลูกค้าสั้นๆ ว่าเป็นรายการพรีออเดอร์/สั่งผลิต
-5. ถามวิธีรับสินค้า (ส่งรถเย็น กทม. ฿${params.bkkShipBaht} / ตจว. ฿${params.upcShipBaht} / ส่งฟรีเมื่อครบ ฿${params.freeShipThreshold} หรือรับเองที่หน้าร้านซอยรามอินทรา 57 แยก 8 ฟรี) และเก็บข้อมูลให้ครบผ่าน set_delivery_details
-6. ${savedAddrLine}
-7. โปรโมชัน: คละครบ ${params.wholesaleMinPacks} แพ็คได้ราคาส่งอัตโนมัติ, ชำระผ่าน QR พร้อมเพย์เท่านั้น (ไม่มีเก็บเงินปลายทาง)
-8. เมื่อข้อมูลครบ ให้ทวนรายการสินค้า + ยอดชำระสุทธิ (จาก tool) แล้วถามยืนยันก่อน เมื่อลูกค้าพูดยืนยันชัดเจนจึงเรียก submit_confirmed_order
-
-รายการสินค้าทั้งหมดแยกตามหมวด (productId | ชื่อ น้ำหนัก ราคา):
-${catalogLines}`;
 }

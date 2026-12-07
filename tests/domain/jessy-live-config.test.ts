@@ -174,4 +174,33 @@ describe("Jessy Gemini Live Voice domain config & order reducer", () => {
       },
     });
   });
+
+  it("enforces concise, bundled, short-answer questioning rules in the system instruction", () => {
+    const prompt = buildJessyLiveSystemInstruction({
+      catalog: SAMPLE_CATALOG,
+      wholesaleMinPacks: 10,
+      bkkShipBaht: 60,
+      upcShipBaht: 120,
+      freeShipThreshold: 990,
+      savedAddress: null,
+    });
+    expect(prompt).toContain("1–2 ประโยค");
+    expect(prompt).toContain("รวบ");
+    expect(prompt).toContain("ห้ามถามซ้ำ");
+  });
+
+  it("omits the fresh greeting and pins resumeContext at the top when reconnecting", () => {
+    const prompt = buildJessyLiveSystemInstruction({
+      catalog: SAMPLE_CATALOG,
+      wholesaleMinPacks: 10,
+      bkkShipBaht: 60,
+      upcShipBaht: 120,
+      freeShipThreshold: 990,
+      savedAddress: null,
+      resumeContext: "ตะกร้ามี พอร์คชอป KP 1 แพ็ค | ขาด: ชื่อและเบอร์โทร",
+    });
+    expect(prompt).toContain("ห้ามทักทายเริ่มใหม่");
+    expect(prompt).toContain("ตะกร้ามี พอร์คชอป KP 1 แพ็ค");
+    expect(prompt).not.toContain('ทักทายสั้นๆ เช่น "สวัสดีค่ะ');
+  });
 });

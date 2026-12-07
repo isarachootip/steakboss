@@ -6,6 +6,10 @@ import {
   type LiveVoiceOrderState,
 } from "@/domain/jessy-live-config";
 import {
+  isFatalLiveCloseReason,
+  isPureForeignScriptNoise,
+} from "@/domain/jessy-live-recovery";
+import {
   createOutputCollapseTracker,
   sanitizeLiveTranscriptChunk,
 } from "@/domain/jessy-live-transcript";
@@ -37,7 +41,7 @@ export interface ConnectJessyLiveCallbacks {
   onStateChange: (next: LiveVoiceOrderState, quote: LiveQuoteSnapshot | null) => void;
   onOrderCreated: (order: LiveCreatedOrder) => void;
   onError: (message: string) => void;
-  onClosed: (reasonMessage: string | null) => void;
+  onClosed: (reasonMessage: string | null, isFatal: boolean) => void;
 }
 
 export interface ConnectedJessyLiveHandle {
@@ -145,7 +149,7 @@ export async function connectJessyLiveSession(params: {
         }
         if (sc?.inputTranscription?.text) {
           const { cleanText } = sanitizeLiveTranscriptChunk(sc.inputTranscription.text);
-          if (cleanText) {
+          if (cleanText && !isPureForeignScriptNoise(cleanText)) {
             callbacks.onActivity();
             callbacks.onTranscript("USER", cleanText);
           }
@@ -182,15 +186,11 @@ export async function connectJessyLiveSession(params: {
       onerror: (ev: ErrorEvent) => {
         clearPendingCaptions();
         const detail = ev.message?.trim();
-        callbacks.onError(
-          detail
-            ? `การเชื่อมต่อเสียงขัดข้อง: ${detail}`
-            : "การเชื่อมต่อเสียงขัดข้อง กรุณากดเริ่มคุยใหม่อีกครั้งค่ะ"
-        );
+        callbacks.onError(detail ? `การเชื่อมต่อเสียงขัดข้อง: ${detail}` : "การเชื่อมต่อเสียงขัดข้อง กรุณากดเริ่มคุยใหม่อีกครั้งค่ะ");
       },
       onclose: (ev: CloseEvent) => {
         clearPendingCaptions();
-        callbacks.onClosed(formatLiveCloseReason(ev));
+        callbacks.onClosed(formatLiveCloseReason(ev), isFatalLiveCloseReason(ev));
       },
     },
   });

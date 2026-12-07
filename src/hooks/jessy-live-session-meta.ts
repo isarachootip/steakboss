@@ -3,25 +3,34 @@ import {
   type LiveVoiceSessionResponse,
 } from "@/schemas/live-voice.schema";
 
-export async function fetchLiveVoiceSessionMeta(resume?: {
-  usageSessionId: string;
-  usageReportToken: string;
-}): Promise<LiveVoiceSessionResponse> {
+export interface FetchLiveVoiceSessionOptions {
+  resume?: {
+    usageSessionId: string;
+    usageReportToken: string;
+  };
+  resumeContext?: string;
+}
+
+export async function fetchLiveVoiceSessionMeta(
+  options?: FetchLiveVoiceSessionOptions
+): Promise<LiveVoiceSessionResponse> {
   const channel =
     typeof window !== "undefined" && localStorage.getItem("sb_order_channel") === "LINE"
       ? "LINE"
       : "WEB";
+  const resumeContext = options?.resumeContext?.trim().slice(0, 3000);
   const res = await fetch("/api/voice/session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       channel,
-      ...(resume
+      ...(options?.resume
         ? {
-            resumeUsageSessionId: resume.usageSessionId,
-            resumeUsageReportToken: resume.usageReportToken,
+            resumeUsageSessionId: options.resume.usageSessionId,
+            resumeUsageReportToken: options.resume.usageReportToken,
           }
         : {}),
+      ...(resumeContext ? { resumeContext } : {}),
     }),
   });
   const json = await res.json();

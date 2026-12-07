@@ -13,8 +13,10 @@ export function VoiceBottomActionDock(props: {
   talkMode: LiveTalkMode;
   isPttHolding: boolean;
   isMuted: boolean;
+  hasResumableSession?: boolean;
   onStart: () => void;
   onEnd: () => void;
+  onResetSession?: () => void;
   onToggleMute: () => void;
   onSetTalkMode: (mode: LiveTalkMode) => void;
   onPttStart: () => void;
@@ -73,8 +75,10 @@ export function VoiceBottomActionDock(props: {
           talkMode={props.talkMode}
           isPttHolding={props.isPttHolding}
           isMuted={props.isMuted}
+          hasResumableSession={props.hasResumableSession}
           onStart={props.onStart}
           onEnd={props.onEnd}
+          onResetSession={props.onResetSession}
           onToggleMute={props.onToggleMute}
           onSetTalkMode={props.onSetTalkMode}
           onPttStart={props.onPttStart}

@@ -1,19 +1,15 @@
 import { extractGeminiUsageMetadata } from "@/domain/ai-token-pricing";
 import { LIVE_RESPONSE_WATCHDOG_MS } from "@/domain/gemini-resilience";
 import {
-  buildLiveOrderResumePrompt,
-  buildLiveSilentHandoffPrompt,
-  MAX_LIVE_AUTO_RECOVERY_ATTEMPTS,
-  shouldTriggerProactiveRollover,
+  buildLiveOrderResumePrompt, buildLiveResumeContext, buildLiveSilentHandoffPrompt,
+  MAX_LIVE_AUTO_RECOVERY_ATTEMPTS, shouldTriggerProactiveRollover,
 } from "@/domain/jessy-live-recovery";
+import { clearLiveVoiceSnapshot } from "@/domain/jessy-live-snapshot";
 import type { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
 import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
 import { connectJessyLiveSession, fetchLiveVoiceSessionMeta } from "./jessy-live-connector";
 import {
-  RECOVERY_NOTICE,
-  type LiveRecoveryReason,
-  type LiveSessionRunnerDeps,
-  type ManagedSocketMode,
+  RECOVERY_NOTICE, type LiveRecoveryReason, type LiveSessionRunnerDeps, type ManagedSocketMode,
 } from "./jessy-live-runner-types";
 
 export type { LiveSessionRunnerDeps, ManagedSocketMode } from "./jessy-live-runner-types";
@@ -32,36 +28,30 @@ export async function openManagedJessyLiveSocket(
   const reconnectWithFreshMeta = (silent: boolean) => {
     void (async () => {
       try {
-        const freshMeta = await fetchLiveVoiceSessionMeta(
-          deps.usageTrackerRef.current?.getResumeCredentials()
+        const resumeContext = buildLiveResumeContext(
+          deps.orderStateRef.current,
+          deps.sessionMetaRef.current?.catalog ?? [],
+          deps.transcriptRef.current
         );
+        const freshMeta = await fetchLiveVoiceSessionMeta({
+          resume: deps.usageTrackerRef.current?.getResumeCredentials(),
+          resumeContext,
+        });
         if (deps.closingByUserRef.current || !deps.audioRef.current) return;
         deps.usageTrackerRef.current?.attachSession(freshMeta);
         deps.sessionMetaRef.current = freshMeta;
         deps.setSessionMeta(freshMeta);
         const nextMode: ManagedSocketMode = silent
-          ? {
-              silentHandoffPrompt: buildLiveSilentHandoffPrompt(
-                deps.orderStateRef.current,
-                freshMeta.catalog,
-                deps.transcriptRef.current
-              ),
-            }
+          ? { silentHandoffPrompt: buildLiveSilentHandoffPrompt(deps.orderStateRef.current, freshMeta.catalog, deps.transcriptRef.current) }
           : {
-              initialUserPrompt: buildLiveOrderResumePrompt(
-                deps.orderStateRef.current,
-                freshMeta.catalog,
-                deps.transcriptRef.current
-              ),
+              initialUserPrompt: buildLiveOrderResumePrompt(deps.orderStateRef.current, freshMeta.catalog, deps.transcriptRef.current),
               isRecovery: true,
             };
         await openManagedJessyLiveSocket(deps, freshMeta, deps.audioRef.current, nextMode);
       } catch (err) {
         if (deps.closingByUserRef.current) return;
         deps.stopResources();
-        deps.setError(
-          err instanceof Error ? err.message : "เชื่อมต่อสายใหม่ไม่สำเร็จ กรุณากดเริ่มคุยใหม่อีกครั้งค่ะ"
-        );
+        deps.setError(err instanceof Error ? err.message : "เชื่อมต่อสายใหม่ไม่สำเร็จ กรุณากดเริ่มคุยใหม่อีกครั้งค่ะ");
         deps.setStatus("ERROR");
       }
     })();
@@ -161,18 +151,27 @@ export async function openManagedJessyLiveSocket(
         deps.setQuote(quote);
       },
       onOrderCreated: (ord) => {
+        clearLiveVoiceSnapshot();
         deps.setCreatedOrder(ord);
         deps.setStatus("ORDERED");
         deps.pushTranscript("SYSTEM", `สร้างออเดอร์ ${ord.orderNo} เรียบร้อยแล้วค่ะ`);
       },
       onError: (msg) => {
         if (mySeq !== deps.sessionSeqRef.current) return;
+        if (!deps.closingByUserRef.current && deps.audioRef.current) {
+          triggerAutoRecovery("disconnect");
+          return;
+        }
         deps.stopResources();
         deps.setError(msg);
         deps.setStatus("ERROR");
       },
-      onClosed: (reason) => {
+      onClosed: (reason, isFatal) => {
         if (mySeq !== deps.sessionSeqRef.current) return;
+        if (!deps.closingByUserRef.current && !isFatal && reason && deps.audioRef.current) {
+          triggerAutoRecovery("disconnect");
+          return;
+        }
         deps.stopResources();
         if (!deps.closingByUserRef.current && reason) {
           deps.setError(reason);

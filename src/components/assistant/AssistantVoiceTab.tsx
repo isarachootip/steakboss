@@ -180,8 +180,10 @@ export function AssistantVoiceTab({
         talkMode={voice.talkMode}
         isPttHolding={voice.isPttHolding}
         isMuted={voice.isMuted}
+        hasResumableSession={voice.hasResumableSession}
         onStart={() => void voice.startCall()}
         onEnd={() => voice.endCall("วางสายเรียบร้อยแล้วค่ะ")}
+        onResetSession={voice.resetSession}
         onToggleMute={voice.toggleMute}
         onSetTalkMode={voice.setTalkMode}
         onPttStart={voice.startPttHold}

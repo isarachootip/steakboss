@@ -87,4 +87,5 @@ export const liveVoiceSessionRequestSchema = z.object({
   channel: z.enum(["LINE", "WEB"]).default("WEB"),
   resumeUsageSessionId: z.string().trim().min(1).max(80).optional(),
   resumeUsageReportToken: z.string().trim().min(1).max(240).optional(),
+  resumeContext: z.string().trim().min(1).max(3000).optional(),
 });

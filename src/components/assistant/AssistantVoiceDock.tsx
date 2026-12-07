@@ -11,8 +11,10 @@ export function AssistantVoiceDock(props: {
   talkMode: LiveTalkMode;
   isPttHolding: boolean;
   isMuted: boolean;
+  hasResumableSession?: boolean;
   onStart: () => void;
   onEnd: () => void;
+  onResetSession?: () => void;
   onToggleMute: () => void;
   onSetTalkMode: (mode: LiveTalkMode) => void;
   onPttStart: () => void;
@@ -66,9 +68,11 @@ export function AssistantVoiceDock(props: {
           talkMode={props.talkMode}
           isPttHolding={props.isPttHolding}
           isMuted={props.isMuted}
+          hasResumableSession={props.hasResumableSession}
           primaryActionMode="EXTERNAL_FAB"
           onStart={props.onStart}
           onEnd={props.onEnd}
+          onResetSession={props.onResetSession}
           onToggleMute={props.onToggleMute}
           onSetTalkMode={props.onSetTalkMode}
           onPttStart={props.onPttStart}
