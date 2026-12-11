@@ -115,8 +115,12 @@ export function TrackingTimeline({ initialOrderNo = "" }: { initialOrderNo?: str
                 {order.orderNo}
               </p>
               <p className="text-sm text-sb-mute">
-                คุณ{order.customerName} · สั่งเมื่อ {formatDateTimeTH(order.createdAt)} · ยอด{" "}
-                {formatBaht(order.totalBaht)}
+                คุณ{order.customerName} · สั่งเมื่อ {formatDateTimeTH(order.createdAt)} ·{" "}
+                {order.status === "PENDING_APPROVAL" ? (
+                  <span className="text-fuchsia-300 font-semibold">รอสรุปราคาจากโรงงาน</span>
+                ) : (
+                  <>ยอด {formatBaht(order.totalBaht)}</>
+                )}
               </p>
             </div>
             <span className={`px-3.5 py-1 rounded-full text-xs font-bold ${STATUS_BADGE_STYLE[order.status] ?? ""}`}>
@@ -137,7 +141,7 @@ export function TrackingTimeline({ initialOrderNo = "" }: { initialOrderNo?: str
 
           {order.status === "PENDING_APPROVAL" && (
             <p className="rounded-xl bg-fuchsia-950/35 border border-fuchsia-600/50 p-4 text-sm text-fuchsia-200">
-              คำสั่งซื้อนี้อยู่ระหว่างรอแอดมินตรวจสอบสต็อกและอนุมัติใบสั่งซื้อ เมื่ออนุมัติแล้วระบบจะแจ้งให้ชำระเงินทันทีครับ
+              คำสั่งซื้อนี้อยู่ระหว่างรอสรุปใบ PO และราคาล่าสุดจากโรงงาน เมื่อสรุปราคาเรียบร้อยแล้วระบบจะแจ้งยอดและส่ง QR ให้ชำระเงินทันทีครับ
             </p>
           )}
 
@@ -188,7 +192,9 @@ export function TrackingTimeline({ initialOrderNo = "" }: { initialOrderNo?: str
             {order.items.map((item, idx) => (
               <div key={idx} className="flex justify-between text-sb-mute">
                 <span>{item.productName} × {item.quantity}</span>
-                <span>{formatBaht(item.lineTotalBaht)}</span>
+                <span className={order.status === "PENDING_APPROVAL" ? "text-xs text-fuchsia-300" : ""}>
+                  {order.status === "PENDING_APPROVAL" ? "รอสรุปราคา" : formatBaht(item.lineTotalBaht)}
+                </span>
               </div>
             ))}
           </div>

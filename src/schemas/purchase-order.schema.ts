@@ -62,6 +62,20 @@ export const updatePurchaseOrderSchema = z.object({
   items: uniquePoItemsSchema,
 });
 
+export const approveAutoPoPricingSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        orderItemId: z.string().min(1),
+        unitPriceBaht: costBahtSchema,
+      })
+    )
+    .min(1, "กรุณาระบุราคาขายสินค้าอย่างน้อย 1 รายการ")
+    .max(200),
+  shippingBaht: costBahtSchema,
+  discountBaht: costBahtSchema,
+});
+
 export const patchPurchaseOrderSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("UPDATE"),
@@ -72,6 +86,7 @@ export const patchPurchaseOrderSchema = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("APPROVE"),
+    pricing: approveAutoPoPricingSchema.optional(),
   }),
   z.object({
     action: z.literal("REJECT"),
@@ -111,6 +126,7 @@ export const voidGoodsReceiptSchema = z.object({
 
 export type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderSchema>;
 export type UpdatePurchaseOrderInput = z.infer<typeof updatePurchaseOrderSchema>;
+export type ApproveAutoPoPricingInput = z.infer<typeof approveAutoPoPricingSchema>;
 export type PatchPurchaseOrderInput = z.infer<typeof patchPurchaseOrderSchema>;
 export type CreateGoodsReceiptInput = z.infer<typeof createGoodsReceiptSchema>;
 export type VoidGoodsReceiptInput = z.infer<typeof voidGoodsReceiptSchema>;

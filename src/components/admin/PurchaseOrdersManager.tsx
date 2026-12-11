@@ -71,7 +71,7 @@ export function PurchaseOrdersManager({
     return orders.filter((po) => {
       if (statusFilter !== "ALL" && po.status !== statusFilter) return false;
       if (!q) return true;
-      return `${po.poNo} ${po.supplierName} ${po.note} ${po.sourceOrder?.orderNo ?? ""} ${po.sourceOrder?.customerName ?? ""} ${po.skuList.join(" ")}`
+      return `${po.poNo} ${po.supplierName} ${po.note} ${po.customerName} ${po.customerPhone} ${po.sourceOrder?.orderNo ?? ""} ${po.sourceOrder?.customerName ?? ""} ${po.sourceOrder?.customerPhone ?? ""} ${po.skuList.join(" ")}`
         .toLowerCase()
         .includes(q);
     });

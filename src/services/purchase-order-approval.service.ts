@@ -1,4 +1,6 @@
 import { db } from "@/lib/db";
+import { calculateAutoPoOrderPricing } from "@/domain/auto-po-pricing";
+import type { ApproveAutoPoPricingInput } from "@/schemas/purchase-order.schema";
 import { getStoreSettings } from "./settings.service";
 import { notifyOrderStatus } from "./order-notify.service";
 import {
@@ -14,7 +16,8 @@ export {
 
 export async function approvePurchaseOrder(
   id: string,
-  actorId: string
+  actorId: string,
+  pricing?: ApproveAutoPoPricingInput
 ): Promise<PurchaseOrderDetailDto> {
   const settings = await getStoreSettings();
   let approvedOrderNo: string | null = null;
@@ -22,7 +25,20 @@ export async function approvePurchaseOrder(
   const updated = await db.$transaction(async (tx) => {
     const existing = await tx.purchaseOrder.findUnique({
       where: { id },
-      include: { sourceOrder: { select: { id: true, orderNo: true, status: true } } },
+      include: {
+        sourceOrder: {
+          select: {
+            id: true,
+            orderNo: true,
+            status: true,
+            codFeeBaht: true,
+            totalBaht: true,
+            items: {
+              select: { id: true, quantity: true, unitPriceBaht: true },
+            },
+          },
+        },
+      },
     });
     if (!existing) throw new Error("ไม่พบใบสั่งซื้อนี้");
     if (existing.status !== "PENDING_APPROVAL") {
@@ -33,15 +49,59 @@ export async function approvePurchaseOrder(
     if (existing.sourceOrder && existing.sourceOrder.status === "PENDING_APPROVAL") {
       approvedOrderNo = existing.sourceOrder.orderNo;
       const expiresAt = new Date(now.getTime() + settings.unpaidExpireHours * 3600_000);
+
+      let finalizedTotalBaht = existing.sourceOrder.totalBaht;
+      let pricingUpdateData:
+        | { subtotalBaht: number; shippingBaht: number; discountBaht: number; totalBaht: number }
+        | undefined;
+
+      if (pricing) {
+        const priceById = new Map(pricing.items.map((i) => [i.orderItemId, i.unitPriceBaht]));
+        for (const item of existing.sourceOrder.items) {
+          if (!priceById.has(item.id)) {
+            throw new Error("ข้อมูลราคาสินค้าลูกค้าไม่ครบทุกรายการ");
+          }
+        }
+        const computed = calculateAutoPoOrderPricing({
+          items: existing.sourceOrder.items.map((item) => ({
+            orderItemId: item.id,
+            quantity: item.quantity,
+            unitPriceBaht: priceById.get(item.id) ?? item.unitPriceBaht,
+          })),
+          shippingBaht: pricing.shippingBaht,
+          discountBaht: pricing.discountBaht,
+          codFeeBaht: existing.sourceOrder.codFeeBaht,
+        });
+
+        for (const line of computed.items) {
+          await tx.orderItem.update({
+            where: { id: line.orderItemId },
+            data: {
+              unitPriceBaht: line.unitPriceBaht,
+              lineTotalBaht: line.lineTotalBaht,
+            },
+          });
+        }
+
+        finalizedTotalBaht = computed.totalBaht;
+        pricingUpdateData = {
+          subtotalBaht: computed.subtotalBaht,
+          shippingBaht: computed.shippingBaht,
+          discountBaht: computed.discountBaht,
+          totalBaht: computed.totalBaht,
+        };
+      }
+
       await tx.order.update({
         where: { id: existing.sourceOrder.id },
         data: {
           status: "PENDING_PAYMENT",
           expiresAt,
+          ...(pricingUpdateData ?? {}),
           events: {
             create: {
               status: "PENDING_PAYMENT",
-              note: `แอดมินอนุมัติใบสั่งซื้อ ${existing.poNo} แล้ว เปิดให้ลูกค้าชำระเงิน`,
+              note: `แอดมินสรุปราคาจากโรงงาน (${existing.poNo}) ยอดชำระสุทธิ ฿${finalizedTotalBaht.toLocaleString("th-TH")} และเปิดให้ลูกค้าชำระเงินแล้ว`,
               actorId,
             },
           },

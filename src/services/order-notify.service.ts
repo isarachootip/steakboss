@@ -38,7 +38,8 @@ export async function notifyOrderStatus(
   if (status === "SHIPPED" && order.trackingNo) {
     detail = `ขนส่ง ${order.carrier || "รถเย็น"} เลขพัสดุ ${order.trackingNo}`;
   } else if (status === "PENDING_APPROVAL") {
-    detail = "สินค้าบางรายการต้องรอสั่งผลิต แอดมินกำลังตรวจสอบและจะส่ง QR ชำระเงินให้หลังอนุมัติ";
+    detail =
+      "สินค้าบางรายการต้องรอสั่งผลิตจากโรงงาน แอดมินกำลังสรุปราคา PO และจะแจ้งยอดพร้อมส่ง QR ชำระเงินให้หลังยืนยันครับ";
   } else if (status === "CANCELLED" && extra?.rejectReason?.trim()) {
     detail = `ยกเลิกออเดอร์: ${extra.rejectReason.trim()}`;
   }
@@ -57,6 +58,7 @@ export async function notifyOrderStatus(
           orderNo: order.orderNo,
           statusLabel: ORDER_STATUS_LABELS[status],
           totalBaht: order.totalBaht,
+          hidePrice: status === "PENDING_APPROVAL",
           detailLine: detail,
           trackUrl,
           confirmDeliveredOrderNo: status === "SHIPPED" ? order.orderNo : undefined,

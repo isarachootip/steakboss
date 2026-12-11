@@ -54,7 +54,7 @@ export async function PATCH(
             items: data.items,
           })
         : data.action === "APPROVE"
-          ? await approvePurchaseOrder(id, guard.session.userId)
+          ? await approvePurchaseOrder(id, guard.session.userId, data.pricing)
           : data.action === "REJECT"
             ? await rejectPurchaseOrder(id, data.reason, guard.session.userId)
             : data.action === "SHORT_CLOSE"

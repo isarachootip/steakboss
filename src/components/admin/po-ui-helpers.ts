@@ -47,3 +47,44 @@ export function isOverduePo(status: PurchaseOrderStatus, expectedDateIso: string
   due.setHours(23, 59, 59, 999);
   return due.getTime() < Date.now();
 }
+
+export interface PoCustomerDisplay {
+  name: string | null;
+  badge: "Auto-PO" | "Quick PO" | null;
+  meta: string | null;
+}
+
+function formatCustomerDisplayName(raw: string, addHonorific: boolean): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (!addHonorific || trimmed.startsWith("คุณ")) return trimmed;
+  return `คุณ${trimmed}`;
+}
+
+export function resolvePoCustomerDisplay(po: {
+  poMode?: string;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  sourceOrder?: {
+    orderNo: string;
+    customerName: string;
+    customerPhone?: string;
+  } | null;
+}): PoCustomerDisplay {
+  if (po.sourceOrder?.customerName?.trim()) {
+    return {
+      name: formatCustomerDisplayName(po.sourceOrder.customerName, true),
+      badge: "Auto-PO",
+      meta: po.sourceOrder.orderNo,
+    };
+  }
+  const directName = po.customerName?.trim() ?? "";
+  if (directName) {
+    return {
+      name: formatCustomerDisplayName(directName, false),
+      badge: po.poMode === "QUICK_QUOTE" ? "Quick PO" : null,
+      meta: po.customerPhone?.trim() || null,
+    };
+  }
+  return { name: null, badge: null, meta: null };
+}

@@ -8,12 +8,27 @@ import type {
   PoMode,
 } from "@/domain/quick-po";
 
+export interface PurchaseOrderSourceOrderItemDto {
+  id: string;
+  productId: string;
+  productName: string;
+  quantity: number;
+  unitPriceBaht: number;
+  lineTotalBaht: number;
+}
+
 export interface PurchaseOrderSourceOrderDto {
   id: string;
   orderNo: string;
   customerName: string;
   customerPhone: string;
   status: string;
+  subtotalBaht?: number;
+  discountBaht?: number;
+  shippingBaht?: number;
+  codFeeBaht?: number;
+  totalBaht?: number;
+  items?: PurchaseOrderSourceOrderItemDto[];
 }
 
 export interface PurchaseOrderItemDto {

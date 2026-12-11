@@ -99,15 +99,31 @@ describe("auto-PO generation, admin approval, non-negative stock & packing guard
       expect(editedPo.status).toBe("PENDING_APPROVAL");
       expect(editedPo.items[0]?.orderedQty).toBe(4);
 
-      // Admin approves PO -> PO becomes OPEN, Order becomes PENDING_PAYMENT with expiresAt
-      const approvedPo = await approvePurchaseOrder(poId, "test-admin");
+      // Admin approves PO with finalized factory-adjusted selling price -> PO becomes OPEN, Order updates totalBaht & becomes PENDING_PAYMENT
+      const firstOrderItem = poDetail?.sourceOrder?.items?.[0];
+      expect(firstOrderItem).toBeDefined();
+      const approvedPo = await approvePurchaseOrder(poId, "test-admin", {
+        items: [{ orderItemId: firstOrderItem!.id, unitPriceBaht: 150 }],
+        shippingBaht: 80,
+        discountBaht: 30,
+      });
       expect(approvedPo.status).toBe("OPEN");
       expect(approvedPo.approvedById).toBe("test-admin");
       expect(approvedPo.approvedAt).not.toBeNull();
 
-      const orderAfterApprove = await db.order.findUniqueOrThrow({ where: { id: order.id } });
+      const orderAfterApprove = await db.order.findUniqueOrThrow({
+        where: { id: order.id },
+        include: { items: true },
+      });
       expect(orderAfterApprove.status).toBe("PENDING_PAYMENT");
       expect(orderAfterApprove.expiresAt).not.toBeNull();
+      // 5 * 150 = 750 subtotal + 80 shipping - 30 discount = 800
+      expect(orderAfterApprove.subtotalBaht).toBe(750);
+      expect(orderAfterApprove.shippingBaht).toBe(80);
+      expect(orderAfterApprove.discountBaht).toBe(30);
+      expect(orderAfterApprove.totalBaht).toBe(800);
+      expect(orderAfterApprove.items[0]?.unitPriceBaht).toBe(150);
+      expect(orderAfterApprove.items[0]?.lineTotalBaht).toBe(750);
 
       // Now payment QR is generated and customer submits slip + admin approves slip -> PAID
       const payAfterApprove = await getOrderPaymentDetail(order.orderNo);

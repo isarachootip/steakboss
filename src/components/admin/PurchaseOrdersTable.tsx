@@ -9,6 +9,7 @@ import {
   formatDateTH,
   isOverduePo,
   PO_STATUS_BADGE_STYLE,
+  resolvePoCustomerDisplay,
 } from "./po-ui-helpers";
 
 export function PurchaseOrdersTable({
@@ -24,6 +25,7 @@ export function PurchaseOrdersTable({
         <thead>
           <tr className="border-b border-sb-line text-sb-mute font-display">
             <th className="text-left py-2.5 pr-3">เลขที่ PO</th>
+            <th className="text-left py-2.5 pr-3">ลูกค้า</th>
             <th className="text-left py-2.5 pr-3">ผู้ขาย / แหล่งผลิต</th>
             <th className="text-left py-2.5 pr-3">กำหนดส่ง</th>
             <th className="text-left py-2.5 pr-3">รายการ SKU</th>
@@ -36,25 +38,41 @@ export function PurchaseOrdersTable({
         <tbody className="divide-y divide-sb-line">
           {orders.length === 0 ? (
             <tr>
-              <td colSpan={includeCost ? 8 : 7} className="py-10 text-center text-sb-mute">
+              <td colSpan={includeCost ? 9 : 8} className="py-10 text-center text-sb-mute">
                 ยังไม่มีใบสั่งซื้อที่ตรงกับเงื่อนไข
               </td>
             </tr>
           ) : (
             orders.map((po) => {
               const overdue = isOverduePo(po.status, po.expectedDate);
+              const customer = resolvePoCustomerDisplay(po);
               return (
                 <tr key={po.id}>
                   <td className="py-3 pr-3 font-mono font-bold text-sb-pink2 whitespace-nowrap">
                     {po.poNo}
                   </td>
-                  <td className="py-3 pr-3 font-semibold">
-                    <span>{po.supplierName}</span>
-                    {po.sourceOrder && (
-                      <span className="block text-[11px] font-normal text-fuchsia-300 mt-0.5">
-                        Auto-PO · คุณ{po.sourceOrder.customerName} ({po.sourceOrder.orderNo})
-                      </span>
+                  <td className="py-3 pr-3 whitespace-nowrap">
+                    {customer.name ? (
+                      <div>
+                        <span className="font-semibold text-sb-ink">{customer.name}</span>
+                        {(customer.badge || customer.meta) && (
+                          <span
+                            className={`block text-[11px] font-normal mt-0.5 ${
+                              customer.badge === "Auto-PO"
+                                ? "text-fuchsia-300"
+                                : "text-indigo-300"
+                            }`}
+                          >
+                            {[customer.badge, customer.meta].filter(Boolean).join(" · ")}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-sb-mute">เติมสต็อกคลัง</span>
                     )}
+                  </td>
+                  <td className="py-3 pr-3 font-semibold whitespace-nowrap">
+                    {po.supplierName}
                   </td>
                   <td className="py-3 pr-3 whitespace-nowrap">
                     <span className={overdue ? "text-sb-orange font-bold" : ""}>

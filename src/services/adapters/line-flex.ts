@@ -44,6 +44,7 @@ export function buildOrderFlexMessage(params: {
   orderNo: string;
   statusLabel: string;
   totalBaht: number;
+  hidePrice?: boolean;
   detailLine: string;
   trackUrl: string;
   confirmDeliveredOrderNo?: string;
@@ -95,7 +96,12 @@ export function buildOrderFlexMessage(params: {
         spacing: "sm",
         contents: [
           { type: "text", text: `เลขคำสั่งซื้อ: ${params.orderNo}`, weight: "bold" },
-          { type: "text", text: `ยอดรวม: ฿${params.totalBaht.toLocaleString("th-TH")}` },
+          {
+            type: "text",
+            text: params.hidePrice
+              ? "ยอดรวม: รอสรุปราคาจากโรงงาน"
+              : `ยอดรวม: ฿${params.totalBaht.toLocaleString("th-TH")}`,
+          },
           { type: "text", text: params.detailLine, wrap: true, size: "sm", color: "#555555" },
         ],
       },

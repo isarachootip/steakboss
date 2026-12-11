@@ -8,6 +8,7 @@ import {
   canEditPurchaseOrder,
   canReceivePurchaseOrder,
 } from "@/domain/purchase-order";
+import type { ApproveAutoPoPricingInput } from "@/schemas/purchase-order.schema";
 import type { PurchaseOrderDetailDto } from "@/services/purchase-order-mapper";
 import type { PoProductOption } from "./po-ui-helpers";
 import { PoApprovalBanner } from "./PoApprovalBanner";
@@ -76,9 +77,13 @@ export function PurchaseOrderDetailView({
     setMsg(successMsg);
   }
 
-  async function handleApprove() {
-    if (!window.confirm(`ยืนยันอนุมัติใบสั่งซื้อ ${order.poNo} และเปิดรับชำระเงินจากลูกค้า?`)) return;
-    await runPatch({ action: "APPROVE" }, `อนุมัติใบสั่งซื้อ ${order.poNo} เรียบร้อยแล้ว (เปิดรับชำระเงินลูกค้าแล้ว)`, "อนุมัติใบสั่งซื้อ");
+  async function handleApprove(pricing?: ApproveAutoPoPricingInput) {
+    if (!window.confirm(`ยืนยันสรุปราคาใบสั่งซื้อ ${order.poNo} และส่งยอดชำระพร้อม QR ให้ลูกค้า?`)) return;
+    await runPatch(
+      { action: "APPROVE", ...(pricing ? { pricing } : {}) },
+      `อนุมัติใบสั่งซื้อ ${order.poNo} และแจ้งยอดชำระพร้อม QR ให้ลูกค้าเรียบร้อยแล้ว`,
+      "อนุมัติใบสั่งซื้อ"
+    );
   }
 
   async function handleReject() {

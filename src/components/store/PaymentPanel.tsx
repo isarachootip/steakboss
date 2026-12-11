@@ -27,6 +27,7 @@ export function PaymentPanel(props: PaymentOrderProps) {
   const [status, setStatus] = useState(props.initialStatus);
   const label = isOrderStatus(status) ? ORDER_STATUS_LABELS[status] : status;
   const isPaidOrCod = ["PAID", "CONFIRMED", "PACKING", "SHIPPED", "DELIVERED"].includes(status);
+  const hidePrice = status === "PENDING_APPROVAL";
   const canShowPaymentBox =
     props.paymentMethod === "PROMPTPAY" &&
     (status === "PENDING_PAYMENT" || status === "SLIP_SUBMITTED");
@@ -53,8 +54,17 @@ export function PaymentPanel(props: PaymentOrderProps) {
           </button>
         </div>
         <p className="text-sb-mute">
-          ยอดชำระ <b className="text-sb-ink text-lg">{formatBaht(props.totalBaht)}</b> ·{" "}
-          {props.paymentMethod === "COD" ? "เก็บเงินปลายทาง" : "โอนผ่านพร้อมเพย์"}
+          {hidePrice ? (
+            <>
+              ยอดชำระ <b className="text-fuchsia-300 text-base">รอสรุปราคาจากโรงงาน</b> ·{" "}
+              {props.paymentMethod === "COD" ? "เก็บเงินปลายทาง" : "โอนผ่านพร้อมเพย์"}
+            </>
+          ) : (
+            <>
+              ยอดชำระ <b className="text-sb-ink text-lg">{formatBaht(props.totalBaht)}</b> ·{" "}
+              {props.paymentMethod === "COD" ? "เก็บเงินปลายทาง" : "โอนผ่านพร้อมเพย์"}
+            </>
+          )}
         </p>
       </div>
 
@@ -138,7 +148,9 @@ export function PaymentPanel(props: PaymentOrderProps) {
         {props.items.map((i, idx) => (
           <div key={idx} className="flex justify-between text-sm">
             <span>{i.productName} × {i.quantity}</span>
-            <span>{formatBaht(i.lineTotalBaht)}</span>
+            <span className={hidePrice ? "text-xs text-fuchsia-300" : ""}>
+              {hidePrice ? "รอสรุปราคา" : formatBaht(i.lineTotalBaht)}
+            </span>
           </div>
         ))}
         <div className="pt-3 flex flex-wrap gap-3">

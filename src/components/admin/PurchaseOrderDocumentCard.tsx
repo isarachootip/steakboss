@@ -36,11 +36,16 @@ export function PurchaseOrderDocumentCard({
               </span>
             )}
           </p>
-          {order.sourceOrder && (
+          {order.sourceOrder ? (
             <p className="text-xs text-fuchsia-300 mt-1">
               Auto-PO จากออเดอร์ <span className="font-mono font-bold">{order.sourceOrder.orderNo}</span> · ลูกค้า: คุณ{order.sourceOrder.customerName} ({order.sourceOrder.customerPhone})
             </p>
-          )}
+          ) : order.customerName.trim() ? (
+            <p className="text-xs text-indigo-300 mt-1">
+              ลูกค้า: <strong className="text-sb-ink">{order.customerName}</strong>
+              {order.customerPhone ? ` (${order.customerPhone})` : ""}
+            </p>
+          ) : null}
         </div>
         <div className="text-right space-y-1">
           <span

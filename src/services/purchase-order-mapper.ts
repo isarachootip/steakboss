@@ -30,6 +30,26 @@ const SOURCE_ORDER_SELECT = {
   status: true,
 } satisfies Prisma.OrderSelect;
 
+const SOURCE_ORDER_DETAIL_SELECT = {
+  ...SOURCE_ORDER_SELECT,
+  subtotalBaht: true,
+  discountBaht: true,
+  shippingBaht: true,
+  codFeeBaht: true,
+  totalBaht: true,
+  items: {
+    orderBy: { id: "asc" as const },
+    select: {
+      id: true,
+      productId: true,
+      productName: true,
+      quantity: true,
+      unitPriceBaht: true,
+      lineTotalBaht: true,
+    },
+  },
+} satisfies Prisma.OrderSelect;
+
 export const PO_LIST_INCLUDE = {
   sourceOrder: { select: SOURCE_ORDER_SELECT },
   items: {
@@ -41,7 +61,7 @@ export const PO_LIST_INCLUDE = {
 } satisfies Prisma.PurchaseOrderInclude;
 
 export const PO_DETAIL_INCLUDE = {
-  sourceOrder: { select: SOURCE_ORDER_SELECT },
+  sourceOrder: { select: SOURCE_ORDER_DETAIL_SELECT },
   items: {
     orderBy: { skuSnapshot: "asc" as const },
     include: {

@@ -113,8 +113,13 @@ export function buildJessyOrderSummaryFlex(params: JessySummaryFlexParams): Line
         ? "เรทราคายกลัง"
         : "ราคาปลีก";
 
+  const hidePrice = params.hasBackorder;
   const itemRows = params.lines.slice(0, 10).map((l) =>
-    kvRow(`${l.productName} x${l.quantity}`, formatBaht(l.lineTotalBaht), { color: "#111111" })
+    kvRow(
+      `${l.productName} x${l.quantity}`,
+      hidePrice ? "รอสรุปราคา" : formatBaht(l.lineTotalBaht),
+      { color: hidePrice ? "#b45309" : "#111111" }
+    )
   );
   if (params.lines.length > 10) {
     itemRows.push({ type: "text", text: `...และอีก ${params.lines.length - 10} รายการ`, size: "xs", color: "#666666" });
@@ -125,23 +130,47 @@ export function buildJessyOrderSummaryFlex(params: JessySummaryFlexParams): Line
       ? "รับเองหน้าร้าน (ซ.รามอินทรา 57 แยก 8 กทม.)"
       : `ส่งรถเย็น -18°C: ${params.addressText} ${params.postalCode}`;
 
+  const pricingRows: Array<Record<string, unknown>> = hidePrice
+    ? [
+        kvRow("ยอดชำระสุทธิ", "รอสรุปราคาจากโรงงาน", {
+          bold: true,
+          color: "#b45309",
+          size: "sm",
+          margin: "sm",
+        }),
+      ]
+    : [
+        kvRow("ค่าสินค้า", formatBaht(params.subtotalBaht), { margin: "sm" }),
+        ...(params.discountBaht > 0
+          ? [kvRow("ส่วนลด", `-${formatBaht(params.discountBaht)}`, { color: "#15803d" })]
+          : []),
+        kvRow("ค่าจัดส่ง", params.shippingBaht === 0 ? "ฟรี" : formatBaht(params.shippingBaht)),
+        kvRow("ยอดชำระสุทธิ", formatBaht(params.totalBaht), {
+          bold: true,
+          color: "#b45309",
+          size: "md",
+          margin: "sm",
+        }),
+      ];
+
   const bodyContents: Array<Record<string, unknown>> = [
-    { type: "text", text: `รายการสินค้า (${tierLabel})`, weight: "bold", size: "xs", color: "#b45309" },
+    {
+      type: "text",
+      text: hidePrice ? "รายการสินค้า (รอสรุปราคา PO จากโรงงาน)" : `รายการสินค้า (${tierLabel})`,
+      weight: "bold",
+      size: "xs",
+      color: "#b45309",
+    },
     ...itemRows,
     { type: "separator", margin: "md" },
-    kvRow("ค่าสินค้า", formatBaht(params.subtotalBaht), { margin: "sm" }),
-    ...(params.discountBaht > 0
-      ? [kvRow("ส่วนลด", `-${formatBaht(params.discountBaht)}`, { color: "#15803d" })]
-      : []),
-    kvRow("ค่าจัดส่ง", params.shippingBaht === 0 ? "ฟรี" : formatBaht(params.shippingBaht)),
-    kvRow("ยอดชำระสุทธิ", formatBaht(params.totalBaht), { bold: true, color: "#b45309", size: "md", margin: "sm" }),
+    ...pricingRows,
     { type: "separator", margin: "md" },
     { type: "text", text: `ผู้รับ: ${params.customerName} (${params.customerPhone})`, size: "xs", wrap: true, margin: "sm" },
     { type: "text", text: deliveryLine, size: "xs", color: "#555555", wrap: true },
-    ...(params.hasBackorder
+    ...(hidePrice
       ? [{
           type: "text",
-          text: "* สินค้าบางรายการสต็อกไม่พอ หลังยืนยันแอดมินจะอนุมัติใบสั่งผลิตก่อนส่ง QR ชำระเงินค่ะ",
+          text: "* สินค้าบางรายการต้องรอสรุปใบ PO จากโรงงาน หลังยืนยันแอดมินจะแจ้งราคาจริงพร้อมส่ง QR ให้ชำระเงินค่ะ",
           size: "xs",
           color: "#b45309",
           wrap: true,
@@ -152,7 +181,9 @@ export function buildJessyOrderSummaryFlex(params: JessySummaryFlexParams): Line
 
   return {
     type: "flex",
-    altText: `น้อง Jessy สรุปรายการสั่งซื้อ ยอดสุทธิ ${formatBaht(params.totalBaht)}`,
+    altText: hidePrice
+      ? "น้อง Jessy สรุปรายการสั่งซื้อ (รอสรุปราคาจากโรงงาน)"
+      : `น้อง Jessy สรุปรายการสั่งซื้อ ยอดสุทธิ ${formatBaht(params.totalBaht)}`,
     ...(params.quickReply ? { quickReply: params.quickReply } : {}),
     contents: {
       type: "bubble",
