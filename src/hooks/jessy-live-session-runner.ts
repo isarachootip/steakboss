@@ -11,6 +11,7 @@ import { connectJessyLiveSession, fetchLiveVoiceSessionMeta } from "./jessy-live
 import {
   RECOVERY_NOTICE, type LiveRecoveryReason, type LiveSessionRunnerDeps, type ManagedSocketMode,
 } from "./jessy-live-runner-types";
+import type { LiveCreatedOrder } from "./jessy-live-tools";
 
 export type { LiveSessionRunnerDeps, ManagedSocketMode } from "./jessy-live-runner-types";
 
@@ -24,6 +25,15 @@ export async function openManagedJessyLiveSocket(
   const socketOpenedAt = Date.now();
   let lastPromptTokens = 0;
   let rolloverPending = false;
+  let isSubmittingOrder = false;
+  let submittedOrder: LiveCreatedOrder | null = null;
+
+  const isCurrent = () => mySeq === deps.sessionSeqRef.current;
+  const failSession = (msg: string) => {
+    deps.stopResources();
+    deps.setError(msg);
+    deps.setStatus("ERROR");
+  };
 
   const reconnectWithFreshMeta = (silent: boolean) => {
     void (async () => {
@@ -43,27 +53,21 @@ export async function openManagedJessyLiveSocket(
         deps.setSessionMeta(freshMeta);
         const nextMode: ManagedSocketMode = silent
           ? { silentHandoffPrompt: buildLiveSilentHandoffPrompt(deps.orderStateRef.current, freshMeta.catalog, deps.transcriptRef.current) }
-          : {
-              initialUserPrompt: buildLiveOrderResumePrompt(deps.orderStateRef.current, freshMeta.catalog, deps.transcriptRef.current),
-              isRecovery: true,
-            };
+          : { initialUserPrompt: buildLiveOrderResumePrompt(deps.orderStateRef.current, freshMeta.catalog, deps.transcriptRef.current), isRecovery: true };
         await openManagedJessyLiveSocket(deps, freshMeta, deps.audioRef.current, nextMode);
       } catch (err) {
-        if (deps.closingByUserRef.current) return;
-        deps.stopResources();
-        deps.setError(err instanceof Error ? err.message : "เชื่อมต่อสายใหม่ไม่สำเร็จ กรุณากดเริ่มคุยใหม่อีกครั้งค่ะ");
-        deps.setStatus("ERROR");
+        if (!deps.closingByUserRef.current) {
+          failSession(err instanceof Error ? err.message : "เชื่อมต่อสายใหม่ไม่สำเร็จ กรุณากดเริ่มคุยใหม่อีกครั้งค่ะ");
+        }
       }
     })();
   };
 
   const triggerAutoRecovery = (reason: LiveRecoveryReason) => {
-    if (mySeq !== deps.sessionSeqRef.current || deps.closingByUserRef.current) return;
+    if (!isCurrent() || deps.closingByUserRef.current) return;
     deps.clearWatchdog();
     if (reason !== "manual" && deps.recoveryCountRef.current >= MAX_LIVE_AUTO_RECOVERY_ATTEMPTS) {
-      deps.stopResources();
-      deps.setError("สัญญาณเสียง AI ขัดข้องซ้ำ กรุณากดเริ่มคุยใหม่อีกครั้งค่ะ");
-      deps.setStatus("ERROR");
+      failSession("สัญญาณเสียง AI ขัดข้องซ้ำ กรุณากดเริ่มคุยใหม่อีกครั้งค่ะ");
       return;
     }
     if (reason !== "manual") deps.recoveryCountRef.current += 1;
@@ -75,7 +79,7 @@ export async function openManagedJessyLiveSocket(
   };
 
   const performSilentRollover = () => {
-    if (rolloverPending || mySeq !== deps.sessionSeqRef.current || deps.closingByUserRef.current) return;
+    if (rolloverPending || !isCurrent() || deps.closingByUserRef.current) return;
     rolloverPending = true;
     deps.clearWatchdog();
     deps.sessionSeqRef.current += 1;
@@ -87,7 +91,7 @@ export async function openManagedJessyLiveSocket(
   deps.triggerWatchdogRef.current = () => {
     deps.clearWatchdog();
     deps.watchdogTimerRef.current = window.setTimeout(() => {
-      if (mySeq === deps.sessionSeqRef.current && !deps.isSpeakingRef.current) {
+      if (isCurrent() && !deps.isSpeakingRef.current && !isSubmittingOrder) {
         triggerAutoRecovery("watchdog");
       }
     }, LIVE_RESPONSE_WATCHDOG_MS);
@@ -100,8 +104,10 @@ export async function openManagedJessyLiveSocket(
     silentHandoffPrompt: mode.silentHandoffPrompt,
     callbacks: {
       getOrderState: () => deps.orderStateRef.current,
+      isOrderSubmitting: () => isSubmittingOrder,
+      getCreatedOrder: () => submittedOrder,
       onSetupComplete: () => {
-        if (mySeq !== deps.sessionSeqRef.current) return;
+        if (!isCurrent()) return;
         deps.setupReadyRef.current = true;
         deps.lastActivityAtRef.current = Date.now();
         deps.setStatus("LISTENING");
@@ -115,25 +121,17 @@ export async function openManagedJessyLiveSocket(
         }
       },
       onSpeakingChange: (playing) => {
-        if (mySeq !== deps.sessionSeqRef.current) return;
+        if (!isCurrent()) return;
         deps.isSpeakingRef.current = playing;
-        deps.setStatus((cur) => (cur === "ORDERED" ? cur : playing ? "SPEAKING" : "LISTENING"));
+        deps.setStatus((cur) => (cur === "ORDERED" || isSubmittingOrder ? cur : playing ? "SPEAKING" : "LISTENING"));
       },
       onActivity: () => { deps.lastActivityAtRef.current = Date.now(); },
-      onTranscript: (speaker, text) => {
-        if (mySeq !== deps.sessionSeqRef.current) return;
-        deps.pushTranscript(speaker, text);
-      },
+      onTranscript: (speaker, text) => { if (isCurrent()) deps.pushTranscript(speaker, text); },
       onTurnComplete: () => {
         deps.clearWatchdog();
         deps.startNewBubbleRef.current = true;
         deps.usageTrackerRef.current?.flushIncremental();
-        if (
-          shouldTriggerProactiveRollover({
-            socketAgeMs: Date.now() - socketOpenedAt,
-            lastPromptTokens,
-          })
-        ) {
+        if (!isSubmittingOrder && shouldTriggerProactiveRollover({ socketAgeMs: Date.now() - socketOpenedAt, lastPromptTokens })) {
           performSilentRollover();
         }
       },
@@ -150,40 +148,40 @@ export async function openManagedJessyLiveSocket(
         deps.setOrderState(next);
         deps.setQuote(quote);
       },
+      onOrderSubmittingChange: (submitting) => {
+        if (!isCurrent()) return;
+        isSubmittingOrder = submitting;
+        if (submitting) {
+          deps.setStatus("SUBMITTING");
+          deps.pushTranscript("SYSTEM", "กำลังสร้างออเดอร์นะคะ กรุณารอสักครู่ค่ะ...");
+        } else {
+          deps.setStatus((cur) => (cur === "ORDERED" ? cur : deps.isSpeakingRef.current ? "SPEAKING" : "LISTENING"));
+        }
+      },
       onOrderCreated: (ord) => {
+        submittedOrder = ord;
+        isSubmittingOrder = false;
         clearLiveVoiceSnapshot();
         deps.setCreatedOrder(ord);
         deps.setStatus("ORDERED");
         deps.pushTranscript("SYSTEM", `สร้างออเดอร์ ${ord.orderNo} เรียบร้อยแล้วค่ะ`);
       },
       onError: (msg) => {
-        if (mySeq !== deps.sessionSeqRef.current) return;
-        if (!deps.closingByUserRef.current && deps.audioRef.current) {
-          triggerAutoRecovery("disconnect");
-          return;
-        }
-        deps.stopResources();
-        deps.setError(msg);
-        deps.setStatus("ERROR");
+        if (!isCurrent()) return;
+        if (!deps.closingByUserRef.current && deps.audioRef.current) { triggerAutoRecovery("disconnect"); return; }
+        failSession(msg);
       },
       onClosed: (reason, isFatal) => {
-        if (mySeq !== deps.sessionSeqRef.current) return;
-        if (!deps.closingByUserRef.current && !isFatal && reason && deps.audioRef.current) {
-          triggerAutoRecovery("disconnect");
-          return;
-        }
+        if (!isCurrent()) return;
+        if (!deps.closingByUserRef.current && !isFatal && reason && deps.audioRef.current) { triggerAutoRecovery("disconnect"); return; }
+        if (!deps.closingByUserRef.current && reason) { failSession(reason); return; }
         deps.stopResources();
-        if (!deps.closingByUserRef.current && reason) {
-          deps.setError(reason);
-          deps.setStatus("ERROR");
-          return;
-        }
         deps.setStatus((cur) => (cur === "ORDERED" || cur === "ERROR" ? cur : "IDLE"));
       },
     },
   });
 
-  if (mySeq !== deps.sessionSeqRef.current || deps.closingByUserRef.current) {
+  if (!isCurrent() || deps.closingByUserRef.current) {
     handle.clearPendingCaptions();
     try { handle.session.close(); } catch { /* ignore */ }
     return;

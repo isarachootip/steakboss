@@ -44,73 +44,84 @@ export async function notifyOrderStatus(
     detail = `ยกเลิกออเดอร์: ${extra.rejectReason.trim()}`;
   }
 
+  const tasks: Array<Promise<unknown>> = [];
+
   if (order.user?.lineUserId) {
-    if (status === "PENDING_PAYMENT" && order.paymentMethod === "PROMPTPAY") {
-      const qrFlex = await buildPromptPayFlexForOrder({
-        orderNo: order.orderNo,
-        totalBaht: order.totalBaht,
-        includeQuickReply: true,
-      });
-      await pushLineMessage(order.user.lineUserId, [qrFlex]);
-    } else {
-      await pushLineMessage(order.user.lineUserId, [
-        buildOrderFlexMessage({
-          orderNo: order.orderNo,
-          statusLabel: ORDER_STATUS_LABELS[status],
-          totalBaht: order.totalBaht,
-          hidePrice: status === "PENDING_APPROVAL",
-          detailLine: detail,
-          trackUrl,
-          confirmDeliveredOrderNo: status === "SHIPPED" ? order.orderNo : undefined,
-        }),
-      ]);
-    }
+    const lineUserId = order.user.lineUserId;
+    tasks.push(
+      (async () => {
+        if (status === "PENDING_PAYMENT" && order.paymentMethod === "PROMPTPAY") {
+          const qrFlex = await buildPromptPayFlexForOrder({
+            orderNo: order.orderNo,
+            totalBaht: order.totalBaht,
+            includeQuickReply: true,
+          });
+          await pushLineMessage(lineUserId, [qrFlex]);
+        } else {
+          await pushLineMessage(lineUserId, [
+            buildOrderFlexMessage({
+              orderNo: order.orderNo,
+              statusLabel: ORDER_STATUS_LABELS[status],
+              totalBaht: order.totalBaht,
+              hidePrice: status === "PENDING_APPROVAL",
+              detailLine: detail,
+              trackUrl,
+              confirmDeliveredOrderNo: status === "SHIPPED" ? order.orderNo : undefined,
+            }),
+          ]);
+        }
+      })()
+    );
   }
 
   const staffGroupId = process.env.LINE_STAFF_GROUP_ID?.trim();
-  if (!staffGroupId) return;
-
-  if (status === "PENDING_APPROVAL") {
-    const po = extra?.poId
-      ? await db.purchaseOrder.findUnique({
-          where: { id: extra.poId },
-          include: { items: { orderBy: { skuSnapshot: "asc" } } },
-        })
-      : null;
-
-    const poFlex = buildAutoPoStaffFlexMessage({
-      poNo: po?.poNo ?? extra?.poNo ?? "AUTO-PO",
-      orderNo: order.orderNo,
-      customerName: order.customerName,
-      customerPhone: order.customerPhone,
-      totalBaht: order.totalBaht,
-      items: (po?.items ?? []).map((it) => ({
-        sku: it.skuSnapshot,
-        name: it.productNameSnapshot,
-        qty: it.orderedQty,
-      })),
-      approveUrl: extra?.poId
-        ? `${baseUrl}/admin/purchase-orders/${extra.poId}`
-        : `${baseUrl}/admin/purchase-orders?status=PENDING_APPROVAL`,
-      ordersUrl: `${baseUrl}/admin/orders?q=${encodeURIComponent(order.orderNo)}`,
-    });
-    await pushLineMessage(staffGroupId, [poFlex]);
-    return;
+  if (staffGroupId) {
+    if (status === "PENDING_APPROVAL") {
+      tasks.push(
+        (async () => {
+          const po = extra?.poId
+            ? await db.purchaseOrder.findUnique({
+                where: { id: extra.poId },
+                include: { items: { orderBy: { skuSnapshot: "asc" } } },
+              })
+            : null;
+          const poFlex = buildAutoPoStaffFlexMessage({
+            poNo: po?.poNo ?? extra?.poNo ?? "AUTO-PO",
+            orderNo: order.orderNo,
+            customerName: order.customerName,
+            customerPhone: order.customerPhone,
+            totalBaht: order.totalBaht,
+            items: (po?.items ?? []).map((it) => ({
+              sku: it.skuSnapshot,
+              name: it.productNameSnapshot,
+              qty: it.orderedQty,
+            })),
+            approveUrl: extra?.poId
+              ? `${baseUrl}/admin/purchase-orders/${extra.poId}`
+              : `${baseUrl}/admin/purchase-orders?status=PENDING_APPROVAL`,
+            ordersUrl: `${baseUrl}/admin/orders?q=${encodeURIComponent(order.orderNo)}`,
+          });
+          await pushLineMessage(staffGroupId, [poFlex]);
+        })()
+      );
+    } else if (
+      status === "PENDING_PAYMENT" ||
+      status === "CONFIRMED" ||
+      status === "SLIP_SUBMITTED" ||
+      status === "PAID"
+    ) {
+      tasks.push(
+        pushLineMessage(staffGroupId, [
+          {
+            type: "text",
+            text: `[Steakboss] ออเดอร์ ${order.orderNo} (${ORDER_STATUS_LABELS[status]}) ยอด ฿${order.totalBaht.toLocaleString("th-TH")} — คุณ${order.customerName}`,
+          },
+        ])
+      );
+    }
   }
 
-  if (
-    status === "PENDING_PAYMENT" ||
-    status === "CONFIRMED" ||
-    status === "SLIP_SUBMITTED" ||
-    status === "PAID"
-  ) {
-    await pushLineMessage(staffGroupId, [
-      {
-        type: "text",
-        text: `[Steakboss] ออเดอร์ ${order.orderNo} (${ORDER_STATUS_LABELS[status]}) ยอด ฿${order.totalBaht.toLocaleString("th-TH")} — คุณ${order.customerName}`,
-      },
-    ]);
-  }
+  if (tasks.length > 0) await Promise.all(tasks);
 }
 
 export async function notifyStaffIfAutoPoOrderReady(params: {

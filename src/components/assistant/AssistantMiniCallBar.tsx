@@ -31,7 +31,7 @@ export function AssistantMiniCallBar(props: {
     props.status === "CONNECTING"
       ? "กำลังต่อสาย..."
       : props.status === "SUBMITTING"
-        ? "กำลังยืนยัน..."
+        ? "กำลังสร้างออเดอร์..."
         : props.talkMode === "PTT"
           ? props.isPttHolding
             ? "ปล่อยเพื่อให้ตอบ"

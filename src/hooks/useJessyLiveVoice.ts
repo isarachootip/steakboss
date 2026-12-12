@@ -184,7 +184,7 @@ export function useJessyLiveVoice() {
   );
 
   const { applySavedAddressManual, submitOrderManual } = useJessyLiveOrderActions({
-    sessionMetaRef, orderStateRef, setOrderState, setQuote, setCreatedOrder, setStatus, setError, endCall,
+    sessionMetaRef, orderStateRef, setOrderState, setQuote, setCreatedOrder, setStatus, setError, pushTranscript, endCall,
   });
 
   const refreshSession = useCallback(() => manualRefreshRef.current?.(), []);

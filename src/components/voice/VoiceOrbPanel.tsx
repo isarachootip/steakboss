@@ -28,7 +28,7 @@ const STATUS_META: Record<LiveVoiceStatus, { label: string; sub: string }> = {
     sub: "สามารถพูดแทรกหรือพิมพ์แก้ไขรายการได้ทันทีค่ะ",
   },
   SUBMITTING: {
-    label: "กำลังยืนยันคำสั่งซื้อ...",
+    label: "กำลังสร้างออเดอร์นะคะ กรุณารอสักครู่...",
     sub: "กำลังบันทึกออเดอร์และสร้าง QR พร้อมเพย์ให้ค่ะ",
   },
   ORDERED: {

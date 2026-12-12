@@ -1,12 +1,37 @@
+import type { Session } from "@google/genai";
 import type { MutableRefObject } from "react";
 import type { LiveVoiceOrderState } from "@/domain/jessy-live-config";
 import type { LiveTranscriptItem } from "@/domain/jessy-live-transcript";
 import type { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
 import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
-import type { ConnectedJessyLiveHandle } from "./jessy-live-connector";
 import type { LiveCreatedOrder, LiveQuoteSnapshot } from "./jessy-live-tools";
 import type { JessyLiveUsageTracker } from "./jessy-live-usage-tracker";
 import type { LiveVoiceStatus } from "./useJessyLiveVoice";
+
+export interface ConnectJessyLiveCallbacks {
+  getOrderState: () => LiveVoiceOrderState;
+  isOrderSubmitting?: () => boolean;
+  getCreatedOrder?: () => LiveCreatedOrder | null;
+  onSetupComplete: () => void;
+  onSpeakingChange: (speaking: boolean) => void;
+  onActivity: () => void;
+  onTranscript: (speaker: "USER" | "JESSY" | "SYSTEM", text: string) => void;
+  onTurnComplete: () => void;
+  onResponseProgress?: () => void;
+  onGoAway?: () => void;
+  onUsageMetadata?: (usage: unknown) => void;
+  onOutputCollapse?: () => void;
+  onStateChange: (next: LiveVoiceOrderState, quote: LiveQuoteSnapshot | null) => void;
+  onOrderSubmittingChange?: (submitting: boolean) => void;
+  onOrderCreated: (order: LiveCreatedOrder) => void;
+  onError: (message: string) => void;
+  onClosed: (reasonMessage: string | null, isFatal: boolean) => void;
+}
+
+export interface ConnectedJessyLiveHandle {
+  session: Session;
+  clearPendingCaptions: () => void;
+}
 
 export type LiveRecoveryReason = "collapse" | "goAway" | "watchdog" | "disconnect" | "manual";
 

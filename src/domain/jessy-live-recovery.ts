@@ -62,7 +62,7 @@ export function hasResumableLiveSession(
 function buildNextStepDirective(state: LiveVoiceOrderState): string {
   const missing = getMissingLiveOrderFields(state);
   if (missing.length === 0) {
-    return "ข้อมูลครบแล้ว เหลือแค่ทวนรายการและยอดสุทธิสั้นๆ 1 ประโยคแล้วถามยืนยันสั่งซื้อ (หรือเรียก submit_confirmed_order ทันทีถ้าลูกค้ายืนยันแล้ว)";
+    return 'ข้อมูลครบแล้ว เหลือแค่ทวนรายการและยอดสุทธิสั้นๆ 1 ประโยคแล้วถามยืนยันสั่งซื้อ (หากลูกค้ายืนยันแล้วให้เรียก submit_confirmed_order พร้อมพูดทันทีว่า "กำลังสร้างออเดอร์นะคะ กรุณารอสักครู่ค่ะ")';
   }
   const labels = missing.map((f) => MISSING_FIELD_LABEL[f]).join(", ");
   return `ข้อมูลที่ยังขาด: ${labels} — ถามรวบเฉพาะส่วนที่ยังขาดให้ตอบสั้นๆ จบไว ห้ามถามซ้ำข้อมูลที่มีแล้ว`;

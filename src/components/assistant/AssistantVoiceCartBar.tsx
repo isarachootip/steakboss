@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Loader2,
   MapPin,
   QrCode,
   ShoppingBag,
@@ -39,16 +40,28 @@ export function AssistantVoiceCartBar(props: {
 
   if (props.createdOrder) {
     return (
-      <div className="mx-3 mt-2.5 p-3 rounded-xl bg-emerald-950/70 border border-emerald-500/40 space-y-2 text-xs">
-        <div className="flex items-center gap-1.5 text-emerald-300 font-bold">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span className="truncate">เปิดออเดอร์ {props.createdOrder.orderNo} สำเร็จ!</span>
+      <div
+        key={props.createdOrder.orderNo}
+        className="mx-3 mt-2.5 p-3 rounded-xl bg-emerald-950/85 border border-emerald-400/60 space-y-2 text-xs sb-order-success-card"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-emerald-300 font-bold min-w-0">
+            <span className="relative flex h-2.5 w-2.5 shrink-0">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-85" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400" />
+            </span>
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span className="truncate">เปิดออเดอร์ {props.createdOrder.orderNo} สำเร็จ!</span>
+          </div>
+          <span className="shrink-0 px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 text-[10px] font-bold animate-pulse">
+            พร้อมชำระเงิน
+          </span>
         </div>
         <div className="flex flex-wrap gap-1.5">
           <Link
             href={`/orders/${encodeURIComponent(props.createdOrder.orderNo)}/pay`}
             onClick={props.onNavigateAway}
-            className="sb-btn px-3 py-1.5 text-xs font-bold"
+            className="sb-btn sb-qr-cta-flash px-3.5 py-1.5 text-xs font-bold"
           >
             <QrCode className="w-3.5 h-3.5" />
             <span>เปิด QR พร้อมเพย์</span>
@@ -61,6 +74,20 @@ export function AssistantVoiceCartBar(props: {
             ติดตามสถานะ
           </Link>
         </div>
+      </div>
+    );
+  }
+
+  if (props.isSubmitting) {
+    return (
+      <div className="mx-3 mt-2.5 p-3 rounded-xl bg-amber-950/50 border border-sb-gold/60 space-y-1 text-xs sb-order-submitting-card">
+        <div className="flex items-center gap-2 text-sb-gold2 font-bold">
+          <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+          <span>กำลังสร้างออเดอร์นะคะ กรุณารอสักครู่...</span>
+        </div>
+        <p className="text-[11px] text-sb-mute pl-6">
+          กำลังบันทึกคำสั่งซื้อและเตรียมปุ่ม QR พร้อมเพย์ให้ค่ะ
+        </p>
       </div>
     );
   }

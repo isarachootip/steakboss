@@ -3,51 +3,20 @@ import {
   buildJessyContextWindowCompressionConfig,
   buildJessyLiveToolDeclarations,
   buildJessyRealtimeInputConfig,
-  type LiveVoiceOrderState,
 } from "@/domain/jessy-live-config";
-import {
-  isFatalLiveCloseReason,
-  isPureForeignScriptNoise,
-} from "@/domain/jessy-live-recovery";
-import {
-  createOutputCollapseTracker,
-  sanitizeLiveTranscriptChunk,
-} from "@/domain/jessy-live-transcript";
+import { isFatalLiveCloseReason, isPureForeignScriptNoise } from "@/domain/jessy-live-recovery";
+import { createOutputCollapseTracker, sanitizeLiveTranscriptChunk } from "@/domain/jessy-live-transcript";
 import type { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
 import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
+import type { ConnectJessyLiveCallbacks, ConnectedJessyLiveHandle } from "./jessy-live-runner-types";
 import { fetchLiveVoiceSessionMeta, formatLiveCloseReason } from "./jessy-live-session-meta";
 import { createLiveToolDispatcher } from "./jessy-live-tool-dispatcher";
-import {
-  executeJessyLiveToolCall,
-  type LiveCreatedOrder,
-  type LiveQuoteSnapshot,
-} from "./jessy-live-tools";
+import { executeJessyLiveToolCall } from "./jessy-live-tools";
 
 export { fetchLiveVoiceSessionMeta, formatLiveCloseReason };
+export type { ConnectJessyLiveCallbacks, ConnectedJessyLiveHandle };
 
 const DEFAULT_GREETING_PROMPT = "เริ่มทักทายลูกค้าสั้นๆ เป็นภาษาไทยตอนนี้เลยค่ะ";
-
-export interface ConnectJessyLiveCallbacks {
-  getOrderState: () => LiveVoiceOrderState;
-  onSetupComplete: () => void;
-  onSpeakingChange: (speaking: boolean) => void;
-  onActivity: () => void;
-  onTranscript: (speaker: "USER" | "JESSY" | "SYSTEM", text: string) => void;
-  onTurnComplete: () => void;
-  onResponseProgress?: () => void;
-  onGoAway?: () => void;
-  onUsageMetadata?: (usage: unknown) => void;
-  onOutputCollapse?: () => void;
-  onStateChange: (next: LiveVoiceOrderState, quote: LiveQuoteSnapshot | null) => void;
-  onOrderCreated: (order: LiveCreatedOrder) => void;
-  onError: (message: string) => void;
-  onClosed: (reasonMessage: string | null, isFatal: boolean) => void;
-}
-
-export interface ConnectedJessyLiveHandle {
-  session: Session;
-  clearPendingCaptions: () => void;
-}
 
 export async function connectJessyLiveSession(params: {
   meta: LiveVoiceSessionResponse;
@@ -83,7 +52,10 @@ export async function connectJessyLiveSession(params: {
         call,
         sessionMeta: meta,
         currentState: callbacks.getOrderState(),
+        isOrderSubmitting: callbacks.isOrderSubmitting,
+        getCreatedOrder: callbacks.getCreatedOrder,
         onStateChange: callbacks.onStateChange,
+        onOrderSubmittingChange: callbacks.onOrderSubmittingChange,
         onOrderCreated: callbacks.onOrderCreated,
       }),
     sendToolResponse: (functionResponses) => {

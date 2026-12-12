@@ -112,7 +112,10 @@ export async function executeJessyLiveToolCall(params: {
   call: FunctionCall;
   sessionMeta: LiveVoiceSessionResponse;
   currentState: LiveVoiceOrderState;
+  isOrderSubmitting?: () => boolean;
+  getCreatedOrder?: () => LiveCreatedOrder | null;
   onStateChange: (next: LiveVoiceOrderState, quote: LiveQuoteSnapshot | null) => void;
+  onOrderSubmittingChange?: (submitting: boolean) => void;
   onOrderCreated: (order: LiveCreatedOrder) => void;
 }): Promise<Record<string, unknown>> {
   const { call, sessionMeta, currentState } = params;
@@ -129,7 +132,6 @@ export async function executeJessyLiveToolCall(params: {
   if (call.name === "update_cart_items") {
     const parsed = liveUpdateCartArgsSchema.safeParse(call.args);
     if (!parsed.success) return { ok: false, error: "รายการสินค้าไม่ถูกต้อง" };
-
     const nextItems = applyLiveItemOps(currentState.items, parsed.data.itemOps, validIds);
     const nextState: LiveVoiceOrderState = { ...currentState, items: nextItems };
     const quote = await fetchLiveOrderQuote(nextState);
@@ -139,10 +141,8 @@ export async function executeJessyLiveToolCall(params: {
       items: nextItems.map((i) => ({ productId: i.productId, name: nameMap.get(i.productId), quantity: i.quantity })),
       quote: quote
         ? {
-            pricingTier: quote.pricingTier,
-            subtotalBaht: quote.subtotalBaht,
-            shippingBaht: quote.shippingBaht,
-            totalBaht: quote.totalBaht,
+            pricingTier: quote.pricingTier, subtotalBaht: quote.subtotalBaht,
+            shippingBaht: quote.shippingBaht, totalBaht: quote.totalBaht,
             packsToWholesale: quote.packsToWholesale,
           }
         : null,
@@ -153,16 +153,13 @@ export async function executeJessyLiveToolCall(params: {
   if (call.name === "set_delivery_details") {
     const parsed = liveDeliveryArgsSchema.safeParse(call.args);
     if (!parsed.success) return { ok: false, error: "ข้อมูลจัดส่งไม่ถูกต้อง" };
-
     const nextState = applyLiveDeliveryDetails(currentState, parsed.data, sessionMeta.savedAddress);
     const quote = await fetchLiveOrderQuote(nextState);
     params.onStateChange(nextState, quote);
     return {
       ok: true,
-      deliveryMethod: nextState.deliveryMethod,
-      customerName: nextState.customerName,
-      customerPhone: nextState.customerPhone,
-      addressText: nextState.addressText,
+      deliveryMethod: nextState.deliveryMethod, customerName: nextState.customerName,
+      customerPhone: nextState.customerPhone, addressText: nextState.addressText,
       postalCode: nextState.postalCode,
       quote: quote ? { subtotalBaht: quote.subtotalBaht, shippingBaht: quote.shippingBaht, totalBaht: quote.totalBaht } : null,
       missingFields: getMissingLiveOrderFields(nextState),
@@ -174,16 +171,29 @@ export async function executeJessyLiveToolCall(params: {
     if (!parsed.success || !parsed.data.confirmedByCustomer) {
       return { ok: false, error: "ต้องให้ลูกค้ายืนยันก่อนส่งคำสั่งซื้อ" };
     }
-    const submitted = await submitLiveVoiceOrder({ state: currentState, channel: sessionMeta.channel });
-    if (!submitted.ok) return { ok: false, error: submitted.error };
-    params.onOrderCreated(submitted.order);
-    return {
-      ok: true,
-      orderNo: submitted.order.orderNo,
-      totalBaht: submitted.order.totalBaht,
-      status: submitted.order.status,
-      note: "สร้างออเดอร์จริงและส่ง QR พร้อมเพย์ให้เรียบร้อยแล้ว แจ้งเลขคำสั่งซื้อให้ลูกค้าได้เลย",
-    };
+    const existing = params.getCreatedOrder?.();
+    if (existing) {
+      return {
+        ok: true, orderNo: existing.orderNo, totalBaht: existing.totalBaht, status: existing.status,
+        note: "สร้างออเดอร์นี้เรียบร้อยแล้ว แจ้งเลขคำสั่งซื้อและชวนลูกค้ากดปุ่มเปิด QR พร้อมเพย์ด้านบนได้เลย",
+      };
+    }
+    if (params.isOrderSubmitting?.()) {
+      return { ok: true, inProgress: true, note: "กำลังสร้างออเดอร์อยู่แล้วค่ะ กรุณารอสักครู่" };
+    }
+    params.onOrderSubmittingChange?.(true);
+    try {
+      const submitted = await submitLiveVoiceOrder({ state: currentState, channel: sessionMeta.channel });
+      if (!submitted.ok) return { ok: false, error: submitted.error };
+      params.onOrderCreated(submitted.order);
+      return {
+        ok: true, orderNo: submitted.order.orderNo, totalBaht: submitted.order.totalBaht,
+        status: submitted.order.status,
+        note: "สร้างออเดอร์จริงและส่ง QR พร้อมเพย์ให้เรียบร้อยแล้ว แจ้งเลขคำสั่งซื้อและชวนลูกค้ากดปุ่มเปิด QR พร้อมเพย์ด้านบนได้เลย",
+      };
+    } finally {
+      params.onOrderSubmittingChange?.(false);
+    }
   }
 
   return { ok: false, error: `Unknown tool ${call.name ?? ""}` };

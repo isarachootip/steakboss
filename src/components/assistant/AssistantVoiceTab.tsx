@@ -21,7 +21,7 @@ const SHORT_STATUS: Record<LiveVoiceStatus, string> = {
   CONNECTING: "กำลังต่อสายหาน้อง Jessy...",
   LISTENING: "น้อง Jessy กำลังฟังอยู่ค่ะ...",
   SPEAKING: "น้อง Jessy กำลังพูด...",
-  SUBMITTING: "กำลังยืนยันคำสั่งซื้อ...",
+  SUBMITTING: "กำลังสร้างออเดอร์นะคะ กรุณารอสักครู่...",
   ORDERED: "เปิดออเดอร์เรียบร้อยแล้วค่ะ 🎉",
   ERROR: "การเชื่อมต่อไมค์ขัดข้อง",
 };

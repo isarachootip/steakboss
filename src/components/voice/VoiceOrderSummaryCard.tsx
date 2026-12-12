@@ -1,11 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { CheckCircle2, MapPin, QrCode, ShoppingBag } from "lucide-react";
-import {
-  getMissingLiveOrderFields,
-  type LiveVoiceOrderState,
-} from "@/domain/jessy-live-config";
+import { CheckCircle2, Loader2, MapPin, QrCode, ShoppingBag } from "lucide-react";
+import { getMissingLiveOrderFields, type LiveVoiceOrderState } from "@/domain/jessy-live-config";
 import type { LiveCreatedOrder, LiveQuoteSnapshot } from "@/hooks/jessy-live-tools";
 import { formatBaht } from "@/lib/format";
 import type { LiveCatalogItem, LiveSavedAddress } from "@/schemas/live-voice.schema";
@@ -27,10 +24,24 @@ export function VoiceOrderSummaryCard(props: {
   if (props.createdOrder) {
     const isApproval = props.createdOrder.status === "PENDING_APPROVAL";
     return (
-      <section className="sb-panel p-5 space-y-4 border border-emerald-500/40">
-        <div className="flex items-center gap-2 text-emerald-400 font-bold">
-          <CheckCircle2 className="w-5 h-5 shrink-0" />
-          <span>เปิดออเดอร์ {props.createdOrder.orderNo} สำเร็จแล้ว!</span>
+      <section
+        key={props.createdOrder.orderNo}
+        className="sb-panel p-5 space-y-4 border border-emerald-400/60 bg-emerald-950/40 sb-order-success-card"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-emerald-300 font-bold">
+            <span className="relative flex h-2.5 w-2.5 shrink-0">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-85" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400" />
+            </span>
+            <CheckCircle2 className="w-5 h-5 shrink-0" />
+            <span>เปิดออเดอร์ {props.createdOrder.orderNo} สำเร็จแล้ว!</span>
+          </div>
+          {!isApproval && (
+            <span className="shrink-0 px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 text-xs font-bold animate-pulse">
+              พร้อมชำระเงิน
+            </span>
+          )}
         </div>
         <p className="text-sm text-sb-mute">
           {isApproval
@@ -40,7 +51,7 @@ export function VoiceOrderSummaryCard(props: {
         <div className="flex flex-wrap gap-2">
           <Link
             href={`/orders/${encodeURIComponent(props.createdOrder.orderNo)}/pay`}
-            className="sb-btn px-4 py-2.5 text-sm font-bold"
+            className="sb-btn sb-qr-cta-flash px-4 py-2.5 text-sm font-bold"
           >
             <QrCode className="w-4 h-4" />
             <span>เปิดหน้า QR พร้อมเพย์ / แนบสลิป</span>
@@ -166,10 +177,10 @@ export function VoiceOrderSummaryCard(props: {
           type="button"
           onClick={props.onConfirmManual}
           disabled={props.isSubmitting}
-          className="w-full sb-btn justify-center py-3 text-sm font-bold disabled:opacity-60"
+          className={`w-full sb-btn justify-center py-3 text-sm font-bold disabled:opacity-80 ${props.isSubmitting ? "sb-order-submitting-card" : ""}`}
         >
-          <CheckCircle2 className="w-4 h-4" />
-          <span>{props.isSubmitting ? "กำลังสร้างออเดอร์..." : "ยืนยันสั่งซื้อและรับ QR พร้อมเพย์"}</span>
+          {props.isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+          <span>{props.isSubmitting ? "กำลังสร้างออเดอร์นะคะ กรุณารอสักครู่..." : "ยืนยันสั่งซื้อและรับ QR พร้อมเพย์"}</span>
         </button>
       )}
     </section>

@@ -1,3 +1,4 @@
+import { Behavior } from "@google/genai";
 import { describe, expect, it } from "vitest";
 import {
   applyLiveDeliveryDetails,
@@ -90,6 +91,24 @@ describe("Jessy Gemini Live Voice domain config & order reducer", () => {
       "set_delivery_details",
       "submit_confirmed_order",
     ]);
+
+    const submitTool = tools.find((t) => t.name === "submit_confirmed_order");
+    expect(submitTool?.behavior).toBe(Behavior.NON_BLOCKING);
+    for (const tool of tools.filter((t) => t.name !== "submit_confirmed_order")) {
+      expect(tool.behavior).not.toBe(Behavior.NON_BLOCKING);
+    }
+  });
+
+  it("instructs Jessy to immediately say waiting message while creating order", () => {
+    const prompt = buildJessyLiveSystemInstruction({
+      catalog: SAMPLE_CATALOG,
+      wholesaleMinPacks: 10,
+      bkkShipBaht: 60,
+      upcShipBaht: 120,
+      freeShipThreshold: 990,
+      savedAddress: null,
+    });
+    expect(prompt).toContain("กำลังสร้างออเดอร์นะคะ กรุณารอสักครู่ค่ะ");
   });
 
   it("includes products beyond index 60 (e.g., pork chop at index 70) and preorder/search guardrails", () => {
