@@ -24,6 +24,7 @@ export default async function OrderPaymentPage({
         totalBaht={detail.order.totalBaht}
         promptpayId={detail.promptpayId}
         promptpayName={detail.promptpayName}
+        paymentAccount={detail.paymentAccount}
         qrDataUrl={detail.qrDataUrl}
         hasLineLinked={detail.hasLineLinked}
         lineLoginEnabled={isLineLoginConfigured()}

@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import {
   isSlipAmountMatched,
-  isSlipReceiverMatched,
+  isSlipReceiverMatchedAny,
+  type ExpectedPromptPayReceiver,
   type SlipReceiverObserved,
 } from "@/domain/slip-verifier";
 import { verifySlipWithGeminiVision } from "./gemini-slip.adapter";
@@ -12,6 +13,7 @@ export interface SlipVerifyInput {
   expectedAmountBaht: number;
   expectedPromptPayId: string;
   expectedPromptPayName: string;
+  expectedReceivers?: ExpectedPromptPayReceiver[];
   transRef?: string;
   usageCtx?: ServerAiUsageContext;
 }
@@ -156,17 +158,18 @@ export async function verifySlipWithAdapter(
       };
     }
 
-    const receiverOk = isSlipReceiverMatched(parsed.receiver, {
-      promptpayId: input.expectedPromptPayId,
-      promptpayName: input.expectedPromptPayName,
-    });
+    const expectedReceivers =
+      input.expectedReceivers && input.expectedReceivers.length > 0
+        ? input.expectedReceivers
+        : [{ promptpayId: input.expectedPromptPayId, promptpayName: input.expectedPromptPayName }];
+    const receiverOk = isSlipReceiverMatchedAny(parsed.receiver, expectedReceivers);
     if (!receiverOk) {
       return {
         status: "REJECTED",
         provider,
         slipHash,
         transRef: parsed.transRef ?? input.transRef?.trim() ?? null,
-        reason: `บัญชีผู้รับในสลิปไม่ตรงกับพร้อมเพย์ร้าน (${input.expectedPromptPayId} · ${input.expectedPromptPayName})`,
+        reason: `บัญชีผู้รับในสลิปไม่ตรงกับบัญชีรับเงินของร้าน (${input.expectedPromptPayId} · ${input.expectedPromptPayName})`,
       };
     }
 

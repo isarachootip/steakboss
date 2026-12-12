@@ -6,8 +6,12 @@ import {
   type CustomerPaymentStatus,
   type CustomerType,
 } from "@/domain/quick-po";
+import type { PaymentAccountInfo } from "@/domain/payment-account";
 import type { CustomerSubmitPoSlipInput } from "@/schemas/quick-po.schema";
-import { getStoreSettings } from "./settings.service";
+import {
+  getActivePaymentAccount,
+  getSlipVerificationReceivers,
+} from "./payment-account.service";
 import { computeSlipHash, verifySlipWithAdapter } from "./adapters/slip.adapter";
 import type { PortalActor } from "./quick-po-supplier-portal.service";
 
@@ -33,6 +37,7 @@ export interface CustomerPaymentPortalDto {
   customerPaidAt: string | null;
   promptpayId: string;
   promptpayName: string;
+  paymentAccount: PaymentAccountInfo;
   qrDataUrl: string | null;
   items: Array<{
     id: string;
@@ -48,23 +53,26 @@ export interface CustomerPaymentPortalDto {
 export async function getCustomerPaymentPortalData(
   token: string
 ): Promise<CustomerPaymentPortalDto | null> {
-  const [po, settings] = await Promise.all([
+  const [po, paymentAccount] = await Promise.all([
     db.purchaseOrder.findUnique({
       where: { customerPaymentToken: token },
       include: { items: { orderBy: { id: "asc" } } },
     }),
-    getStoreSettings(),
+    getActivePaymentAccount(),
   ]);
   if (!po) return null;
 
   let qrDataUrl: string | null = null;
   if (
     canCustomerSubmitPoSlip(po.status, po.customerPaymentStatus) &&
-    settings.promptpayId &&
     po.customerTotalBaht > 0
   ) {
-    const payload = buildPromptPayPayload(settings.promptpayId, po.customerTotalBaht);
-    qrDataUrl = await QRCode.toDataURL(payload, { width: 280, margin: 1 });
+    if (paymentAccount.type === "PROMPTPAY" && paymentAccount.accountNumber) {
+      const payload = buildPromptPayPayload(paymentAccount.accountNumber, po.customerTotalBaht);
+      qrDataUrl = await QRCode.toDataURL(payload, { width: 280, margin: 1 });
+    } else if (paymentAccount.type === "BANK" && paymentAccount.qrImageUrl) {
+      qrDataUrl = paymentAccount.qrImageUrl;
+    }
   }
 
   return {
@@ -87,8 +95,9 @@ export async function getCustomerPaymentPortalData(
     customerSlipUrl: po.customerSlipUrl,
     customerSlipRejectReason: po.customerSlipRejectReason,
     customerPaidAt: po.customerPaidAt?.toISOString() ?? null,
-    promptpayId: settings.promptpayId,
-    promptpayName: settings.promptpayName,
+    promptpayId: paymentAccount.accountNumber,
+    promptpayName: paymentAccount.accountName,
+    paymentAccount,
     qrDataUrl,
     items: po.items.map((item) => ({
       id: item.id,
@@ -107,9 +116,10 @@ export async function submitCustomerPoSlipByToken(
   input: CustomerSubmitPoSlipInput,
   actor: PortalActor
 ) {
-  const [po, settings] = await Promise.all([
+  const [po, activeAccount, receivers] = await Promise.all([
     db.purchaseOrder.findUnique({ where: { customerPaymentToken: token } }),
-    getStoreSettings(),
+    getActivePaymentAccount(),
+    getSlipVerificationReceivers(),
   ]);
   if (!po) throw new Error("ไม่พบลิงก์ชำระเงินนี้");
   if (!canCustomerSubmitPoSlip(po.status, po.customerPaymentStatus)) {
@@ -128,8 +138,9 @@ export async function submitCustomerPoSlipByToken(
   const result = await verifySlipWithAdapter({
     slipBase64: input.slipBase64,
     expectedAmountBaht: po.customerTotalBaht,
-    expectedPromptPayId: settings.promptpayId,
-    expectedPromptPayName: settings.promptpayName,
+    expectedPromptPayId: activeAccount.accountNumber,
+    expectedPromptPayName: activeAccount.accountName,
+    expectedReceivers: receivers,
     transRef: input.transRef,
     usageCtx: { channel: "WEB", customerName: po.customerName || "ลูกค้า Quick PO", referenceLabel: po.poNo },
   });

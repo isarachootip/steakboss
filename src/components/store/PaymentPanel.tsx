@@ -5,7 +5,9 @@ import Link from "next/link";
 import { CheckCircle2, Clock, Copy } from "lucide-react";
 import { formatBaht, STATUS_BADGE_STYLE } from "@/lib/format";
 import { ORDER_STATUS_LABELS, isOrderStatus } from "@/domain/order";
+import type { PaymentAccountInfo } from "@/domain/payment-account";
 import { BackorderNotice } from "./BackorderNotice";
+import { PaymentAccountDisplayBox } from "./PaymentAccountDisplayBox";
 import { SlipUploadForm } from "./SlipUploadForm";
 
 interface PaymentOrderProps {
@@ -16,6 +18,7 @@ interface PaymentOrderProps {
   totalBaht: number;
   promptpayId: string;
   promptpayName: string;
+  paymentAccount?: PaymentAccountInfo;
   qrDataUrl: string | null;
   hasLineLinked?: boolean;
   lineLoginEnabled?: boolean;
@@ -112,19 +115,13 @@ export function PaymentPanel(props: PaymentOrderProps) {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="sb-panel text-center space-y-3">
-              <h2 className="font-display font-bold text-xl">สแกน QR พร้อมเพย์</h2>
-              <p className="text-xs text-sb-mute">
-                ยอดเงิน {formatBaht(props.totalBaht)} ถูกฝังใน QR Code แล้ว
-              </p>
-              {props.qrDataUrl && (
-                <div className="bg-white p-3 rounded-2xl inline-block">
-                  <img src={props.qrDataUrl} alt="PromptPay QR" className="w-56 h-56" />
-                </div>
-              )}
-              <p className="text-sm font-semibold">{props.promptpayName}</p>
-              <p className="text-xs text-sb-mute">พร้อมเพย์: {props.promptpayId}</p>
-            </div>
+            <PaymentAccountDisplayBox
+              totalBaht={props.totalBaht}
+              promptpayId={props.promptpayId}
+              promptpayName={props.promptpayName}
+              paymentAccount={props.paymentAccount}
+              qrDataUrl={props.qrDataUrl}
+            />
 
             <SlipUploadForm orderNo={props.orderNo} onStatusChange={setStatus} />
           </div>

@@ -5,6 +5,7 @@ import { CheckCircle2, Clock, Upload } from "lucide-react";
 import { formatBaht, formatDateTimeTH } from "@/lib/format";
 import { resizeSlipImageToDataUrl } from "@/lib/client-image-resize";
 import type { CustomerPaymentPortalDto } from "@/services/quick-po-customer-portal.service";
+import { PaymentAccountDisplayBox } from "@/components/store/PaymentAccountDisplayBox";
 
 export function CustomerPaymentPortal({
   token,
@@ -154,16 +155,14 @@ export function CustomerPaymentPortal({
           </section>
         ) : (
           <form onSubmit={onSubmitSlip} className="sb-panel space-y-4">
-            <h2 className="font-display font-bold text-base">สแกน QR PromptPay เพื่อชำระเงิน</h2>
-            {data.qrDataUrl && (
-              <div className="flex flex-col items-center gap-2 bg-white rounded-xl p-4 text-neutral-900">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={data.qrDataUrl} alt="PromptPay QR" className="w-56 h-56" />
-                <p className="text-sm font-bold">{data.promptpayName}</p>
-                <p className="text-xs text-neutral-600">พร้อมเพย์: {data.promptpayId}</p>
-                <p className="text-base font-extrabold text-pink-600">{formatBaht(data.customerTotalBaht)}</p>
-              </div>
-            )}
+            <PaymentAccountDisplayBox
+              totalBaht={data.customerTotalBaht}
+              promptpayId={data.promptpayId}
+              promptpayName={data.promptpayName}
+              paymentAccount={data.paymentAccount}
+              qrDataUrl={data.qrDataUrl}
+              compact
+            />
 
             {data.customerPaymentStatus === "SLIP_SUBMITTED" && (
               <div className="rounded-xl bg-amber-950/40 border border-amber-500/50 p-3 text-xs text-amber-200 flex items-center gap-2">

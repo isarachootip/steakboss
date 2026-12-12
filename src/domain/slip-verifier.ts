@@ -85,3 +85,11 @@ export function isSlipReceiverMatched(
     nameCandidates.some((cand) => matchesReceiverName(cand, expected.promptpayName));
   return nameMatched;
 }
+
+export function isSlipReceiverMatchedAny(
+  observed: SlipReceiverObserved,
+  expectedList: ExpectedPromptPayReceiver[]
+): boolean {
+  if (expectedList.length === 0) return false;
+  return expectedList.some((expected) => isSlipReceiverMatched(observed, expected));
+}

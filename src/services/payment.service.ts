@@ -2,13 +2,17 @@ import QRCode from "qrcode";
 import { db } from "@/lib/db";
 import { buildPromptPayPayload } from "@/domain/promptpay";
 import { getStoreSettings } from "./settings.service";
+import {
+  getActivePaymentAccount,
+  getSlipVerificationReceivers,
+} from "./payment-account.service";
 import { computeSlipHash, verifySlipWithAdapter } from "./adapters/slip.adapter";
 import { deductOrderStockInTx, notifyOrderStatus } from "./order-lifecycle.service";
 import type { z } from "zod";
 import type { reviewSlipSchema, submitSlipSchema } from "@/schemas/order.schema";
 
 export async function getOrderPaymentDetail(orderNo: string) {
-  const [order, settings] = await Promise.all([
+  const [order, settings, paymentAccount] = await Promise.all([
     db.order.findUnique({
       where: { orderNo },
       include: {
@@ -18,20 +22,26 @@ export async function getOrderPaymentDetail(orderNo: string) {
       },
     }),
     getStoreSettings(),
+    getActivePaymentAccount(),
   ]);
   if (!order) return null;
 
   let qrDataUrl: string | null = null;
   const allowQr = order.status !== "PENDING_APPROVAL" && order.status !== "CANCELLED";
-  if (order.paymentMethod === "PROMPTPAY" && settings.promptpayId && allowQr) {
-    const payload = buildPromptPayPayload(settings.promptpayId, order.totalBaht);
-    qrDataUrl = await QRCode.toDataURL(payload, { width: 280, margin: 1 });
+  if (order.paymentMethod === "PROMPTPAY" && allowQr) {
+    if (paymentAccount.type === "PROMPTPAY" && paymentAccount.accountNumber) {
+      const payload = buildPromptPayPayload(paymentAccount.accountNumber, order.totalBaht);
+      qrDataUrl = await QRCode.toDataURL(payload, { width: 280, margin: 1 });
+    } else if (paymentAccount.type === "BANK" && paymentAccount.qrImageUrl) {
+      qrDataUrl = paymentAccount.qrImageUrl;
+    }
   }
 
   return {
     order,
-    promptpayId: settings.promptpayId,
-    promptpayName: settings.promptpayName,
+    promptpayId: paymentAccount.accountNumber,
+    promptpayName: paymentAccount.accountName,
+    paymentAccount,
     qrDataUrl,
     hasLineLinked: Boolean(order.user?.lineUserId),
     lineOaUrl: settings.lineOaUrl,
@@ -42,9 +52,10 @@ export async function submitOrderSlip(
   orderNo: string,
   input: z.infer<typeof submitSlipSchema>
 ) {
-  const [order, settings] = await Promise.all([
+  const [order, activeAccount, receivers] = await Promise.all([
     db.order.findUnique({ where: { orderNo } }),
-    getStoreSettings(),
+    getActivePaymentAccount(),
+    getSlipVerificationReceivers(),
   ]);
   if (!order) throw new Error("ไม่พบคำสั่งซื้อนี้");
   if (order.paymentMethod !== "PROMPTPAY") {
@@ -71,8 +82,9 @@ export async function submitOrderSlip(
   const result = await verifySlipWithAdapter({
     slipBase64: input.slipBase64,
     expectedAmountBaht: order.totalBaht,
-    expectedPromptPayId: settings.promptpayId,
-    expectedPromptPayName: settings.promptpayName,
+    expectedPromptPayId: activeAccount.accountNumber,
+    expectedPromptPayName: activeAccount.accountName,
+    expectedReceivers: receivers,
     transRef: input.transRef,
     usageCtx: { channel: order.channel === "LINE" ? "LINE" : "WEB", userId: order.userId, customerName: order.customerName, referenceLabel: order.orderNo },
   });

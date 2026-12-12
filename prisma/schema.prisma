@@ -241,11 +241,29 @@ model StoreSetting {
   phone             String   @default("081-234-5678")
   lineId            String   @default("@steakboss")
   lineOaUrl         String   @default("https://line.me/R/ti/p/@steakboss")
-  promptpayId       String   @default("0932896292")
-  promptpayName     String   @default("วรัป เจริญโพธิ์")
+  promptpayId       String   @default("0636395619")
+  promptpayName     String   @default("อิศระ ชูทิพย์")
   facebookPage      String   @default("steakbossoriginal")
   unpaidExpireHours Int      @default(24)
   updatedAt         DateTime @updatedAt
+}
+
+model PaymentAccount {
+  id            String   @id @default(cuid())
+  type          String   @default("PROMPTPAY") // PROMPTPAY | BANK
+  label         String   @default("")
+  accountNumber String
+  accountName   String
+  bankName      String   @default("")
+  qrImageUrl    String   @default("")
+  isActive      Boolean  @default(false)
+  isEnabled     Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+  @@index([isEnabled, sortOrder])
 }
 
 model Order {

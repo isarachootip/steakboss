@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { db } from "@/lib/db";
 import { normalizePhone } from "@/domain/order";
+import { replacePaymentAccountsInTx } from "./payment-account-store";
 import {
   masterDataSnapshotSchema,
   type MasterDataSnapshot,
@@ -151,6 +152,7 @@ export async function importMasterDataSnapshot(
         create: { id: "default", ...snapshot.storeSetting },
       });
     }
+    await replacePaymentAccountsInTx(tx, snapshot.paymentAccounts);
     if (snapshot.landingContent) {
       await tx.landingContent.upsert({
         where: { id: "default" },

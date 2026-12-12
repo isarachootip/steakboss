@@ -1,7 +1,7 @@
 import { extractGeminiUsageMetadata } from "@/domain/ai-token-pricing";
 import {
   isSlipAmountMatched,
-  isSlipReceiverMatched,
+  isSlipReceiverMatchedAny,
 } from "@/domain/slip-verifier";
 import { recordServerAiUsage } from "../ai-usage-recorder.service";
 import type { SlipVerifyInput, SlipVerifyResult } from "./slip.adapter";
@@ -124,9 +124,13 @@ Extract exact numeric THB amount, receiver name (Thai/English), receiver PromptP
       };
     }
 
-    const receiverOk = isSlipReceiverMatched(
+    const expectedReceivers =
+      input.expectedReceivers && input.expectedReceivers.length > 0
+        ? input.expectedReceivers
+        : [{ promptpayId: input.expectedPromptPayId, promptpayName: input.expectedPromptPayName }];
+    const receiverOk = isSlipReceiverMatchedAny(
       { proxyValue: parsed.receiverAccount, displayName: parsed.receiver },
-      { promptpayId: input.expectedPromptPayId, promptpayName: input.expectedPromptPayName }
+      expectedReceivers
     );
     if (!receiverOk) {
       return {
@@ -134,7 +138,7 @@ Extract exact numeric THB amount, receiver name (Thai/English), receiver PromptP
         provider: "gemini",
         slipHash,
         transRef,
-        reason: `บัญชีผู้รับในสลิปไม่ตรงกับพร้อมเพย์ร้าน (${input.expectedPromptPayId} · ${input.expectedPromptPayName})`,
+        reason: `บัญชีผู้รับในสลิปไม่ตรงกับบัญชีรับเงินของร้าน (${input.expectedPromptPayId} · ${input.expectedPromptPayName})`,
       };
     }
 

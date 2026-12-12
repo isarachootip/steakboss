@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import type { PaymentAccountInfo } from "@/domain/payment-account";
 import type { AdminLineStatus } from "@/services/line-admin.service";
 import type { SystemResetSummary } from "@/services/system-reset.service";
 import { LineIntegrationCard } from "./LineIntegrationCard";
 import { MasterDataTransferCard } from "./MasterDataTransferCard";
+import { PaymentAccountsCard } from "./PaymentAccountsCard";
 import { SystemResetCard } from "./SystemResetCard";
 
 interface SettingsData {
@@ -34,6 +36,7 @@ interface CouponItem {
 
 export function SettingsManager({
   initialSettings,
+  initialPaymentAccounts,
   initialCoupons,
   initialLineStatus,
   initialResetSummary,
@@ -41,6 +44,7 @@ export function SettingsManager({
   isOwner,
 }: {
   initialSettings: SettingsData;
+  initialPaymentAccounts: PaymentAccountInfo[];
   initialCoupons: CouponItem[];
   initialLineStatus: AdminLineStatus;
   initialResetSummary: SystemResetSummary | null;
@@ -116,6 +120,18 @@ export function SettingsManager({
         }
       />
 
+      <PaymentAccountsCard
+        initialAccounts={initialPaymentAccounts}
+        isOwner={isOwner}
+        onActiveAccountChanged={(acc) =>
+          setSettings((prev) => ({
+            ...prev,
+            promptpayId: acc.accountNumber,
+            promptpayName: acc.accountName,
+          }))
+        }
+      />
+
       <form onSubmit={saveSettings} className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="sb-panel space-y-3">
           <h2 className="font-display font-bold text-lg">อัตราค่าจัดส่งรถเย็น (บาท)</h2>
@@ -127,12 +143,14 @@ export function SettingsManager({
         </div>
 
         <div className="sb-panel space-y-3">
-          <h2 className="font-display font-bold text-lg">ข้อมูลร้าน พร้อมเพย์ & LINE OA</h2>
+          <h2 className="font-display font-bold text-lg">ข้อมูลร้าน & LINE OA</h2>
           <label className="block text-sm">เบอร์โทรร้าน<input disabled={!isOwner} value={settings.phone} onChange={(e) => setSettings({ ...settings, phone: e.target.value })} className="sb-input mt-1" /></label>
           <label className="block text-sm">LINE ID<input disabled={!isOwner} value={settings.lineId} onChange={(e) => setSettings({ ...settings, lineId: e.target.value })} className="sb-input mt-1" /></label>
           <label className="block text-sm">ลิงก์ LINE OA<input disabled={!isOwner} value={settings.lineOaUrl} onChange={(e) => setSettings({ ...settings, lineOaUrl: e.target.value })} className="sb-input mt-1" /></label>
-          <label className="block text-sm">เลขพร้อมเพย์ (เบอร์ 10 หลัก หรือ Tax ID 13 หลัก)<input disabled={!isOwner} value={settings.promptpayId} onChange={(e) => setSettings({ ...settings, promptpayId: e.target.value })} className="sb-input mt-1" /></label>
-          <label className="block text-sm">ชื่อบัญชีพร้อมเพย์<input disabled={!isOwner} value={settings.promptpayName} onChange={(e) => setSettings({ ...settings, promptpayName: e.target.value })} className="sb-input mt-1" /></label>
+          <div className="rounded-xl bg-sb-panel2 border border-sb-line px-3.5 py-2.5 text-xs space-y-0.5">
+            <p className="text-sb-mute">บัญชีรับเงินหลักที่ใช้งานอยู่ (ปรับเปลี่ยนได้ในการ์ดด้านบน)</p>
+            <p className="font-semibold text-sb-ink">{settings.promptpayName} · <span className="font-mono">{settings.promptpayId}</span></p>
+          </div>
           {isOwner && <button type="submit" className="sb-btn w-full mt-2">บันทึกการตั้งค่า</button>}
         </div>
       </form>

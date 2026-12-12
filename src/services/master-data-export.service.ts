@@ -17,6 +17,7 @@ export async function exportMasterDataSnapshot(
     bundleItems,
     coupons,
     storeSetting,
+    paymentAccounts,
     landingContent,
     cookingGuides,
     heroSlides,
@@ -38,6 +39,7 @@ export async function exportMasterDataSnapshot(
     }),
     client.coupon.findMany({ orderBy: { createdAt: "asc" } }),
     client.storeSetting.findUnique({ where: { id: "default" } }),
+    client.paymentAccount.findMany({ orderBy: [{ isActive: "desc" }, { sortOrder: "asc" }] }),
     client.landingContent.findUnique({ where: { id: "default" } }),
     client.cookingGuide.findMany({ orderBy: { sortOrder: "asc" } }),
     client.heroSlide.findMany({ orderBy: { sortOrder: "asc" } }),
@@ -140,6 +142,7 @@ export async function exportMasterDataSnapshot(
       expiresAt: toIso(c.expiresAt),
     })),
     storeSetting,
+    paymentAccounts,
     landingContent,
     cookingGuides,
     heroSlides: heroSlides.map((h) => ({

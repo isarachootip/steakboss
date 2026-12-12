@@ -86,6 +86,18 @@ export const masterStoreSettingSchema = z.object({
   unpaidExpireHours: z.number().int(),
 });
 
+export const masterPaymentAccountSchema = z.object({
+  type: z.string().default("PROMPTPAY"),
+  label: z.string().default(""),
+  accountNumber: z.string().min(1),
+  accountName: z.string().min(1),
+  bankName: z.string().default(""),
+  qrImageUrl: z.string().default(""),
+  isActive: z.boolean().default(false),
+  isEnabled: z.boolean().default(true),
+  sortOrder: z.number().int().default(0),
+});
+
 export const masterLandingContentSchema = z.object({
   eyebrow: z.string(),
   headline: z.string(),
@@ -156,6 +168,7 @@ export const masterDataSnapshotSchema = z.object({
   bundleItems: z.array(masterBundleItemSchema).default([]),
   coupons: z.array(masterCouponSchema).default([]),
   storeSetting: masterStoreSettingSchema.nullable().optional(),
+  paymentAccounts: z.array(masterPaymentAccountSchema).default([]),
   landingContent: masterLandingContentSchema.nullable().optional(),
   cookingGuides: z.array(masterCookingGuideSchema).default([]),
   heroSlides: z.array(masterHeroSlideSchema).default([]),

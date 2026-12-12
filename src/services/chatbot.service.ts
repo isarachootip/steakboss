@@ -1,6 +1,8 @@
 import { db } from "@/lib/db";
 import { listCatalogProducts } from "./product.service";
 import { getStoreSettings } from "./settings.service";
+import { getActivePaymentAccount } from "./payment-account.service";
+import { buildPaymentInstructionText } from "@/domain/payment-account";
 import { listPublishedGuides } from "./content.service";
 import { lookupOrderForTracking } from "./order.service";
 import { resolveShippingZone, ZONE_LABELS } from "@/domain/shipping";
@@ -78,8 +80,9 @@ async function buildRuleReply(params: {
       });
       if (pendingReply) return pendingReply;
     }
+    const activeAccount = await getActivePaymentAccount();
     return {
-      text: `ร้านรองรับเฉพาะการโอนชำระผ่าน QR พร้อมเพย์ ${settings.promptpayId} (${settings.promptpayName}) เท่านั้นครับ (ไม่มีบริการเก็บเงินปลายทาง)\nหลังสั่งซื้อกรุณาสแกน QR ชำระเงินและแนบสลิปเพื่อตรวจสอบก่อนยืนยันออเดอร์ครับ`,
+      text: `ร้านรองรับการโอนชำระผ่าน${buildPaymentInstructionText(activeAccount)}ครับ (ไม่มีบริการเก็บเงินปลายทาง)\nหลังสั่งซื้อกรุณาโอนชำระและแนบสลิปเพื่อตรวจสอบก่อนยืนยันออเดอร์ครับ`,
     };
   }
   if (/เก็บ|แช่แข็ง|ฟรีซ/.test(s)) {

@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { ORDER_STATUS_LABELS, isOrderStatus } from "@/domain/order";
 import { formatBaht } from "@/lib/format";
-import { getStoreSettings } from "./settings.service";
+import { getActivePaymentAccount } from "./payment-account.service";
 import {
   buildPromptPayOrderFlexMessage,
   buildSteakbossQuickReply,
@@ -23,16 +23,27 @@ export async function buildPromptPayFlexForOrder(params: {
   totalBaht: number;
   includeQuickReply?: boolean;
 }): Promise<LineMessagePayload> {
-  const settings = await getStoreSettings();
+  const activeAccount = await getActivePaymentAccount();
   const baseUrl = resolvePublicHttpsBaseUrl();
   const encodedNo = encodeURIComponent(params.orderNo);
+
+  const qrImageUrl =
+    activeAccount.type === "PROMPTPAY"
+      ? `${baseUrl}/api/store/qr/${encodedNo}.png?a=${encodeURIComponent(activeAccount.id)}`
+      : activeAccount.qrImageUrl.startsWith("https://")
+        ? activeAccount.qrImageUrl
+        : activeAccount.qrImageUrl.startsWith("/")
+          ? `${baseUrl}${activeAccount.qrImageUrl}`
+          : "";
 
   return buildPromptPayOrderFlexMessage({
     orderNo: params.orderNo,
     totalBaht: params.totalBaht,
-    promptpayId: settings.promptpayId,
-    promptpayName: settings.promptpayName,
-    qrImageUrl: `${baseUrl}/api/store/qr/${encodedNo}.png`,
+    accountType: activeAccount.type,
+    bankName: activeAccount.bankName,
+    promptpayId: activeAccount.accountNumber,
+    promptpayName: activeAccount.accountName,
+    qrImageUrl,
     payUrl: `${baseUrl}/orders/${encodedNo}/pay`,
     trackUrl: `${baseUrl}/track?orderNo=${encodedNo}`,
     quickReply: params.includeQuickReply ? buildSteakbossQuickReply(baseUrl) : undefined,

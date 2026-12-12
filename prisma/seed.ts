@@ -131,16 +131,15 @@ async function main() {
   const existingSetting = await prisma.storeSetting.findUnique({
     where: { id: "default" },
   });
+  const existingAccountCount = await prisma.paymentAccount.count();
   const settingUpdate: Record<string, string> = {};
   if (existingSetting?.lineId === "@steakboss") {
     settingUpdate.lineId = "@831uzirg";
     settingUpdate.lineOaUrl = "https://line.me/R/ti/p/@831uzirg";
   }
-  if (existingSetting?.promptpayId === "0812345678") {
-    settingUpdate.promptpayId = "0932896292";
-  }
-  if (existingSetting?.promptpayName === "บจก. สเต็กบอสส์ต้นตำรับ") {
-    settingUpdate.promptpayName = "วรัป เจริญโพธิ์";
+  if (existingAccountCount === 0) {
+    settingUpdate.promptpayId = "0636395619";
+    settingUpdate.promptpayName = "อิศระ ชูทิพย์";
   }
   await prisma.storeSetting.upsert({
     where: { id: "default" },
@@ -150,10 +149,58 @@ async function main() {
       wholesaleMinPacks: 10,
       lineId: "@831uzirg",
       lineOaUrl: "https://line.me/R/ti/p/@831uzirg",
-      promptpayId: "0932896292",
-      promptpayName: "วรัป เจริญโพธิ์",
+      promptpayId: "0636395619",
+      promptpayName: "อิศระ ชูทิพย์",
     },
   });
+
+  if (existingAccountCount === 0) {
+    const seedAccounts = [
+      {
+        type: "PROMPTPAY",
+        label: "พร้อมเพย์ อิศระ ชูทิพย์",
+        accountNumber: "0636395619",
+        accountName: "อิศระ ชูทิพย์",
+        bankName: "",
+        qrImageUrl: "",
+        isActive: true,
+        isEnabled: true,
+        sortOrder: 0,
+      },
+      {
+        type: "PROMPTPAY",
+        label: "พร้อมเพย์ วรัป เจริญโพธิ์",
+        accountNumber: "0932896292",
+        accountName: "วรัป เจริญโพธิ์",
+        bankName: "",
+        qrImageUrl: "",
+        isActive: false,
+        isEnabled: true,
+        sortOrder: 1,
+      },
+    ];
+    const customId = existingSetting?.promptpayId?.trim() ?? "";
+    const customName = existingSetting?.promptpayName?.trim() ?? "";
+    if (
+      customId &&
+      !["0812345678", "0932896292", "0636395619"].includes(customId)
+    ) {
+      seedAccounts.push({
+        type: "PROMPTPAY",
+        label: customName ? `พร้อมเพย์ ${customName}` : "พร้อมเพย์เดิม",
+        accountNumber: customId,
+        accountName: customName || "บัญชีพร้อมเพย์",
+        bankName: "",
+        qrImageUrl: "",
+        isActive: false,
+        isEnabled: true,
+        sortOrder: 2,
+      });
+    }
+    for (const acc of seedAccounts) {
+      await prisma.paymentAccount.create({ data: acc });
+    }
+  }
 
   const { badges, ...landingRest } = DEFAULT_LANDING_CONTENT;
   await prisma.landingContent.upsert({

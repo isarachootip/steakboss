@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { listCatalogProducts } from "@/services/product.service";
 import { getStoreSettings, listCategories } from "@/services/settings.service";
+import { getActivePaymentAccount } from "@/services/payment-account.service";
 
 export async function GET() {
-  const [products, categories, settings] = await Promise.all([
+  const [products, categories, settings, activeAccount] = await Promise.all([
     listCatalogProducts(),
     listCategories(),
     getStoreSettings(),
+    getActivePaymentAccount(),
   ]);
 
   return NextResponse.json({
@@ -20,8 +22,9 @@ export async function GET() {
       phone: settings.phone,
       lineId: settings.lineId,
       lineOaUrl: settings.lineOaUrl,
-      promptpayId: settings.promptpayId,
-      promptpayName: settings.promptpayName,
+      promptpayId: activeAccount.accountNumber,
+      promptpayName: activeAccount.accountName,
+      paymentAccount: activeAccount,
       facebookPage: settings.facebookPage,
     },
   });

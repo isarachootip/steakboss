@@ -1,7 +1,7 @@
 import QRCode from "qrcode";
 import { db } from "@/lib/db";
 import { buildPromptPayPayload } from "@/domain/promptpay";
-import { getStoreSettings } from "@/services/settings.service";
+import { getActivePaymentAccount } from "@/services/payment-account.service";
 
 interface CachedQr {
   bytes: Uint8Array;
@@ -13,7 +13,7 @@ const MAX_CACHE = 400;
 const TTL_MS = 60 * 60 * 1000;
 
 export async function GET(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ orderNo: string }> }
 ) {
   const { orderNo: rawParam } = await context.params;
@@ -22,31 +22,46 @@ export async function GET(
     return new Response("Missing orderNo", { status: 400 });
   }
 
+  const [order, activeAccount] = await Promise.all([
+    db.order.findUnique({
+      where: { orderNo },
+      select: { totalBaht: true, paymentMethod: true },
+    }),
+    getActivePaymentAccount(),
+  ]);
+  if (!order) {
+    return new Response("QR not available", { status: 404 });
+  }
+
+  if (activeAccount.type === "BANK") {
+    if (activeAccount.qrImageUrl) {
+      const target = activeAccount.qrImageUrl.startsWith("http")
+        ? activeAccount.qrImageUrl
+        : new URL(activeAccount.qrImageUrl, req.url).toString();
+      return Response.redirect(target, 302);
+    }
+    return new Response("QR not available for bank transfer", { status: 404 });
+  }
+
+  if (!activeAccount.accountNumber) {
+    return new Response("QR not available", { status: 404 });
+  }
+
+  const cacheKey = `${orderNo}:${activeAccount.id}:${activeAccount.accountNumber}:${order.totalBaht}`;
   const now = Date.now();
-  const cached = qrCache.get(orderNo);
+  const cached = qrCache.get(cacheKey);
   if (cached && now < cached.expiresAt) {
     return new Response(Buffer.from(cached.bytes), {
       status: 200,
       headers: {
         "Content-Type": "image/png",
         "Content-Length": String(cached.bytes.byteLength),
-        "Cache-Control": "public, max-age=3600",
+        "Cache-Control": "public, max-age=300",
       },
     });
   }
 
-  const [order, settings] = await Promise.all([
-    db.order.findUnique({
-      where: { orderNo },
-      select: { totalBaht: true, paymentMethod: true },
-    }),
-    getStoreSettings(),
-  ]);
-  if (!order || !settings.promptpayId) {
-    return new Response("QR not available", { status: 404 });
-  }
-
-  const payload = buildPromptPayPayload(settings.promptpayId, order.totalBaht);
+  const payload = buildPromptPayPayload(activeAccount.accountNumber, order.totalBaht);
   const pngBuffer = await QRCode.toBuffer(payload, {
     type: "png",
     width: 420,
@@ -58,14 +73,14 @@ export async function GET(
     const oldest = qrCache.keys().next().value;
     if (oldest) qrCache.delete(oldest);
   }
-  qrCache.set(orderNo, { bytes, expiresAt: now + TTL_MS });
+  qrCache.set(cacheKey, { bytes, expiresAt: now + TTL_MS });
 
   return new Response(Buffer.from(bytes), {
     status: 200,
     headers: {
       "Content-Type": "image/png",
       "Content-Length": String(bytes.byteLength),
-      "Cache-Control": "public, max-age=3600",
+      "Cache-Control": "public, max-age=300",
     },
   });
 }

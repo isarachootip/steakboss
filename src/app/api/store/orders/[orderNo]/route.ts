@@ -34,6 +34,7 @@ export async function GET(
     },
     promptpayId: detail.promptpayId,
     promptpayName: detail.promptpayName,
+    paymentAccount: detail.paymentAccount,
     qrDataUrl: detail.qrDataUrl,
   });
 }

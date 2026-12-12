@@ -117,6 +117,8 @@ export function buildOrderFlexMessage(params: {
 export function buildPromptPayOrderFlexMessage(params: {
   orderNo: string;
   totalBaht: number;
+  accountType?: "PROMPTPAY" | "BANK";
+  bankName?: string;
   promptpayId: string;
   promptpayName: string;
   qrImageUrl: string;
@@ -125,6 +127,25 @@ export function buildPromptPayOrderFlexMessage(params: {
   quickReply?: LineQuickReply;
 }): LineFlexBubble {
   const isHttpsQr = params.qrImageUrl.startsWith("https://");
+  const isBank = params.accountType === "BANK";
+  const headerLabel = isBank
+    ? "STEAKBOSS DC · รอชำระเงิน (โอนบัญชีธนาคาร)"
+    : "STEAKBOSS DC · รอชำระเงิน (QR พร้อมเพย์)";
+  const accountLines = isBank
+    ? [
+        ...(params.bankName?.trim()
+          ? [{ type: "text", text: `ธนาคาร: ${params.bankName.trim()}`, size: "sm", weight: "bold" }]
+          : []),
+        { type: "text", text: `เลขบัญชี: ${params.promptpayId}`, size: "sm" },
+        { type: "text", text: `ชื่อบัญชี: ${params.promptpayName}`, size: "sm", color: "#444444" },
+      ]
+    : [
+        { type: "text", text: `พร้อมเพย์: ${params.promptpayId}`, size: "sm" },
+        { type: "text", text: `ชื่อบัญชี: ${params.promptpayName}`, size: "sm", color: "#444444" },
+      ];
+  const noteText = isBank
+    ? "โอนชำระเข้าบัญชีด้านบนแล้วส่งรูปสลิปเข้ามาในแชทนี้ได้เลยนะคะ น้อง Jessy จะตรวจสอบสลิปก่อนยืนยันออเดอร์และตัดสต็อกให้ค่ะ"
+    : "สแกน QR ชำระเงินแล้วส่งรูปสลิปเข้ามาในแชทนี้ได้เลยนะคะ น้อง Jessy จะตรวจสอบสลิปก่อนยืนยันออเดอร์และตัดสต็อกให้ค่ะ";
   return {
     type: "flex",
     altText: `รอชำระเงิน ${params.orderNo} ยอด ฿${params.totalBaht.toLocaleString("th-TH")}`,
@@ -136,21 +157,12 @@ export function buildPromptPayOrderFlexMessage(params: {
         layout: "vertical",
         backgroundColor: "#0b0a09",
         contents: [
-          { type: "text", text: "STEAKBOSS DC · รอชำระเงิน (QR พร้อมเพย์)", color: "#d4af37", weight: "bold", size: "xs" },
+          { type: "text", text: headerLabel, color: "#d4af37", weight: "bold", size: "xs" },
           { type: "text", text: `ยอดโอน ฿${params.totalBaht.toLocaleString("th-TH")}`, color: "#f8f3e8", weight: "bold", size: "xl" },
         ],
       },
       ...(isHttpsQr
-        ? {
-            hero: {
-              type: "image",
-              url: params.qrImageUrl,
-              size: "full",
-              aspectRatio: "1:1",
-              aspectMode: "fit",
-              backgroundColor: "#ffffff",
-            },
-          }
+        ? { hero: { type: "image", url: params.qrImageUrl, size: "full", aspectRatio: "1:1", aspectMode: "fit", backgroundColor: "#ffffff" } }
         : {}),
       body: {
         type: "box",
@@ -159,16 +171,8 @@ export function buildPromptPayOrderFlexMessage(params: {
         contents: [
           { type: "text", text: "สถานะ: รอชำระเงิน (ยังไม่ยืนยันออเดอร์)", weight: "bold", size: "xs", color: "#b45309", wrap: true },
           { type: "text", text: `เลขคำสั่งซื้อ: ${params.orderNo}`, weight: "bold", size: "sm" },
-          { type: "text", text: `พร้อมเพย์: ${params.promptpayId}`, size: "sm" },
-          { type: "text", text: `ชื่อบัญชี: ${params.promptpayName}`, size: "sm", color: "#444444" },
-          {
-            type: "text",
-            text: "สแกน QR ชำระเงินแล้วส่งรูปสลิปเข้ามาในแชทนี้ได้เลยนะคะ น้อง Jessy จะตรวจสอบสลิปก่อนยืนยันออเดอร์และตัดสต็อกให้ค่ะ",
-            wrap: true,
-            size: "xs",
-            color: "#15803d",
-            margin: "md",
-          },
+          ...accountLines,
+          { type: "text", text: noteText, wrap: true, size: "xs", color: "#15803d", margin: "md" },
         ],
       },
       footer: {
@@ -176,17 +180,8 @@ export function buildPromptPayOrderFlexMessage(params: {
         layout: "vertical",
         spacing: "sm",
         contents: [
-          {
-            type: "button",
-            style: "primary",
-            color: "#c99e2e",
-            action: { type: "uri", label: "เปิดหน้า QR / แนบสลิป", uri: params.payUrl },
-          },
-          {
-            type: "button",
-            style: "secondary",
-            action: { type: "uri", label: "ติดตามคำสั่งซื้อ", uri: params.trackUrl },
-          },
+          { type: "button", style: "primary", color: "#c99e2e", action: { type: "uri", label: isBank ? "ดูเลขบัญชี / แนบสลิป" : "เปิดหน้า QR / แนบสลิป", uri: params.payUrl } },
+          { type: "button", style: "secondary", action: { type: "uri", label: "ติดตามคำสั่งซื้อ", uri: params.trackUrl } },
         ],
       },
     },
