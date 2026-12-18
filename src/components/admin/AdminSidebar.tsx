@@ -7,6 +7,7 @@ import {
   Package,
   ClipboardList,
   BookOpen,
+  Megaphone,
   ShoppingCart,
   Users,
   MessageSquare,
@@ -28,6 +29,12 @@ const NAV_ITEMS: readonly NavItem[] = [
   { href: "/admin", label: "ภาพรวม", icon: LayoutDashboard },
   { href: "/admin/products", label: "สินค้า & สต็อก", icon: Package },
   { href: "/admin/purchase-orders", label: "สั่งซื้อ & รับเข้า (PO)", icon: ClipboardList },
+  {
+    href: "/admin/promotions",
+    label: "โปรโมชัน (Campaigns)",
+    icon: Megaphone,
+    roles: ["OWNER", "ADMIN"],
+  },
   {
     href: "/admin/content",
     label: "เนื้อหา & วิธีปรุง",

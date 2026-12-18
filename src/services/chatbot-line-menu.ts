@@ -1,5 +1,7 @@
 import { db } from "@/lib/db";
+import { buildLineFlexCarouselMessage } from "@/domain/line-promotion-builder";
 import { listCatalogProducts } from "./product.service";
+import { listPublicPromotions } from "./promotion.service";
 import { getStoreSettings } from "./settings.service";
 import { formatBaht } from "@/lib/format";
 import {
@@ -40,13 +42,14 @@ export async function buildLineMenuFlexIfMatched(
   }
 
   if (PROMO_REGEX.test(clean)) {
-    const [settings, coupons] = await Promise.all([
+    const [settings, coupons, campaigns] = await Promise.all([
       getStoreSettings(),
       db.coupon.findMany({
         where: { isActive: true },
         orderBy: { createdAt: "desc" },
         take: 3,
       }),
+      listPublicPromotions(),
     ]);
     const couponLines = coupons.map((c) => {
       const desc =
@@ -58,17 +61,35 @@ export async function buildLineMenuFlexIfMatched(
       const minText = c.minSubtotal > 0 ? ` (ขั้นต่ำ ${formatBaht(c.minSubtotal)})` : "";
       return `• โค้ด ${c.code}: ${desc}${minText}`;
     });
+    const campaignLines = campaigns.slice(0, 3).map((p) => `• 🔥 ${p.title}`);
     const promoText = [
       "🎁 โปรโมชั่น SteakBoss ปัจจุบันจากน้อง Jessy ค่ะ:",
+      ...campaignLines,
       `• สั่งคละครบ ${settings.wholesaleMinPacks} แพ็ค รับราคาส่งอัตโนมัติ`,
       `• ซื้อครบ ${formatBaht(settings.freeShipThreshold)} ส่งรถเย็นฟรี!`,
       ...couponLines,
-      `กดเลือกเมนูหรือส่งเสียงสั่งกับน้อง Jessy ได้เลยนะคะ 👇`,
+      `ดูโปรทั้งหมด: ${baseUrl}/promotions 👇`,
     ].join("\n");
-    return {
-      text: promoText,
-      flexMessages: [{ type: "text", text: promoText, quickReply }],
-    };
+
+    const flexMessages: LineMessagePayload[] = [
+      { type: "text", text: promoText, quickReply },
+    ];
+    if (campaigns.length > 0 && baseUrl.startsWith("https://")) {
+      const built = buildLineFlexCarouselMessage(
+        campaigns.slice(0, 10),
+        baseUrl,
+        "โปรโมชันพิเศษ SteakBoss"
+      );
+      if (built.ok && built.message.type === "flex") {
+        flexMessages.push({
+          type: "flex",
+          altText: built.message.altText,
+          contents: built.message.contents as unknown as Record<string, unknown>,
+          quickReply,
+        });
+      }
+    }
+    return { text: promoText, flexMessages };
   }
 
   if (!MENU_TRIGGER_REGEX.test(clean)) return null;

@@ -69,6 +69,9 @@ model Product {
   platedImgUrl       String
   packImgUrl         String
   wideImgUrl         String?
+  promotionPriceBaht Float?
+  promotionStart     DateTime?
+  promotionEnd       DateTime?
   sortOrder          Int             @default(0)
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
@@ -79,6 +82,7 @@ model Product {
   orderItems         OrderItem[]
   purchaseOrderItems PurchaseOrderItem[]
   goodsReceiptItems  GoodsReceiptItem[]
+  promotionItems     PromotionItem[]
 }
 
 model BundleItem {
@@ -310,7 +314,7 @@ model OrderItem {
   orderId       String
   productId     String
   productName   String
-  appliedTier   String  @default("RETAIL") // RETAIL | WHOLESALE | BULK
+  appliedTier   String  @default("RETAIL") // RETAIL | PROMO | WHOLESALE | BULK
   unitPriceBaht Float
   unitCostBaht  Float   @default(0)
   quantity      Int
@@ -505,4 +509,44 @@ model AiUsageEvent {
   @@index([createdAt])
   @@index([sessionId, createdAt])
   @@index([feature, createdAt])
+}
+
+model Promotion {
+  id           String          @id @default(cuid())
+  title        String
+  subtitle     String?
+  badgeText    String?
+  bannerTitle  String?
+  description  String?
+  footerText   String?
+  lineOrderUrl String?
+  imageUrl     String
+  actionLabel  String          @default("คลิก")
+  actionUrl    String?
+  startDate    DateTime?
+  endDate      DateTime?
+  isActive     Boolean         @default(true)
+  archivedAt   DateTime?
+  sortOrder    Int             @default(0)
+  items        PromotionItem[]
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([isActive, sortOrder])
+  @@index([archivedAt])
+}
+
+model PromotionItem {
+  id             String    @id @default(cuid())
+  promotionId    String
+  productId      String
+  promoPriceBaht Float
+  sortOrder      Int       @default(0)
+  createdAt      DateTime  @default(now())
+  promotion      Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  product        Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([promotionId, productId])
+  @@index([promotionId, sortOrder])
+  @@index([productId])
 }

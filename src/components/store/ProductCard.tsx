@@ -10,10 +10,13 @@ export function ProductCard({ product }: { product: EnrichedProduct }) {
   const [showPack, setShowPack] = useState(false);
   const { addItem, qualifiesWholesale } = useCart();
   const soldOut = product.availableStock <= 0;
-  const activePrice =
-    qualifiesWholesale && product.wholesalePriceBaht > 0
-      ? product.wholesalePriceBaht
-      : product.priceBaht;
+  let activePrice = product.priceBaht;
+  if (product.isOnPromotion && product.activePromoPriceBaht !== null && product.activePromoPriceBaht < activePrice) {
+    activePrice = product.activePromoPriceBaht;
+  }
+  if (qualifiesWholesale && product.wholesalePriceBaht > 0 && product.wholesalePriceBaht < activePrice) {
+    activePrice = product.wholesalePriceBaht;
+  }
 
   return (
     <article className="bg-sb-panel border border-sb-line rounded-2xl overflow-hidden flex flex-col transition hover:-translate-y-1 hover:border-sb-gold/50">
@@ -28,6 +31,11 @@ export function ProductCard({ product }: { product: EnrichedProduct }) {
         </Link>
 
         <div className="absolute top-7 left-2.5 flex flex-wrap gap-1.5">
+          {product.isOnPromotion && (
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-display font-bold bg-red-600 text-white">
+              โปรพิเศษ
+            </span>
+          )}
           {product.isNew && (
             <span className="px-2.5 py-0.5 rounded-full text-xs font-display font-bold bg-sb-pink text-[#1a1205]">
               ใหม่
@@ -112,6 +120,7 @@ export function ProductCard({ product }: { product: EnrichedProduct }) {
               slug: product.slug,
               name: product.name,
               priceBaht: product.priceBaht,
+              promoPriceBaht: product.activePromoPriceBaht,
               wholesalePriceBaht: product.wholesalePriceBaht,
               bulkPriceBaht: product.bulkPriceBaht,
               bulkMinQty: product.bulkMinQty,

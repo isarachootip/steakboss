@@ -8,6 +8,7 @@ import {
   evaluateCoupon,
   type CouponType,
 } from "@/domain/pricing";
+import { resolveCampaignProductPricing } from "@/domain/campaign-pricing";
 import { calculateShippingQuote } from "@/domain/shipping";
 import { getStoreSettings } from "./settings.service";
 import type { z } from "zod";
@@ -38,11 +39,26 @@ export async function quoteCart(
   input: z.infer<typeof quoteRequestSchema>,
   options?: { isWholesaleRole?: boolean }
 ) {
-  const [products, settings] = await Promise.all([
+  const promoIds = [
+    ...new Set(
+      input.items
+        .map((i) => i.promotionId?.trim())
+        .filter((id): id is string => Boolean(id))
+    ),
+  ];
+
+  const [products, settings, campaigns] = await Promise.all([
     loadProductsForCart(input.items.map((i) => i.productId)),
     getStoreSettings(),
+    promoIds.length > 0
+      ? db.promotion.findMany({
+          where: { id: { in: promoIds } },
+          include: { items: { select: { productId: true, promoPriceBaht: true } } },
+        })
+      : Promise.resolve([]),
   ]);
   const prodMap = new Map(products.map((p) => [p.id, p]));
+  const campaignMap = new Map(campaigns.map((c) => [c.id, c]));
 
   const pricingInputs = input.items.map((line) => {
     const product = prodMap.get(line.productId);
@@ -53,10 +69,13 @@ export async function quoteCart(
     ) {
       throw new Error(`สินค้า "${product.name}" ปิดการขายชั่วคราว`);
     }
+    const campaign = line.promotionId ? campaignMap.get(line.promotionId) : null;
+    const promoPricing = resolveCampaignProductPricing(product, campaign);
     return {
       productId: product.id,
       quantity: line.quantity,
       priceBaht: product.priceBaht,
+      promoPriceBaht: promoPricing.promoPriceBaht,
       wholesalePriceBaht: product.wholesalePriceBaht,
       bulkPriceBaht: product.bulkPriceBaht,
       bulkMinQty: product.bulkMinQty,

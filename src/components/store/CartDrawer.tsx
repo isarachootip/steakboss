@@ -85,7 +85,7 @@ export function CartDrawer({ freeShipThreshold }: { freeShipThreshold: number })
                       )}
                       {tier !== "RETAIL" && (
                         <span className="px-1.5 py-0.2 rounded bg-sb-pink/20 text-sb-pink2 text-[10px] font-bold">
-                          {tier === "BULK" ? "โปรยกลัง" : "ราคาส่ง"}
+                          {tier === "BULK" ? "โปรยกลัง" : tier === "PROMO" ? "โปรโมชัน" : "ราคาส่ง"}
                         </span>
                       )}
                       <span>· {item.weightGrams}g</span>

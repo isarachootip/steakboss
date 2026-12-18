@@ -3,6 +3,8 @@ export interface CartItem {
   slug: string;
   name: string;
   priceBaht: number;
+  promoPriceBaht?: number | null;
+  promotionId?: string;
   wholesalePriceBaht: number;
   bulkPriceBaht: number | null;
   bulkMinQty: number;
@@ -17,6 +19,8 @@ export interface AddCartItemInput {
   slug: string;
   name: string;
   priceBaht: number;
+  promoPriceBaht?: number | null;
+  promotionId?: string;
   wholesalePriceBaht?: number;
   bulkPriceBaht?: number | null;
   bulkMinQty?: number;
@@ -30,6 +34,7 @@ export interface CatalogActiveItem {
   slug: string;
   name: string;
   priceBaht: number;
+  activePromoPriceBaht?: number | null;
   wholesalePriceBaht: number;
   bulkPriceBaht: number | null;
   bulkMinQty: number;
@@ -68,6 +73,9 @@ export function reconcileCartWithActiveCatalog(
       slug: live.slug,
       name: live.name,
       priceBaht: live.priceBaht,
+      promoPriceBaht: item.promotionId
+        ? item.promoPriceBaht ?? live.activePromoPriceBaht ?? null
+        : live.activePromoPriceBaht ?? null,
       wholesalePriceBaht: live.wholesalePriceBaht,
       bulkPriceBaht: live.bulkPriceBaht,
       bulkMinQty: live.bulkMinQty,

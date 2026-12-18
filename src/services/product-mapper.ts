@@ -1,5 +1,6 @@
 import type { db } from "@/lib/db";
 import { computeAvailableStock, computeBundleSavings } from "@/domain/inventory";
+import { resolveProductPromoPricing } from "@/domain/campaign-pricing";
 
 export const PRODUCT_INCLUDE = {
   category: true,
@@ -48,6 +49,11 @@ export interface EnrichedProduct {
   platedImgUrl: string;
   packImgUrl: string;
   wideImgUrl: string | null;
+  promotionPriceBaht: number | null;
+  promotionStart: string | null;
+  promotionEnd: string | null;
+  activePromoPriceBaht: number | null;
+  isOnPromotion: boolean;
   sortOrder: number;
   components: Array<{
     childProductId: string;
@@ -65,7 +71,8 @@ type RawProduct = Awaited<
 
 export function enrichProduct(
   p: RawProduct,
-  includeCost: boolean
+  includeCost: boolean,
+  now: Date = new Date()
 ): EnrichedProduct {
   const comps = p.bundleComponents.map((b) => ({
     childProductId: b.childProductId,
@@ -88,6 +95,16 @@ export function enrichProduct(
   const bundleSavingsBaht = p.isBundle
     ? computeBundleSavings(p.priceBaht, comps)
     : 0;
+
+  const promoPricing = resolveProductPromoPricing(
+    {
+      priceBaht: p.priceBaht,
+      promotionPriceBaht: p.promotionPriceBaht,
+      promotionStart: p.promotionStart,
+      promotionEnd: p.promotionEnd,
+    },
+    now
+  );
 
   return {
     id: p.id,
@@ -118,6 +135,11 @@ export function enrichProduct(
     platedImgUrl: p.platedImgUrl,
     packImgUrl: p.packImgUrl,
     wideImgUrl: p.wideImgUrl,
+    promotionPriceBaht: p.promotionPriceBaht ?? null,
+    promotionStart: p.promotionStart ? p.promotionStart.toISOString() : null,
+    promotionEnd: p.promotionEnd ? p.promotionEnd.toISOString() : null,
+    activePromoPriceBaht: promoPricing.promoPriceBaht,
+    isOnPromotion: promoPricing.isOnPromotion,
     sortOrder: p.sortOrder,
     components: comps.map(({ childIsActive: _, ...rest }) => rest),
   };

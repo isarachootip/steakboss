@@ -23,6 +23,9 @@ export function StoreHeader() {
           <Link href="/#new" className="px-3 py-2 rounded-full hover:bg-sb-panel2">
             สินค้าใหม่
           </Link>
+          <Link href="/promotions" className="px-3 py-2 rounded-full text-sb-orange hover:bg-sb-panel2">
+            โปรโมชัน
+          </Link>
           <Link href="/#menu" className="px-3 py-2 rounded-full hover:bg-sb-panel2">
             เมนูทั้งหมด
           </Link>
@@ -61,6 +64,7 @@ export function StoreHeader() {
       </div>
 
       <div className="flex md:hidden gap-1.5 overflow-x-auto no-scrollbar px-3 pb-2 text-xs font-semibold">
+        <Link href="/promotions" className="shrink-0 px-3 py-1.5 rounded-full bg-sb-orange/20 text-sb-orange">โปรโมชัน</Link>
         <Link href="/#menu" className="shrink-0 px-3 py-1.5 rounded-full bg-sb-panel2">เมนู</Link>
         <Link href="/#cook" className="shrink-0 px-3 py-1.5 rounded-full bg-sb-panel2">วิธีปรุง</Link>
         <Link href="/guides" className="shrink-0 px-3 py-1.5 rounded-full bg-sb-panel2">คู่มือหม้อทอด</Link>

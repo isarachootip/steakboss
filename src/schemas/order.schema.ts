@@ -3,6 +3,7 @@ import { z } from "zod";
 export const cartLineSchema = z.object({
   productId: z.string().min(1),
   quantity: z.number().int().min(1).max(100),
+  promotionId: z.string().trim().min(1).max(80).optional(),
 });
 
 export const quoteRequestSchema = z.object({

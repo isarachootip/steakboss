@@ -66,7 +66,7 @@ export function CheckoutForm() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+            items: items.map((i) => ({ productId: i.productId, quantity: i.quantity, ...(i.promotionId ? { promotionId: i.promotionId } : {}) })),
             deliveryMethod, postalCode, paymentMethod: "PROMPTPAY", couponCode,
           }),
         });
@@ -88,7 +88,7 @@ export function CheckoutForm() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+          items: items.map((i) => ({ productId: i.productId, quantity: i.quantity, ...(i.promotionId ? { promotionId: i.promotionId } : {}) })),
           customerName: name, customerPhone: phone, customerEmail: email,
           deliveryMethod, addressText, postalCode, paymentMethod: "PROMPTPAY", couponCode, note, channel: orderChannel,
         }),

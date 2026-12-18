@@ -1,7 +1,7 @@
 import { fromSatang, multiplyBaht, roundBaht, toSatang } from "./money";
 
 export type CouponType = "FIXED" | "PERCENT" | "FREE_SHIP";
-export type PricingTier = "RETAIL" | "WHOLESALE" | "BULK";
+export type PricingTier = "RETAIL" | "PROMO" | "WHOLESALE" | "BULK";
 
 export interface CouponRecord {
   code: string;
@@ -25,6 +25,7 @@ export interface CartPriceLineInput {
   productId: string;
   quantity: number;
   priceBaht: number;
+  promoPriceBaht?: number | null;
   wholesalePriceBaht: number;
   bulkPriceBaht: number | null;
   bulkMinQty: number;
@@ -69,6 +70,7 @@ export function evaluateCartPricing(
   let retailSubtotalSatang = 0;
   let hasBulkLine = false;
   let hasWholesaleLine = false;
+  let hasPromoLine = false;
 
   const lines: ResolvedCartPriceLine[] = items.map((item) => {
     const qty = Math.max(0, item.quantity);
@@ -76,6 +78,15 @@ export function evaluateCartPricing(
     let bestUnit = retailUnit;
     let appliedTier: PricingTier = "RETAIL";
 
+    if (
+      item.promoPriceBaht !== undefined &&
+      item.promoPriceBaht !== null &&
+      item.promoPriceBaht >= 0 &&
+      item.promoPriceBaht < bestUnit
+    ) {
+      bestUnit = roundBaht(item.promoPriceBaht);
+      appliedTier = "PROMO";
+    }
     if (qualifiesWholesale && item.wholesalePriceBaht > 0 && item.wholesalePriceBaht < bestUnit) {
       bestUnit = roundBaht(item.wholesalePriceBaht);
       appliedTier = "WHOLESALE";
@@ -93,6 +104,7 @@ export function evaluateCartPricing(
 
     if (appliedTier === "BULK") hasBulkLine = true;
     if (appliedTier === "WHOLESALE") hasWholesaleLine = true;
+    if (appliedTier === "PROMO") hasPromoLine = true;
 
     const lineTotalBaht = multiplyBaht(bestUnit, qty);
     const retailLineTotalBaht = multiplyBaht(retailUnit, qty);
@@ -111,7 +123,13 @@ export function evaluateCartPricing(
   });
 
   const pricingTier: PricingTier =
-    qualifiesWholesale || hasWholesaleLine ? "WHOLESALE" : hasBulkLine ? "BULK" : "RETAIL";
+    qualifiesWholesale || hasWholesaleLine
+      ? "WHOLESALE"
+      : hasBulkLine
+        ? "BULK"
+        : hasPromoLine
+          ? "PROMO"
+          : "RETAIL";
 
   return {
     pricingTier,

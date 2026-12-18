@@ -3,18 +3,25 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Minus, Plus, Snowflake, ShieldCheck } from "lucide-react";
+import type { AppliedPromotionSummary } from "@/domain/campaign-pricing";
 import type { EnrichedProduct } from "@/services/product.service";
 import { useCart } from "./CartProvider";
 import { formatBaht } from "@/lib/format";
 import { multiplyBaht } from "@/domain/money";
 import { ProductGallery } from "./ProductGallery";
+import { ProductRelatedSection } from "./ProductRelatedSection";
+import { PromotionPriceBadge } from "./promotions/PromotionPriceBadge";
 
 export function ProductDetailView({
   product,
   related,
+  promoPriceBaht = null,
+  appliedPromotion = null,
 }: {
   product: EnrichedProduct;
   related: EnrichedProduct[];
+  promoPriceBaht?: number | null;
+  appliedPromotion?: AppliedPromotionSummary | null;
 }) {
   const gallery = [
     { label: "จานปรุงสุก", src: product.platedImgUrl },
@@ -24,10 +31,14 @@ export function ProductDetailView({
   const [qty, setQty] = useState(1);
   const { addItem, setDrawerOpen, qualifiesWholesale, wholesaleMinPacks } = useCart();
   const soldOut = product.availableStock <= 0;
+  const effectivePromo = promoPriceBaht ?? product.activePromoPriceBaht;
 
   let previewUnit = product.priceBaht;
+  if (effectivePromo !== null && effectivePromo >= 0 && effectivePromo < previewUnit) {
+    previewUnit = effectivePromo;
+  }
   if ((qualifiesWholesale || (wholesaleMinPacks > 0 && qty >= wholesaleMinPacks)) && product.wholesalePriceBaht > 0) {
-    previewUnit = product.wholesalePriceBaht;
+    previewUnit = Math.min(previewUnit, product.wholesalePriceBaht);
   }
   if (product.bulkPriceBaht !== null && product.bulkMinQty > 0 && qty >= product.bulkMinQty) {
     previewUnit = Math.min(previewUnit, product.bulkPriceBaht);
@@ -64,6 +75,11 @@ export function ProductDetailView({
           </div>
 
           <div>
+            {appliedPromotion && (
+              <div className="mb-2">
+                <PromotionPriceBadge title={appliedPromotion.title} status={appliedPromotion.status} />
+              </div>
+            )}
             <h1 className="font-display font-extrabold text-3xl sm:text-4xl">{product.name}</h1>
             <p className="text-sb-mute mt-1">
               {product.subtitle} · น้ำหนักรวม {product.weightGrams} กรัม · แช่แข็ง -18°C
@@ -114,9 +130,12 @@ export function ProductDetailView({
           )}
 
           <div className="flex items-baseline gap-3">
-            <span className="font-display font-extrabold text-4xl">
+            <span className="font-display font-extrabold text-4xl text-sb-ink">
               {formatBaht(previewUnit)}
             </span>
+            {previewUnit < product.priceBaht && (
+              <span className="text-lg text-sb-mute line-through">{formatBaht(product.priceBaht)}</span>
+            )}
             <span className={`text-sm ${soldOut || qty > product.availableStock ? "text-fuchsia-300 font-semibold" : "text-sb-mute"}`}>
               {soldOut
                 ? "พรีออเดอร์ / สั่งผลิตตามออเดอร์ (รอแอดมินยืนยัน)"
@@ -145,6 +164,8 @@ export function ProductDetailView({
                     slug: product.slug,
                     name: product.name,
                     priceBaht: product.priceBaht,
+                    promoPriceBaht: effectivePromo,
+                    promotionId: appliedPromotion?.id,
                     wholesalePriceBaht: product.wholesalePriceBaht,
                     bulkPriceBaht: product.bulkPriceBaht,
                     bulkMinQty: product.bulkMinQty,
@@ -177,23 +198,7 @@ export function ProductDetailView({
         </div>
       </div>
 
-      {related.length > 0 && (
-        <section className="space-y-4">
-          <h2 className="font-display font-bold text-2xl">เมนูแนะนำสั่งคู่กัน</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-            {related.map((p) => (
-              <Link key={p.id} href={`/products/${p.slug}`} className="sb-panel p-3 flex items-center gap-3 hover:border-sb-pink transition">
-                <img src={p.platedImgUrl} alt={p.name} className="w-16 h-16 rounded-xl object-cover object-top" />
-                <div className="min-w-0">
-                  <p className="font-display font-bold text-sm truncate">{p.name}</p>
-                  <p className="text-xs text-sb-mute">{p.weightGrams}g · ส่ง {formatBaht(p.wholesalePriceBaht)}</p>
-                  <p className="font-display font-bold text-sb-pink2">{formatBaht(p.priceBaht)}</p>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
+      <ProductRelatedSection related={related} />
     </div>
   );
 }
