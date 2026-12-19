@@ -6,6 +6,7 @@ import {
   mapVoiceItemsToCartInputs,
   resolveAssistantAutoOpenTab,
   resolvePanelCloseAction,
+  resolveVoiceMicOrbState,
   shouldHideAssistantWidget,
   stripAssistantQueryParam,
 } from "@/domain/assistant-widget-policy";
@@ -188,5 +189,21 @@ describe("assistant-widget-policy", () => {
       label: "🎙️ โทรคุยกับน้อง Jessy",
       uri: `https://steakdd.tamadee.online/liff?next=${encodeURIComponent(ASSISTANT_VOICE_ROUTE)}&openExternalBrowser=1`,
     });
+  });
+
+  it("classifies microphone orb visual state accurately before and during calls", () => {
+    expect(resolveVoiceMicOrbState("IDLE", false)).toBe("DISCONNECTED");
+    expect(resolveVoiceMicOrbState("IDLE", true)).toBe("DISCONNECTED");
+    expect(resolveVoiceMicOrbState("ORDERED", false)).toBe("DISCONNECTED");
+    expect(resolveVoiceMicOrbState("ERROR", false)).toBe("DISCONNECTED");
+
+    expect(resolveVoiceMicOrbState("CONNECTING", false)).toBe("BUSY");
+    expect(resolveVoiceMicOrbState("SUBMITTING", false)).toBe("BUSY");
+
+    expect(resolveVoiceMicOrbState("SPEAKING", false)).toBe("SPEAKING");
+    expect(resolveVoiceMicOrbState("SPEAKING", true)).toBe("SPEAKING");
+
+    expect(resolveVoiceMicOrbState("LISTENING", false)).toBe("LISTENING");
+    expect(resolveVoiceMicOrbState("LISTENING", true)).toBe("MUTED");
   });
 });

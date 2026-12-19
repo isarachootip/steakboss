@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ExternalLink, Loader2, MessageCircle, Mic, MicOff, RefreshCw, Volume2 } from "lucide-react";
+import { ExternalLink, MessageCircle, RefreshCw } from "lucide-react";
 import {
   buildExternalVoiceBrowserUrl,
   mapVoiceItemsToCartInputs,
 } from "@/domain/assistant-widget-policy";
 import { useCart } from "@/components/store/CartProvider";
 import { useVoiceAssistant } from "@/components/voice/VoiceAssistantProvider";
+import { VoiceMicOrb } from "@/components/voice/VoiceMicOrb";
 import type { LiveVoiceStatus } from "@/hooks/useJessyLiveVoice";
 import { AssistantVoiceCartBar } from "./AssistantVoiceCartBar";
 import { AssistantVoiceDock } from "./AssistantVoiceDock";
@@ -80,25 +81,7 @@ export function AssistantVoiceTab({
       />
 
       <div className="px-3.5 pt-3 pb-2 flex items-center gap-3 border-b border-sb-line/60">
-        <div
-          className={`w-14 h-14 rounded-full shrink-0 grid place-items-center transition-transform duration-150 ${
-            voice.status === "SPEAKING"
-              ? "bg-gradient-to-br from-amber-400 via-sb-pink to-rose-600 shadow-[0_0_24px_rgba(244,114,182,0.45)] scale-105"
-              : isActive && !voice.isMuted
-                ? "bg-gradient-to-br from-emerald-500 to-teal-700 shadow-[0_0_20px_rgba(16,185,129,0.4)]"
-                : "bg-sb-panel2 border border-sb-line"
-          }`}
-        >
-          {voice.status === "CONNECTING" || voice.status === "SUBMITTING" ? (
-            <Loader2 className="w-6 h-6 text-white animate-spin" />
-          ) : voice.status === "SPEAKING" ? (
-            <Volume2 className="w-6 h-6 text-white animate-pulse" />
-          ) : voice.isMuted ? (
-            <MicOff className="w-6 h-6 text-white/80" />
-          ) : (
-            <Mic className="w-6 h-6 text-white" />
-          )}
-        </div>
+        <VoiceMicOrb status={voice.status} isMuted={voice.isMuted} size="sm" />
 
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center justify-between gap-2">

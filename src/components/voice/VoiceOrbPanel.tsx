@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ExternalLink, Loader2, Mic, MicOff, RefreshCw, Volume2 } from "lucide-react";
+import { ExternalLink, RefreshCw } from "lucide-react";
 import type { LiveTalkMode, LiveVoiceStatus } from "@/hooks/useJessyLiveVoice";
+import { VoiceMicOrb } from "./VoiceMicOrb";
 
 function formatClock(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60);
@@ -85,26 +86,12 @@ export function VoiceOrbPanel(props: {
   return (
     <section className="sb-panel p-4 space-y-3">
       <div className="flex items-center gap-3.5">
-        <div
-          className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full shrink-0 grid place-items-center transition-transform duration-150 ${
-            props.status === "SPEAKING"
-              ? "bg-gradient-to-br from-amber-400 via-sb-pink to-rose-600 shadow-[0_0_28px_rgba(244,114,182,0.45)]"
-              : isActive && !props.isMuted
-                ? "bg-gradient-to-br from-emerald-500 to-teal-700 shadow-[0_0_24px_rgba(16,185,129,0.4)]"
-                : "bg-sb-panel2 border border-sb-line"
-          }`}
-          style={{ transform: `scale(${scale.toFixed(3)})` }}
-        >
-          {props.status === "CONNECTING" || props.status === "SUBMITTING" ? (
-            <Loader2 className="w-7 h-7 text-white animate-spin" />
-          ) : props.status === "SPEAKING" ? (
-            <Volume2 className="w-7 h-7 text-white animate-pulse" />
-          ) : props.isMuted ? (
-            <MicOff className="w-7 h-7 text-white/80" />
-          ) : (
-            <Mic className="w-7 h-7 text-white" />
-          )}
-        </div>
+        <VoiceMicOrb
+          status={props.status}
+          isMuted={props.isMuted}
+          size="md"
+          scale={scale}
+        />
 
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center justify-between gap-2">

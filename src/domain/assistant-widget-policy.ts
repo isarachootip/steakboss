@@ -38,6 +38,23 @@ export function resolvePanelCloseAction(voiceStatus: LiveVoiceStatus): "CLOSE" |
   return isVoiceCallActive(voiceStatus) ? "MINIMIZE" : "CLOSE";
 }
 
+export type VoiceMicOrbState =
+  | "DISCONNECTED"
+  | "BUSY"
+  | "SPEAKING"
+  | "LISTENING"
+  | "MUTED";
+
+export function resolveVoiceMicOrbState(
+  status: LiveVoiceStatus,
+  isMuted: boolean
+): VoiceMicOrbState {
+  if (status === "CONNECTING" || status === "SUBMITTING") return "BUSY";
+  if (status === "SPEAKING") return "SPEAKING";
+  if (status === "LISTENING") return isMuted ? "MUTED" : "LISTENING";
+  return "DISCONNECTED";
+}
+
 export function resolveAssistantAutoOpenTab(
   search: string | URLSearchParams
 ): AssistantPanelTab | null {
