@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  ASSISTANT_VOICE_ROUTE,
+  buildExternalVoiceBrowserUrl,
   isVoiceCallActive,
   mapVoiceItemsToCartInputs,
+  resolveAssistantAutoOpenTab,
   resolvePanelCloseAction,
   shouldHideAssistantWidget,
+  stripAssistantQueryParam,
 } from "@/domain/assistant-widget-policy";
+import { buildSteakbossQuickReply } from "@/services/adapters/line-flex";
 import type { LiveCatalogItem } from "@/schemas/live-voice.schema";
 
 const SAMPLE_CATALOG: LiveCatalogItem[] = [
@@ -147,5 +152,41 @@ describe("assistant-widget-policy", () => {
         },
       },
     ]);
+  });
+
+  it("resolves assistant auto-open query parameter for voice and chat tabs", () => {
+    expect(resolveAssistantAutoOpenTab("?assistant=voice")).toBe("VOICE");
+    expect(resolveAssistantAutoOpenTab("?foo=1&assistant=VOICE")).toBe("VOICE");
+    expect(resolveAssistantAutoOpenTab(new URLSearchParams("assistant=chat"))).toBe("CHAT");
+    expect(resolveAssistantAutoOpenTab("?assistant=unknown")).toBeNull();
+    expect(resolveAssistantAutoOpenTab("")).toBeNull();
+  });
+
+  it("strips only the assistant query param while preserving other params and hash", () => {
+    expect(stripAssistantQueryParam("/", "assistant=voice", "")).toBe("/");
+    expect(
+      stripAssistantQueryParam("/", "assistant=voice&openExternalBrowser=1", "#menu")
+    ).toBe("/?openExternalBrowser=1#menu");
+    expect(stripAssistantQueryParam("/products/ribeye", "ref=line&assistant=chat", "")).toBe(
+      "/products/ribeye?ref=line"
+    );
+  });
+
+  it("builds external browser URL preserving assistant=voice and openExternalBrowser=1", () => {
+    expect(buildExternalVoiceBrowserUrl("https://steakdd.tamadee.online/?ref=line")).toBe(
+      "https://steakdd.tamadee.online/?ref=line&assistant=voice&openExternalBrowser=1"
+    );
+  });
+
+  it("points LINE quick reply voice button directly to the storefront voice widget route", () => {
+    const quickReply = buildSteakbossQuickReply("https://steakdd.tamadee.online/");
+    const voiceItem = quickReply.items.find(
+      (item) => item.action.type === "uri" && item.action.label.includes("Jessy")
+    );
+    expect(voiceItem?.action).toEqual({
+      type: "uri",
+      label: "🎙️ โทรคุยกับน้อง Jessy",
+      uri: `https://steakdd.tamadee.online/liff?next=${encodeURIComponent(ASSISTANT_VOICE_ROUTE)}&openExternalBrowser=1`,
+    });
   });
 });

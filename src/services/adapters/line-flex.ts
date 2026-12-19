@@ -1,3 +1,5 @@
+import { ASSISTANT_VOICE_ROUTE } from "@/domain/assistant-widget-policy";
+
 export interface LineQuickReplyItem {
   type: "action";
   action:
@@ -29,7 +31,14 @@ export function buildSteakbossQuickReply(baseUrl: string): LineQuickReply {
   const cleanBase = baseUrl.replace(/\/$/, "");
   return {
     items: [
-      { type: "action", action: { type: "uri", label: "🎙️ โทรคุยกับน้อง Jessy", uri: `${cleanBase}/liff?next=/voice&openExternalBrowser=1` } },
+      {
+        type: "action",
+        action: {
+          type: "uri",
+          label: "🎙️ โทรคุยกับน้อง Jessy",
+          uri: `${cleanBase}/liff?next=${encodeURIComponent(ASSISTANT_VOICE_ROUTE)}&openExternalBrowser=1`,
+        },
+      },
       { type: "action", action: { type: "message", label: "🥩 ดูเมนูสเต๊ก", text: "ดูเมนู" } },
       { type: "action", action: { type: "uri", label: "🛒 สั่งซื้อเลย", uri: `${cleanBase}/liff` } },
       { type: "action", action: { type: "message", label: "🚚 ค่าขนส่ง", text: "ค่าขนส่ง" } },

@@ -1,7 +1,10 @@
+import type { AssistantPanelTab } from "@/domain/assistant-fab-state";
 import type { LiveVoiceOrderItem } from "@/domain/jessy-live-order-state";
 import type { LiveVoiceStatus } from "@/hooks/useJessyLiveVoice";
 import type { AddCartItemInput } from "@/lib/cart-sync";
 import type { LiveCatalogItem } from "@/schemas/live-voice.schema";
+
+export const ASSISTANT_VOICE_ROUTE = "/?assistant=voice";
 
 const ACTIVE_VOICE_STATUSES: ReadonlySet<LiveVoiceStatus> = new Set<LiveVoiceStatus>([
   "CONNECTING",
@@ -33,6 +36,34 @@ export function shouldHideAssistantWidget(params: {
 
 export function resolvePanelCloseAction(voiceStatus: LiveVoiceStatus): "CLOSE" | "MINIMIZE" {
   return isVoiceCallActive(voiceStatus) ? "MINIMIZE" : "CLOSE";
+}
+
+export function resolveAssistantAutoOpenTab(
+  search: string | URLSearchParams
+): AssistantPanelTab | null {
+  const params = typeof search === "string" ? new URLSearchParams(search) : search;
+  const raw = params.get("assistant")?.trim().toLowerCase();
+  if (raw === "voice") return "VOICE";
+  if (raw === "chat") return "CHAT";
+  return null;
+}
+
+export function stripAssistantQueryParam(
+  pathname: string,
+  search: string,
+  hash = ""
+): string {
+  const params = new URLSearchParams(search);
+  params.delete("assistant");
+  const nextQuery = params.toString();
+  return `${pathname}${nextQuery ? `?${nextQuery}` : ""}${hash}`;
+}
+
+export function buildExternalVoiceBrowserUrl(currentHref: string): string {
+  const url = new URL(currentHref);
+  url.searchParams.set("assistant", "voice");
+  url.searchParams.set("openExternalBrowser", "1");
+  return url.toString();
 }
 
 export interface VoiceCartTransferItem {

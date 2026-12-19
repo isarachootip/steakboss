@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 import { usePathname } from "next/navigation";
 import { MessageCircle, Mic, Minus, X } from "lucide-react";
 import type { AssistantPanelTab } from "@/domain/assistant-fab-state";
@@ -13,6 +13,7 @@ import { useCart } from "@/components/store/CartProvider";
 import { useVoiceAssistant } from "@/components/voice/VoiceAssistantProvider";
 import { AssistantChatTab } from "./AssistantChatTab";
 import { AssistantMiniCallBar } from "./AssistantMiniCallBar";
+import { AssistantQueryAutoOpener } from "./AssistantQueryAutoOpener";
 import { AssistantVoiceFab } from "./AssistantVoiceFab";
 import { AssistantVoiceTab } from "./AssistantVoiceTab";
 
@@ -22,6 +23,10 @@ export function AssistantWidget({ lineOaUrl }: { lineOaUrl: string }) {
   const voice = useVoiceAssistant();
   const [panelOpen, setPanelOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<AssistantPanelTab>("VOICE");
+  const handleAutoOpen = useCallback((tab: AssistantPanelTab) => {
+    setActiveTab(tab);
+    setPanelOpen(true);
+  }, []);
 
   const hidden = shouldHideAssistantWidget({
     pathname,
@@ -40,6 +45,9 @@ export function AssistantWidget({ lineOaUrl }: { lineOaUrl: string }) {
 
   return (
     <>
+      <Suspense fallback={null}>
+        <AssistantQueryAutoOpener onAutoOpen={handleAutoOpen} />
+      </Suspense>
       <div className="fixed right-3 sm:right-5 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-40 flex items-center justify-end gap-2 max-w-[calc(100vw-1.5rem)]">
         {showMiniBar && (
           <AssistantMiniCallBar

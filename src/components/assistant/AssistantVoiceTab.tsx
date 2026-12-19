@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { ExternalLink, Loader2, MessageCircle, Mic, MicOff, RefreshCw, Volume2 } from "lucide-react";
-import { mapVoiceItemsToCartInputs } from "@/domain/assistant-widget-policy";
+import {
+  buildExternalVoiceBrowserUrl,
+  mapVoiceItemsToCartInputs,
+} from "@/domain/assistant-widget-policy";
 import { useCart } from "@/components/store/CartProvider";
 import { useVoiceAssistant } from "@/components/voice/VoiceAssistantProvider";
 import type { LiveVoiceStatus } from "@/hooks/useJessyLiveVoice";
@@ -42,9 +45,7 @@ export function AssistantVoiceTab({
 
   useEffect(() => {
     setIsLineIab(/\bLine\//i.test(navigator.userAgent));
-    const url = new URL(window.location.href);
-    url.searchParams.set("openExternalBrowser", "1");
-    setExternalUrl(url.toString());
+    setExternalUrl(buildExternalVoiceBrowserUrl(window.location.href));
   }, []);
 
   const isActive = voice.status === "LISTENING" || voice.status === "SPEAKING";
