@@ -13,6 +13,10 @@ describe("auth security utilities", () => {
     const sysadminHash = hashPassword("Oil10041969*");
     expect(verifyPassword("Oil10041969*", sysadminHash)).toBe(true);
     expect(verifyPassword("Oil10041969", sysadminHash)).toBe(false);
+
+    const isaraHash = hashPassword("Aom17102544*");
+    expect(verifyPassword("Aom17102544*", isaraHash)).toBe(true);
+    expect(verifyPassword("Aom17102544", isaraHash)).toBe(false);
   });
 
   it("accepts both bare staff username (sysadmin) and full email in staff login schema", () => {
@@ -34,6 +38,16 @@ describe("auth security utilities", () => {
     expect(fullEmail.success).toBe(true);
     if (fullEmail.success) {
       expect(fullEmail.data.email).toBe("sysadmin@steakboss.local");
+    }
+
+    const gmailSysadmin = loginRequestSchema.safeParse({
+      mode: "staff",
+      email: "  IsaraChootip@Gmail.com ",
+      password: "Aom17102544*",
+    });
+    expect(gmailSysadmin.success).toBe(true);
+    if (gmailSysadmin.success) {
+      expect(gmailSysadmin.data.email).toBe("isarachootip@gmail.com");
     }
 
     const invalidIdentifier = loginRequestSchema.safeParse({

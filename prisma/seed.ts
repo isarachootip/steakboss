@@ -282,6 +282,12 @@ async function main() {
       pass: process.env.SYSADMIN_PASSWORD?.trim() || "Oil10041969*",
     },
     {
+      email: "isarachootip@gmail.com",
+      name: "ผู้ดูแลระบบ (Sysadmin - Isara)",
+      role: "OWNER",
+      pass: process.env.ISARA_SYSADMIN_PASSWORD?.trim() || "Aom17102544*",
+    },
+    {
       email: "owner@steakboss.local",
       name: "เจ้าของร้าน Steakboss",
       role: "OWNER",
@@ -307,16 +313,30 @@ async function main() {
     },
   ];
   for (const s of accounts) {
-    await prisma.user.upsert({
+    const existing = await prisma.user.findUnique({
       where: { email: s.email },
-      update: {},
-      create: {
-        email: s.email,
-        name: s.name,
-        role: s.role,
-        passwordHash: hashPassword(s.pass),
-      },
+      select: { id: true, passwordHash: true },
     });
+    if (!existing) {
+      await prisma.user.create({
+        data: {
+          email: s.email,
+          name: s.name,
+          role: s.role,
+          passwordHash: hashPassword(s.pass),
+        },
+      });
+    } else if (!existing.passwordHash) {
+      await prisma.user.update({
+        where: { id: existing.id },
+        data: {
+          name: s.name,
+          role: s.role,
+          isActive: true,
+          passwordHash: hashPassword(s.pass),
+        },
+      });
+    }
   }
 
   console.log(
