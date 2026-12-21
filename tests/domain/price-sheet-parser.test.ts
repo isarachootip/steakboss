@@ -48,7 +48,7 @@ describe("SteakBoss factory price sheet CSV parser", () => {
       (p) => p.categorySlug === "chicken" && p.packSize === 5 && p.name.includes("ไก่นุ่ม")
     );
     expect(easyChicken5).toBeDefined();
-    expect(easyChicken5?.priceBaht).toBe(156.25);
+    expect(easyChicken5?.priceBaht).toBe(155);
     expect(easyChicken5?.wholesalePriceBaht).toBe(125);
     expect(easyChicken5?.bulkPriceBaht).toBe(115);
     expect(easyChicken5?.bulkMinQty).toBe(2);
@@ -57,7 +57,7 @@ describe("SteakBoss factory price sheet CSV parser", () => {
     const miniChicken10 = products.find(
       (p) => p.categorySlug === "chicken" && p.packSize === 10
     );
-    expect(miniChicken10?.priceBaht).toBe(112.5);
+    expect(miniChicken10?.priceBaht).toBe(110);
     expect(miniChicken10?.wholesalePriceBaht).toBe(90);
     expect(miniChicken10?.weightGrams).toBe(500);
 
@@ -92,5 +92,26 @@ describe("SteakBoss factory price sheet CSV parser", () => {
 
     const featured = products.filter((p) => p.tag === "สินค้าเด่นขายดี");
     expect(featured).toHaveLength(8);
+  });
+
+  it("rounds all retail prices to whole baht matching Excel display even when CSV contains fractional values", () => {
+    const { products } = parseSteakbossPriceSheetCsv(csvText);
+
+    expect(products.every((p) => Number.isInteger(p.priceBaht))).toBe(true);
+    expect(products.find((p) => p.name.includes("ซอสพริกไทยดำราดสเต๊ก"))?.priceBaht).toBe(56);
+    expect(products.find((p) => p.name.includes("สลัดน้ำข้น"))?.priceBaht).toBe(88);
+    expect(products.find((p) => p.name.includes("พอร์คชอป PREMIUM แถม เกรวี่"))?.priceBaht).toBe(144);
+    expect(products.find((p) => p.name.includes("หมูคลีน ถุงละ 5 ชิ้น"))?.priceBaht).toBe(165);
+
+    const fractionalSampleCsv = [
+      "ใบราคา สเต๊กบอสส์ เริ่ม21/11/69  อาหารพร้อมทาน1,,,,,",
+      "รายการ,ราคาปลีกแช่แข็ง,,ราคาส่ง,โปร10ชิ้นขึ้นไป,นน.ชุด",
+      "ซอสพริกไทยดำราดสเต๊ก 500 กรัม,56.25,0.25,45,,500 g",
+      "สลัดน้ำข้น 300 กรัม,87.5,0.25,70,,300 g",
+      "มันบด ซอสเกรวี่,,0.25,25,,135 g",
+    ].join("\n");
+
+    const parsedSample = parseSteakbossPriceSheetCsv(fractionalSampleCsv);
+    expect(parsedSample.products.map((p) => p.priceBaht)).toEqual([56, 88, 31]);
   });
 });

@@ -4,18 +4,47 @@ import {
   DEFAULT_COOKING_GUIDES,
   DEFAULT_LANDING_CONTENT,
 } from "../src/domain/content-defaults";
-import { SEED_CATEGORIES, SEED_PRODUCTS } from "./seed-catalog";
+import {
+  SEED_CATEGORIES,
+  SEED_PRODUCTS,
+  SEED_RETAIL_ROUNDING_TARGETS,
+} from "./seed-catalog";
+import { planWholeBahtRetailPriceUpdates } from "../src/domain/price-sheet-sync";
 
 const prisma = new PrismaClient();
 
 const LEGACY_DEMO_PRODUCT_SLUGS = ["chicken-steak-premium"];
 const LEGACY_DEMO_CATEGORY_SLUGS = ["clean", "premium"];
 
+async function syncLegacyFractionalRetailPrices() {
+  const existingRows = await prisma.product.findMany({
+    select: { id: true, slug: true, priceBaht: true, wholesalePriceBaht: true },
+  });
+  const updates = planWholeBahtRetailPriceUpdates(
+    existingRows,
+    SEED_RETAIL_ROUNDING_TARGETS
+  );
+  if (updates.length === 0) return;
+
+  await prisma.$transaction(
+    updates.map((u) =>
+      prisma.product.update({
+        where: { id: u.id },
+        data: { priceBaht: u.newPriceBaht },
+      })
+    )
+  );
+  console.log(
+    `Synced ${updates.length} legacy fractional retail prices to whole-baht Excel prices.`
+  );
+}
+
 async function seedCatalogIfNeeded() {
   const existingProductCount = await prisma.product.count();
   const forceReseed = process.env.FORCE_RESEED_CATALOG === "true";
 
   if (existingProductCount > 0 && !forceReseed) {
+    await syncLegacyFractionalRetailPrices();
     console.log(
       `Catalog already initialized (${existingProductCount} products) — skipping product master sync to preserve admin edits.`
     );

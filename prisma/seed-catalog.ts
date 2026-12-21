@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseSteakbossPriceSheetCsv } from "../src/domain/price-sheet-parser";
+import type { SeedRetailPriceTarget } from "../src/domain/price-sheet-sync";
 
 const csvPath = path.join(process.cwd(), "prisma/data/price-sheet-2569-11-21.csv");
 const csvText = fs.readFileSync(csvPath, "utf8");
@@ -35,6 +36,14 @@ export interface SeedProductEntry {
   wideImgUrl?: string | null;
   sortOrder: number;
 }
+
+export const SEED_RETAIL_ROUNDING_TARGETS: SeedRetailPriceTarget[] =
+  parsed.products.map((p) => ({
+    slug: p.slug,
+    priceBaht: p.priceBaht,
+    wholesalePriceBaht: p.wholesalePriceBaht,
+    legacyFractionalPriceBaht: p.legacyFractionalPriceBaht,
+  }));
 
 export const SEED_PRODUCTS: SeedProductEntry[] = [
   ...parsed.products.map((p) => ({

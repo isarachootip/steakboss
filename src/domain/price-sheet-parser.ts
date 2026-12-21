@@ -1,4 +1,5 @@
 import { multiplyBaht, roundBaht } from "./money";
+import { computeLegacyFractionalRetailBaht } from "./price-sheet-sync";
 import {
   buildDeterministicIds,
   detectPackInfo,
@@ -85,8 +86,8 @@ export function parseSteakbossPriceSheetCsv(csvText: string): {
     const rawRetail = isNa
       ? 0
       : rawRetailStr
-        ? roundBaht(Number(rawRetailStr))
-        : multiplyBaht(rawWholesale, 1.25);
+        ? Math.round(Number(rawRetailStr))
+        : Math.round(multiplyBaht(rawWholesale, 1.25));
 
     if (!isNa && (!Number.isFinite(rawRetail) || !Number.isFinite(rawWholesale))) continue;
 
@@ -149,6 +150,10 @@ export function parseSteakbossPriceSheetCsv(csvText: string): {
       wideImgUrl: imgs.wideImgUrl,
       sortOrder: d.orderIdx,
       rawWholesaleUnitBaht: d.rawWholesaleBaht,
+      legacyFractionalPriceBaht: computeLegacyFractionalRetailBaht(
+        d.rawWholesaleBaht,
+        pack.multiplier
+      ),
     };
   });
 

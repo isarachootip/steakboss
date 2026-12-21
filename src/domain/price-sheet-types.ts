@@ -28,6 +28,7 @@ export interface ParsedCatalogProduct {
   wideImgUrl: string | null;
   sortOrder: number;
   rawWholesaleUnitBaht: number;
+  legacyFractionalPriceBaht: number;
 }
 
 export const PRICE_SHEET_CATEGORIES: ParsedCategory[] = [
