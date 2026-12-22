@@ -16,6 +16,7 @@ export interface AiCatalogProduct {
   voiceAliases?: string[];
   voiceNote?: string;
   voicePinned?: boolean;
+  promoCampaignTitles?: string[];
 }
 
 export interface AiCatalogSearchHit {
@@ -151,7 +152,11 @@ export function searchAiCatalog(
   const scored: Array<{ item: AiCatalogProduct; score: number }> = [];
   for (const item of catalog) {
     const aliasText = item.voiceAliases?.join(" ") ?? "";
-    const haystack = normalizeAiCatalogQuery(`${item.name} ${item.voiceName ?? ""} ${aliasText} ${item.voiceNote ?? ""} ${item.categoryName}`);
+    const promoText =
+      item.activePromoPriceBaht != null || (item.promoCampaignTitles?.length ?? 0) > 0
+        ? `${item.promoCampaignTitles?.join(" ") ?? ""} โปรโมชัน โปรโมชั่น โปร ลดราคา ราคาพิเศษ`
+        : "";
+    const haystack = normalizeAiCatalogQuery(`${item.name} ${item.voiceName ?? ""} ${aliasText} ${item.voiceNote ?? ""} ${promoText} ${item.categoryName}`);
     const catNorm = normalizeAiCatalogQuery(item.categoryName);
     let score = 0;
 

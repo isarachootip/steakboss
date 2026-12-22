@@ -14,10 +14,12 @@ import { VoiceKmFormModal } from "./VoiceKmFormModal";
 export function VoiceKmManager({
   initialEntries,
   publishedGuidesCount,
+  activePromotionsCount,
   onNotify,
 }: {
   initialEntries: VoiceKmEntryDto[];
   publishedGuidesCount: number;
+  activePromotionsCount: number;
   onNotify: (msg: string | null) => void;
 }) {
   const [entries, setEntries] = useState<VoiceKmEntryDto[]>(initialEntries);
@@ -99,8 +101,9 @@ export function VoiceKmManager({
         <div className="flex items-center gap-2 text-xs text-sb-mute">
           <BookOpen className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>
-            เชื่อมคู่มือการปรุงที่เผยแพร่แล้ว <strong className="text-sb-ink">{publishedGuidesCount}</strong> เรื่อง
-            เข้า tool <code className="text-sb-pink2">search_voice_km</code> อัตโนมัติ (ไม่กิน token ระบบ)
+            เชื่อมโปรโมชันที่กำลังใช้งาน <strong className="text-amber-300">{activePromotionsCount}</strong> แคมเปญ
+            และคู่มือการปรุงที่เผยแพร่แล้ว <strong className="text-sb-ink">{publishedGuidesCount}</strong> เรื่อง
+            เข้า <code className="text-sb-pink2">search_voice_km</code> อัตโนมัติ
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">

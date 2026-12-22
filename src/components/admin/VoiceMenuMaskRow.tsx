@@ -26,6 +26,8 @@ export function VoiceMenuMaskRow({
     voiceNote !== row.voiceNote ||
     isVisible !== row.isVisible ||
     isPinned !== row.isPinned;
+  const inVoice = isVisible && (row.isOnPromotion || row.hasCustomMask);
+  const canSave = !saving && (dirty || !row.hasCustomMask);
 
   async function handleSave() {
     setSaving(true);
@@ -76,10 +78,36 @@ export function VoiceMenuMaskRow({
               {row.categoryName}
             </span>
             <span className="font-semibold text-sm text-sb-ink truncate">{row.productName}</span>
-            <span className="text-xs text-sb-pink2 font-bold">฿{row.priceBaht}</span>
+            <span className="text-xs text-sb-pink2 font-bold">
+              ฿{row.activePromoPriceBaht ?? row.priceBaht}
+            </span>
+            {row.isOnPromotion && (
+              <span
+                className="text-[11px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold"
+                title={row.promoCampaignTitles.join(", ") || "ราคาโปรโมชัน"}
+              >
+                {row.promoCampaignTitles[0]
+                  ? `โปร: ${row.promoCampaignTitles[0]}`
+                  : "โปรโมชัน"}
+              </span>
+            )}
+            <span
+              className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${
+                inVoice
+                  ? "bg-emerald-500/15 text-emerald-300"
+                  : "bg-sb-panel2 text-sb-mute"
+              }`}
+            >
+              {inVoice ? "เข้า Voicebot" : "ยังไม่เข้า Voicebot"}
+            </span>
           </div>
           <p className="text-[11px] text-sb-mute mt-0.5">
-            SKU: {row.sku} · {row.weightGrams}g {row.hasCustomMask ? "· ตั้งค่า Mask แล้ว" : "· ใช้ชื่อปกติ"}
+            SKU: {row.sku} · {row.weightGrams}g{" "}
+            {row.hasCustomMask
+              ? "· บันทึก KM แล้ว"
+              : row.isOnPromotion
+                ? "· เข้า Voicebot ผ่านโปรโมชัน"
+                : "· ยังไม่บันทึก KM"}
           </p>
         </div>
 
@@ -111,12 +139,12 @@ export function VoiceMenuMaskRow({
           </button>
           <button
             type="button"
-            disabled={saving || !dirty}
+            disabled={!canSave}
             onClick={handleSave}
             className="sb-btn px-3 py-1.5 text-xs disabled:opacity-40"
           >
             <Save className="w-3.5 h-3.5" />
-            <span>{saving ? "กำลังบันทึก..." : "บันทึก"}</span>
+            <span>{saving ? "กำลังบันทึก..." : row.hasCustomMask ? "บันทึก" : "บันทึกเข้า Voice"}</span>
           </button>
         </div>
       </div>

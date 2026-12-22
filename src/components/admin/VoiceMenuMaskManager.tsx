@@ -5,17 +5,21 @@ import { Search, Sparkles } from "lucide-react";
 import type { VoiceMenuMaskAdminRow } from "@/schemas/voice-km.schema";
 import { VoiceMenuMaskRow } from "./VoiceMenuMaskRow";
 
+type MaskFilterMode = "ALL" | "IN_VOICE" | "PROMO" | "UNSAVED" | "PINNED" | "HIDDEN";
+
 export function VoiceMenuMaskManager({
   initialMasks,
+  activePromotionsCount,
   onNotify,
 }: {
   initialMasks: VoiceMenuMaskAdminRow[];
+  activePromotionsCount: number;
   onNotify: (msg: string | null) => void;
 }) {
   const [masks, setMasks] = useState<VoiceMenuMaskAdminRow[]>(initialMasks);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("ALL");
-  const [filterMode, setFilterMode] = useState<"ALL" | "PINNED" | "HIDDEN">("ALL");
+  const [filterMode, setFilterMode] = useState<MaskFilterMode>("ALL");
   const [prefilling, setPrefilling] = useState(false);
 
   const categories = useMemo(
@@ -23,6 +27,18 @@ export function VoiceMenuMaskManager({
     [masks]
   );
 
+  const inVoiceCount = useMemo(
+    () => masks.filter((m) => m.isVisible && (m.isOnPromotion || m.hasCustomMask)).length,
+    [masks]
+  );
+  const promoItemCount = useMemo(
+    () => masks.filter((m) => m.isVisible && m.isOnPromotion).length,
+    [masks]
+  );
+  const savedMaskCount = useMemo(
+    () => masks.filter((m) => m.isVisible && m.hasCustomMask).length,
+    [masks]
+  );
   const pinnedCount = useMemo(() => masks.filter((m) => m.isVisible && m.isPinned).length, [masks]);
   const hiddenCount = useMemo(() => masks.filter((m) => !m.isVisible).length, [masks]);
 
@@ -30,6 +46,9 @@ export function VoiceMenuMaskManager({
     const q = query.trim().toLowerCase();
     return masks.filter((m) => {
       if (category !== "ALL" && m.categoryName !== category) return false;
+      if (filterMode === "IN_VOICE" && !(m.isVisible && (m.isOnPromotion || m.hasCustomMask))) return false;
+      if (filterMode === "PROMO" && !m.isOnPromotion) return false;
+      if (filterMode === "UNSAVED" && (m.hasCustomMask || m.isOnPromotion)) return false;
       if (filterMode === "PINNED" && !m.isPinned) return false;
       if (filterMode === "HIDDEN" && m.isVisible) return false;
       if (!q) return true;
@@ -37,6 +56,7 @@ export function VoiceMenuMaskManager({
         m.productName.toLowerCase().includes(q) ||
         m.voiceName.toLowerCase().includes(q) ||
         m.sku.toLowerCase().includes(q) ||
+        m.promoCampaignTitles.some((t) => t.toLowerCase().includes(q)) ||
         m.aliases.some((a) => a.toLowerCase().includes(q))
       );
     });
@@ -73,14 +93,20 @@ export function VoiceMenuMaskManager({
     <div className="space-y-4">
       <div className="sb-panel p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 font-semibold">
+            Voicebot อ่านอยู่: {inVoiceCount}/{masks.length} เมนู
+          </span>
+          <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 font-semibold">
+            โปรโมชัน: {activePromotionsCount} แคมเปญ ({promoItemCount} เมนู)
+          </span>
           <span className="px-2.5 py-1 rounded-full bg-sb-panel2 text-sb-ink font-semibold">
-            ทั้งหมด {masks.length} เมนู
+            บันทึก KM แล้ว: {savedMaskCount}
           </span>
           <span className="px-2.5 py-1 rounded-full bg-sb-pink/15 text-sb-pink2 font-semibold">
-            ปักหมุดเข้า Slim Prompt: {pinnedCount}/12
+            ปักหมุด: {pinnedCount}/12
           </span>
           <span className="px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 font-semibold">
-            ซ่อนจาก Voice: {hiddenCount}
+            ซ่อน: {hiddenCount}
           </span>
         </div>
 
@@ -118,10 +144,13 @@ export function VoiceMenuMaskManager({
         </select>
         <select
           value={filterMode}
-          onChange={(e) => setFilterMode(e.target.value as "ALL" | "PINNED" | "HIDDEN")}
+          onChange={(e) => setFilterMode(e.target.value as MaskFilterMode)}
           className="sb-input text-sm py-2"
         >
           <option value="ALL">ทุกสถานะ</option>
+          <option value="IN_VOICE">เฉพาะที่เข้า Voicebot (โปร + KM)</option>
+          <option value="PROMO">เฉพาะสินค้าโปรโมชัน</option>
+          <option value="UNSAVED">ยังไม่บันทึก KM (ไม่เข้า Voicebot)</option>
           <option value="PINNED">เฉพาะที่ปักหมุด</option>
           <option value="HIDDEN">เฉพาะที่ซ่อน</option>
         </select>

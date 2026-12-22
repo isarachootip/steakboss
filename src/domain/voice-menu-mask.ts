@@ -1,4 +1,5 @@
 import type { LiveCatalogItem } from "@/schemas/live-voice.schema";
+import type { PromotionDto } from "./promotion-types";
 
 export interface VoiceMaskOverlay {
   voiceName: string;
@@ -7,6 +8,11 @@ export interface VoiceMaskOverlay {
   isVisible: boolean;
   isPinned: boolean;
   sortOrder: number;
+}
+
+export interface ApplyVoiceMaskOptions {
+  activePromotions?: readonly PromotionDto[];
+  onlyPromotionOrMasked?: boolean;
 }
 
 const PHONETIC_ALIAS_RULES: Array<[RegExp, string[]]> = [
@@ -66,16 +72,53 @@ export function generateDefaultVoiceMask(product: {
   };
 }
 
+function indexActivePromotionsByProduct(
+  promotions: readonly PromotionDto[]
+): Map<string, { titles: string[]; bestPromoPriceBaht: number }> {
+  const map = new Map<string, { titles: string[]; bestPromoPriceBaht: number }>();
+  for (const promo of promotions) {
+    const title = promo.title.trim();
+    for (const item of promo.items) {
+      const price = Math.max(0, Math.round(Number(item.promoPriceBaht)));
+      const cur = map.get(item.productId);
+      if (!cur) {
+        map.set(item.productId, {
+          titles: title ? [title] : [],
+          bestPromoPriceBaht: price,
+        });
+      } else {
+        if (title && !cur.titles.includes(title)) cur.titles.push(title);
+        if (price < cur.bestPromoPriceBaht) cur.bestPromoPriceBaht = price;
+      }
+    }
+  }
+  return map;
+}
+
 export function applyVoiceMaskToCatalog(
   catalog: LiveCatalogItem[],
-  masks: Map<string, VoiceMaskOverlay>
+  masks: Map<string, VoiceMaskOverlay>,
+  options?: ApplyVoiceMaskOptions
 ): LiveCatalogItem[] {
-  const out: Array<{ item: LiveCatalogItem; sortOrder: number; idx: number }> = [];
+  const promoByProduct = indexActivePromotionsByProduct(options?.activePromotions ?? []);
+  const strictScope = Boolean(options?.onlyPromotionOrMasked);
+  const out: Array<{ item: LiveCatalogItem; isPromoted: boolean; sortOrder: number; idx: number }> = [];
 
   for (let idx = 0; idx < catalog.length; idx += 1) {
     const base = catalog[idx]!;
     const mask = masks.get(base.id);
     if (mask && !mask.isVisible) continue;
+
+    const promoEntry = promoByProduct.get(base.id);
+    const resolvedPromoPrice =
+      base.activePromoPriceBaht != null
+        ? Math.round(base.activePromoPriceBaht)
+        : promoEntry
+          ? promoEntry.bestPromoPriceBaht
+          : null;
+    const isPromoted = Boolean(promoEntry) || resolvedPromoPrice != null;
+
+    if (strictScope && !isPromoted && !mask) continue;
 
     const voiceName = mask?.voiceName.trim() || undefined;
     const voiceAliases = mask?.aliases.filter((a) => a.trim().length > 0);
@@ -84,11 +127,16 @@ export function applyVoiceMaskToCatalog(
     out.push({
       item: {
         ...base,
+        ...(resolvedPromoPrice !== null ? { activePromoPriceBaht: resolvedPromoPrice } : {}),
+        ...(promoEntry && promoEntry.titles.length > 0
+          ? { promoCampaignTitles: promoEntry.titles }
+          : {}),
         ...(voiceName ? { voiceName } : {}),
         ...(voiceAliases && voiceAliases.length > 0 ? { voiceAliases } : {}),
         ...(voiceNote ? { voiceNote } : {}),
         ...(mask?.isPinned ? { voicePinned: true } : {}),
       },
+      isPromoted,
       sortOrder: mask ? mask.sortOrder : 10_000 + idx,
       idx,
     });
@@ -96,6 +144,8 @@ export function applyVoiceMaskToCatalog(
 
   return out
     .sort((a, b) => {
+      const promoDiff = Number(b.isPromoted) - Number(a.isPromoted);
+      if (promoDiff !== 0) return promoDiff;
       const pinDiff = Number(Boolean(b.item.voicePinned)) - Number(Boolean(a.item.voicePinned));
       if (pinDiff !== 0) return pinDiff;
       return a.sortOrder - b.sortOrder || a.idx - b.idx;

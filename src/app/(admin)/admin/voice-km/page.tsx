@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getSession, type UserRole } from "@/lib/auth/session";
 import { MANAGER_ROLES } from "@/lib/auth/rbac";
 import { listPublishedGuides } from "@/services/content.service";
+import { listActivePromotions } from "@/services/promotion.service";
 import { listVoiceKmAdmin } from "@/services/voice-km.service";
 import { listVoiceMenuMasksAdmin } from "@/services/voice-menu-mask.service";
 import { VoiceKmWorkspace } from "@/components/admin/VoiceKmWorkspace";
@@ -21,10 +22,11 @@ export default async function AdminVoiceKmPage() {
     redirect("/admin");
   }
 
-  const [masks, entries, publishedGuides] = await Promise.all([
+  const [masks, entries, publishedGuides, activePromotions] = await Promise.all([
     listVoiceMenuMasksAdmin(),
     listVoiceKmAdmin(),
     listPublishedGuides(),
+    listActivePromotions().catch(() => []),
   ]);
 
   return (
@@ -32,6 +34,7 @@ export default async function AdminVoiceKmPage() {
       initialMasks={masks}
       initialEntries={entries}
       publishedGuidesCount={publishedGuides.length}
+      activePromotionsCount={activePromotions.length}
     />
   );
 }

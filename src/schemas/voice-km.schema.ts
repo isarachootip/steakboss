@@ -37,6 +37,9 @@ export interface VoiceMenuMaskAdminRow {
   productName: string;
   categoryName: string;
   priceBaht: number;
+  activePromoPriceBaht: number | null;
+  isOnPromotion: boolean;
+  promoCampaignTitles: string[];
   weightGrams: number;
   isActive: boolean;
   hasCustomMask: boolean;
@@ -79,7 +82,7 @@ export const liveVoiceKmItemSchema = z.object({
   question: z.string(),
   keywords: z.array(z.string()),
   spokenAnswer: z.string(),
-  source: z.enum(["KM", "GUIDE"]).default("KM"),
+  source: z.enum(["KM", "GUIDE", "PROMO"]).default("KM"),
 });
 export type LiveVoiceKmItem = z.infer<typeof liveVoiceKmItemSchema>;
 

@@ -15,10 +15,12 @@ export function VoiceKmWorkspace({
   initialMasks,
   initialEntries,
   publishedGuidesCount,
+  activePromotionsCount,
 }: {
   initialMasks: VoiceMenuMaskAdminRow[];
   initialEntries: VoiceKmEntryDto[];
   publishedGuidesCount: number;
+  activePromotionsCount: number;
 }) {
   const [tab, setTab] = useState<ActiveTab>("masks");
   const [notice, setNotice] = useState<string | null>(null);
@@ -30,7 +32,9 @@ export function VoiceKmWorkspace({
           Voice Menu Mask &amp; Voice KM (น้อง Jessy)
         </h1>
         <p className="text-sm text-sb-mute mt-1">
-          กำหนดชื่อเรียกสั้น คำพ้องเสียงจากไมค์ เมนูปักหมุด และคลังคำถาม-คำตอบสำหรับเสียง
+          Voicebot (น้อง Jessy) อ่านเมนูจาก{" "}
+          <strong className="text-sb-ink">โปรโมชันที่กำลังใช้งาน ({activePromotionsCount} แคมเปญ)</strong>{" "}
+          และ <strong className="text-sb-ink">สินค้าที่บันทึก Voice Menu Mask / KM</strong> เท่านั้น
           โดยไม่กระทบราคาหรือสต็อกสินค้าจริง
         </p>
       </div>
@@ -69,11 +73,16 @@ export function VoiceKmWorkspace({
       </div>
 
       {tab === "masks" ? (
-        <VoiceMenuMaskManager initialMasks={initialMasks} onNotify={setNotice} />
+        <VoiceMenuMaskManager
+          initialMasks={initialMasks}
+          activePromotionsCount={activePromotionsCount}
+          onNotify={setNotice}
+        />
       ) : (
         <VoiceKmManager
           initialEntries={initialEntries}
           publishedGuidesCount={publishedGuidesCount}
+          activePromotionsCount={activePromotionsCount}
           onNotify={setNotice}
         />
       )}

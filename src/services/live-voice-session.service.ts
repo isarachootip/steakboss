@@ -5,6 +5,10 @@ import {
   JESSY_LIVE_SILENCE_TIMEOUT_SEC,
 } from "@/domain/jessy-live-config";
 import { applyVoiceMaskToCatalog } from "@/domain/voice-menu-mask";
+import {
+  buildLivePromotionSummaries,
+  buildVoiceKmFromPromotions,
+} from "@/domain/voice-promotion-context";
 import type {
   LiveSavedAddress,
   LiveTalkMode,
@@ -13,6 +17,7 @@ import type {
 import { createJessyLiveEphemeralToken } from "./adapters/gemini-live-token.adapter";
 import { createLiveVoiceUsageSession } from "./ai-usage-recorder.service";
 import { listCatalogProducts } from "./product.service";
+import { listActivePromotions } from "./promotion.service";
 import { getStoreSettings } from "./settings.service";
 import { listActiveVoiceKmForLive } from "./voice-km.service";
 import { listVoiceMasksMap } from "./voice-menu-mask.service";
@@ -26,7 +31,7 @@ export async function createJessyLiveVoiceSession(params: {
   resumeContext?: string;
   sessionResumptionHandle?: string;
 }): Promise<LiveVoiceSessionResponse> {
-  const [products, settings, user, masksMap, kmEntries] = await Promise.all([
+  const [products, settings, user, masksMap, baseKmEntries, activePromotions] = await Promise.all([
     listCatalogProducts(),
     getStoreSettings(),
     params.userId
@@ -42,6 +47,7 @@ export async function createJessyLiveVoiceSession(params: {
       : Promise.resolve(null),
     listVoiceMasksMap().catch(() => new Map()),
     listActiveVoiceKmForLive().catch(() => []),
+    listActivePromotions().catch(() => []),
   ]);
 
   const rawCatalog = products.map((p) => ({
@@ -62,7 +68,15 @@ export async function createJessyLiveVoiceSession(params: {
     isBundle: p.isBundle,
     platedImgUrl: p.platedImgUrl,
   }));
-  const catalog = applyVoiceMaskToCatalog(rawCatalog, masksMap);
+  const catalog = applyVoiceMaskToCatalog(rawCatalog, masksMap, {
+    activePromotions,
+    onlyPromotionOrMasked: true,
+  });
+  const livePromotions = buildLivePromotionSummaries(activePromotions, masksMap);
+  const kmEntries = [
+    ...buildVoiceKmFromPromotions(activePromotions, masksMap),
+    ...baseKmEntries,
+  ];
 
   const addr = user?.addresses[0];
   const savedAddress: LiveSavedAddress | null = addr
@@ -76,6 +90,7 @@ export async function createJessyLiveVoiceSession(params: {
 
   const systemInstruction = buildJessyLiveSystemInstruction({
     catalog,
+    activePromotions: livePromotions,
     wholesaleMinPacks: settings.wholesaleMinPacks,
     bkkShipBaht: Math.round(settings.bkkShipBaht),
     upcShipBaht: Math.round(settings.upcShipBaht),
@@ -124,6 +139,7 @@ export async function createJessyLiveVoiceSession(params: {
     upcShipBaht: settings.upcShipBaht,
     freeShipThreshold: settings.freeShipThreshold,
     catalog,
+    activePromotions: livePromotions,
     kmEntries,
     systemInstruction,
     ...(usageMeta ?? {}),

@@ -145,8 +145,11 @@ export function searchVoiceKm(
     if (score > 0) scored.push({ item, score });
   }
 
+  const sourceRank = (source: LiveVoiceKmItem["source"]): number =>
+    source === "PROMO" ? 0 : source === "KM" ? 1 : 2;
+
   return scored
-    .sort((a, b) => b.score - a.score || (a.item.source === "KM" ? -1 : 1))
+    .sort((a, b) => b.score - a.score || sourceRank(a.item.source) - sourceRank(b.item.source))
     .slice(0, Math.max(1, limit))
     .map((s) => s.item);
 }

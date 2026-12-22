@@ -163,4 +163,49 @@ describe("executeJessyLiveToolCall (submit_confirmed_order lifecycle)", () => {
     const matches = res.matches as Array<{ spokenAnswer: string }>;
     expect(matches[0]?.spokenAnswer).toContain("6 เดือนถึง 1 ปี");
   });
+
+  it("returns active PROMO entries via search_voice_km and matches campaign titles in search_catalog", async () => {
+    const promoSessionMeta: LiveVoiceSessionResponse = {
+      ...SAMPLE_SESSION_META,
+      catalog: [
+        {
+          ...SAMPLE_SESSION_META.catalog[0]!,
+          activePromoPriceBaht: 49,
+          promoCampaignTitles: ["โปรรับสิ้นปี"],
+        },
+      ],
+      kmEntries: [
+        ...(SAMPLE_SESSION_META.kmEntries ?? []),
+        {
+          id: "promo:yearend",
+          category: "PROMO",
+          question: "โปรโมชัน โปรรับสิ้นปี",
+          keywords: ["โปรโมชัน", "โปรรับสิ้นปี", "ลดราคา"],
+          spokenAnswer: "ตอนนี้มีแคมเปญ โปรรับสิ้นปี เมนูร่วมรายการ พอร์คชอปพรีเมียม เหลือ 49 บาท ค่ะ",
+          source: "PROMO",
+        },
+      ],
+    };
+
+    const kmRes = await executeJessyLiveToolCall({
+      call: { id: "c6", name: "search_voice_km", args: { query: "โปรรับสิ้นปี", category: "PROMO" } },
+      sessionMeta: promoSessionMeta,
+      currentState: READY_ORDER_STATE,
+      onStateChange: vi.fn(),
+      onOrderCreated: vi.fn(),
+    });
+    expect(kmRes.ok).toBe(true);
+    expect(kmRes.totalMatches).toBe(1);
+    expect((kmRes.matches as Array<{ spokenAnswer: string }>)[0]?.spokenAnswer).toContain("49 บาท");
+
+    const catRes = await executeJessyLiveToolCall({
+      call: { id: "c7", name: "search_catalog", args: { query: "โปรรับสิ้นปี" } },
+      sessionMeta: promoSessionMeta,
+      currentState: READY_ORDER_STATE,
+      onStateChange: vi.fn(),
+      onOrderCreated: vi.fn(),
+    });
+    expect(catRes.ok).toBe(true);
+    expect(catRes.totalMatches).toBe(1);
+  });
 });

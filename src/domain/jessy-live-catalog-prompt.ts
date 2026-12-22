@@ -45,6 +45,7 @@ function pickBalancedHighlights(
     .filter((p) => !pinnedIds.has(p.id))
     .sort((a, b) => {
       const score = (p: AiCatalogProduct) =>
+        (p.promoCampaignTitles?.length ? 4 : 0) +
         (p.activePromoPriceBaht != null ? 3 : 0) +
         (p.tag?.trim() ? 2 : 0) +
         (p.isBundle ? 1 : 0);
@@ -81,6 +82,9 @@ export function formatSlimCatalogForLivePrompt(
   catalog: AiCatalogProduct[],
   options?: { maxHighlights?: number }
 ): string {
+  if (catalog.length === 0) {
+    return "ยังไม่มีเมนูโปรโมชันหรือเมนูที่บันทึกใน Voice Menu & KM ตอนนี้";
+  }
   if (catalog.length <= LIVE_PROMPT_FULL_CATALOG_LIMIT) {
     return formatCatalogForAiPrompt(catalog, { maxItems: LIVE_PROMPT_FULL_CATALOG_LIMIT });
   }

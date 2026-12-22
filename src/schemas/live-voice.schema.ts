@@ -56,8 +56,28 @@ export const liveCatalogItemSchema = z.object({
   voiceAliases: z.array(z.string()).optional(),
   voiceNote: z.string().optional(),
   voicePinned: z.boolean().optional(),
+  promoCampaignTitles: z.array(z.string()).optional(),
 });
 export type LiveCatalogItem = z.infer<typeof liveCatalogItemSchema>;
+
+export const livePromotionItemSummarySchema = z.object({
+  productId: z.string(),
+  productName: z.string(),
+  regularPriceBaht: z.number(),
+  promoPriceBaht: z.number(),
+});
+export type LivePromotionItemSummary = z.infer<typeof livePromotionItemSummarySchema>;
+
+export const livePromotionSummarySchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  badgeText: z.string().nullable().optional(),
+  subtitle: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  dateRangeText: z.string().nullable().optional(),
+  items: z.array(livePromotionItemSummarySchema),
+});
+export type LivePromotionSummary = z.infer<typeof livePromotionSummarySchema>;
 
 export const liveSavedAddressSchema = z.object({
   recipientName: z.string(),
@@ -87,6 +107,7 @@ export const liveVoiceSessionResponseSchema = z.object({
   upcShipBaht: z.number(),
   freeShipThreshold: z.number(),
   catalog: z.array(liveCatalogItemSchema),
+  activePromotions: z.array(livePromotionSummarySchema).optional(),
   kmEntries: z.array(liveVoiceKmItemSchema).optional(),
   systemInstruction: z.string().min(1),
   usageSessionId: z.string().min(1).optional(),
