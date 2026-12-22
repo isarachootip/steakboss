@@ -7,6 +7,7 @@ import {
 } from "@/services/adapters/line.adapter";
 import { buildSteakbossQuickReply } from "@/services/adapters/line-flex";
 import { handleIncomingChatMessage } from "@/services/chatbot.service";
+import { buildLineWelcomePayload } from "@/services/line-welcome.service";
 import { handleJessyPostback } from "@/services/jessy-order.service";
 import {
   handleIncomingLineImage,
@@ -76,12 +77,11 @@ export async function POST(req: Request) {
     const canReply = Boolean(ev.replyToken && ev.replyToken !== DUMMY_VERIFY_TOKEN);
 
     if (ev.type === "follow") {
-      const welcome =
-        "สวัสดีค่ะ น้อง Jessy ยินดีต้อนรับสู่ STEAKBOSS DC 🥩\nส่งข้อความเสียงหรือพิมพ์สั่งสเต๊กกับน้อง Jessy ได้เลยนะคะ หรือเลือกเมนูจากปุ่มด้านล่างได้เลยค่ะ 👇";
-      if (canReply) {
-        await replyLineMessage(ev.replyToken!, [{ type: "text", text: welcome, quickReply }]);
+      const welcome = await buildLineWelcomePayload(baseUrl);
+      if (canReply && welcome.flexMessages?.length) {
+        await replyLineMessage(ev.replyToken!, welcome.flexMessages);
       }
-      replies.push({ userId: lineUserId, reply: welcome, mode: "FOLLOW" });
+      replies.push({ userId: lineUserId, reply: welcome.text, mode: "FOLLOW" });
       continue;
     }
 

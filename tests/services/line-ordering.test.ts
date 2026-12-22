@@ -78,7 +78,7 @@ describe("Hybrid LINE ordering (Flex menu, chat slip upload, confirm delivered, 
       });
       userId = user.id;
 
-      // 1. Greeting "สวัสดี" and "โปรโมชั่น" in LINE return Quick Reply pills
+      // 1. Greeting "สวัสดี" returns Welcome text + Promo/Category Carousel + Quick Reply pills
       const greetReply = await handleIncomingChatMessage({
         channel: "LINE",
         externalId: lineId,
@@ -86,7 +86,10 @@ describe("Hybrid LINE ordering (Flex menu, chat slip upload, confirm delivered, 
         userId: user.id,
         content: "สวัสดี",
       });
-      expect(greetReply.flexMessages?.[0]?.quickReply?.items.map((i) => i.action.label)).toEqual(
+      expect(greetReply.flexMessages?.length).toBe(2);
+      expect(greetReply.flexMessages?.[1]?.type).toBe("flex");
+      const greetLastMsg = greetReply.flexMessages?.[greetReply.flexMessages.length - 1];
+      expect(greetLastMsg?.quickReply?.items.map((i) => i.action.label)).toEqual(
         expect.arrayContaining([
           "🥩 ดูเมนูสเต๊ก",
           "🛒 สั่งซื้อเลย",

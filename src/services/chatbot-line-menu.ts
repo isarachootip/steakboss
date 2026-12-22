@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { buildLineFlexCarouselMessage } from "@/domain/line-promotion-builder";
+import type { PromotionDto } from "@/domain/promotion-types";
 import { listCatalogProducts } from "./product.service";
 import { listPublicPromotions } from "./promotion.service";
 import { getStoreSettings } from "./settings.service";
@@ -8,10 +9,16 @@ import {
   buildSteakbossQuickReply,
   type LineMessagePayload,
 } from "./adapters/line-flex";
+import { buildProductCarouselFlex } from "./adapters/line-catalog-flex";
+import { buildPromoAndCategoryCarouselFlex } from "./adapters/line-welcome-flex";
 import {
-  buildCategoryCarouselFlex,
-  buildProductCarouselFlex,
-} from "./adapters/line-catalog-flex";
+  buildLineWelcomePayload,
+  resolvePromoLeadSummary,
+  summarizeLineCategories,
+  type LineWelcomeDeps,
+} from "./line-welcome.service";
+
+export { buildLineWelcomePayload, type LineWelcomeDeps };
 
 const MENU_TRIGGER_REGEX = /^(ดูเมนู(\s+.+)?|เมนู|เปิดเมนู|สั่งซื้อ|สั่งสินค้า)$/i;
 const GREETING_REGEX = /^(สวัสดี|หวัดดี|ดีครับ|ดีค่ะ|ทัก|เริ่ม|hi\b|hello\b|start\b)/i;
@@ -24,21 +31,19 @@ export interface LineMenuReply {
 
 export async function buildLineMenuFlexIfMatched(
   text: string,
-  channel: "WEB" | "LINE"
+  channel: "WEB" | "LINE",
+  deps?: LineWelcomeDeps
 ): Promise<LineMenuReply | null> {
   if (channel !== "LINE") return null;
 
   const clean = text.trim();
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://steakboss.odmfood.online").replace(/\/$/, "");
+  const baseUrl = (
+    process.env.NEXT_PUBLIC_APP_URL || "https://steakboss.odmfood.online"
+  ).replace(/\/$/, "");
   const quickReply = buildSteakbossQuickReply(baseUrl);
 
   if (GREETING_REGEX.test(clean)) {
-    const replyText =
-      "สวัสดีค่ะ น้อง Jessy ยินดีต้อนรับสู่ STEAKBOSS DC 🥩\nส่งข้อความเสียงหรือพิมพ์สั่งสเต๊กกับน้อง Jessy ได้เลยนะคะ หรือเลือกเมนูจากปุ่มด้านล่างได้เลยค่ะ 👇";
-    return {
-      text: replyText,
-      flexMessages: [{ type: "text", text: replyText, quickReply }],
-    };
+    return buildLineWelcomePayload(baseUrl, deps);
   }
 
   if (PROMO_REGEX.test(clean)) {
@@ -94,7 +99,12 @@ export async function buildLineMenuFlexIfMatched(
 
   if (!MENU_TRIGGER_REGEX.test(clean)) return null;
 
-  const products = await listCatalogProducts();
+  const loadProducts = deps?.listProducts ?? listCatalogProducts;
+  const loadPromotions = deps?.listPromotions ?? listPublicPromotions;
+  const [products, campaigns] = await Promise.all([
+    loadProducts(),
+    loadPromotions().catch(() => [] as PromotionDto[]),
+  ]);
   const catMatch = clean.match(/^ดูเมนู\s+(.+)$/i);
 
   if (catMatch?.[1]) {
@@ -114,18 +124,13 @@ export async function buildLineMenuFlexIfMatched(
     }
   }
 
-  const byCat = new Map<string, { name: string; count: number; imageUrl: string }>();
-  for (const p of products) {
-    const entry = byCat.get(p.categorySlug);
-    if (entry) {
-      entry.count += 1;
-    } else {
-      byCat.set(p.categorySlug, { name: p.categoryName, count: 1, imageUrl: p.platedImgUrl });
-    }
-  }
-  const catFlex = buildCategoryCarouselFlex(Array.from(byCat.values()), baseUrl);
+  const carousel = buildPromoAndCategoryCarouselFlex({
+    categories: summarizeLineCategories(products),
+    promoLead: resolvePromoLeadSummary(campaigns),
+    baseUrl,
+  });
   return {
-    text: `เลือกหมวดเมนูสเต๊กบอสส์ หรือส่งเสียงสั่งกับน้อง Jessy ได้เลยนะคะ ดูทั้งหมดที่ ${baseUrl}/liff`,
-    flexMessages: [{ ...catFlex, quickReply }],
+    text: `เลือกโปรโมชันหรือหมวดเมนูสเต๊กบอสส์ หรือส่งเสียงสั่งกับน้อง Jessy ได้เลยนะคะ ดูทั้งหมดที่ ${baseUrl}/liff`,
+    flexMessages: [{ ...carousel, quickReply }],
   };
 }

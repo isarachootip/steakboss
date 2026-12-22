@@ -1,6 +1,6 @@
 import type { LineFlexBubble } from "./line-flex";
 
-function toAbsoluteHttpsImage(imgUrl: string, baseUrl: string): string {
+export function toAbsoluteHttpsImage(imgUrl: string, baseUrl: string): string {
   const cleanBase = baseUrl.replace(/\/$/, "");
   const full = imgUrl.startsWith("/") ? `${cleanBase}${imgUrl}` : imgUrl;
   if (full.startsWith("https://")) return full;
@@ -23,12 +23,11 @@ export interface FlexProductItem {
   availableStock?: number;
 }
 
-export function buildCategoryCarouselFlex(
-  categories: readonly FlexCategoryItem[],
-  baseUrl: string
-): LineFlexBubble {
-  const cleanBase = baseUrl.replace(/\/$/, "");
-  const bubbles = categories.slice(0, 9).map((cat) => ({
+export function buildCategoryBubble(
+  cat: FlexCategoryItem,
+  cleanBase: string
+): Record<string, unknown> {
+  return {
     type: "bubble",
     size: "kilo",
     hero: {
@@ -67,7 +66,15 @@ export function buildCategoryCarouselFlex(
         },
       ],
     },
-  }));
+  };
+}
+
+export function buildCategoryCarouselFlex(
+  categories: readonly FlexCategoryItem[],
+  baseUrl: string
+): LineFlexBubble {
+  const cleanBase = baseUrl.replace(/\/$/, "");
+  const bubbles = categories.slice(0, 12).map((cat) => buildCategoryBubble(cat, cleanBase));
 
   return {
     type: "flex",
