@@ -19,6 +19,8 @@
     "db:migrate-sqlite": "tsx scripts/migrate-sqlite-to-postgres.ts"
   },
   "dependencies": {
+    "@fontsource/kanit": "^5.3.1",
+    "@fontsource/sarabun": "^5.3.1",
     "@google/genai": "^3.7.0",
     "@prisma/client": "^6.5.0",
     "lucide-react": "^0.475.0",

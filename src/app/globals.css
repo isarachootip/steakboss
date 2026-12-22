@@ -4,6 +4,8 @@
 
 :root {
   color-scheme: dark;
+  --font-kanit: "Kanit";
+  --font-sarabun: "Sarabun";
 }
 
 html {

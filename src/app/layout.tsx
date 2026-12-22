@@ -1,18 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Kanit, Sarabun } from "next/font/google";
+import "@fontsource/kanit/500.css";
+import "@fontsource/kanit/700.css";
+import "@fontsource/kanit/800.css";
+import "@fontsource/sarabun/400.css";
+import "@fontsource/sarabun/600.css";
+import "@fontsource/sarabun/700.css";
 import "./globals.css";
-
-const kanit = Kanit({
-  subsets: ["thai", "latin"],
-  weight: ["500", "700", "800"],
-  variable: "--font-kanit",
-});
-
-const sarabun = Sarabun({
-  subsets: ["thai", "latin"],
-  weight: ["400", "600", "700"],
-  variable: "--font-sarabun",
-});
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -34,7 +27,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="th" className={`${kanit.variable} ${sarabun.variable}`}>
+    <html lang="th">
       <body className="font-sans antialiased min-h-[100dvh]">{children}</body>
     </html>
   );
