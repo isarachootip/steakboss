@@ -36,7 +36,7 @@ export function PromotionForm({
     () =>
       initialData?.items?.map((i) => ({
         productId: i.productId,
-        promoPriceBaht: i.promoPriceBaht,
+        promoPriceBaht: Math.round(i.promoPriceBaht),
       })) ?? []
   );
 
@@ -79,7 +79,11 @@ export function PromotionForm({
           ...form,
           startDate: form.startDate ? `${form.startDate}T00:00:00.000Z` : null,
           endDate: form.endDate ? `${form.endDate}T23:59:59.000Z` : null,
-          items: skuItems.map((item, idx) => ({ ...item, sortOrder: idx })),
+          items: skuItems.map((item, idx) => ({
+            productId: item.productId,
+            promoPriceBaht: Math.round(item.promoPriceBaht),
+            sortOrder: idx,
+          })),
         }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };

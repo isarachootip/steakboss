@@ -25,7 +25,7 @@ export const applyBulkPromoPriceSchema = z
     promotionPriceBaht: z.preprocess((val) => {
       if (val === "" || val === null || val === undefined) return null;
       return Number(val);
-    }, z.number().min(0, "ราคาพิเศษต้องไม่ติดลบ").nullable()),
+    }, z.number().min(0, "ราคาพิเศษต้องไม่ติดลบ").int("ราคาพิเศษต้องเป็นจำนวนเต็ม (ไม่มีทศนิยม)").nullable()),
     promotionStart: z.unknown().optional(),
     promotionEnd: z.unknown().optional(),
   })
@@ -58,7 +58,7 @@ export const applyBulkPromoPriceSchema = z
     }
     return {
       productIds: [...new Set(data.productIds)],
-      promotionPriceBaht: Math.round(data.promotionPriceBaht * 100) / 100,
+      promotionPriceBaht: Math.round(data.promotionPriceBaht),
       promotionStart: parseFlexiblePromoDate(data.promotionStart, false) as Date | null,
       promotionEnd: parseFlexiblePromoDate(data.promotionEnd, true) as Date | null,
     };

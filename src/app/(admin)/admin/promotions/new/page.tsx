@@ -1,37 +1,19 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { db } from "@/lib/db";
 import { getStoreSettings } from "@/services/settings.service";
 import { PromotionForm } from "@/components/admin/promotions/PromotionForm";
 import { requireAdminPromotionPageAccess } from "../_guard";
+import { listPromotionAdminProducts } from "../_products";
 
 export const dynamic = "force-dynamic";
 
 export default async function NewAdminPromotionPage() {
   await requireAdminPromotionPageAccess();
 
-  const [rawProducts, settings] = await Promise.all([
-    db.product.findMany({
-      where: { isActive: true },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      select: {
-        id: true,
-        sku: true,
-        name: true,
-        priceBaht: true,
-        platedImgUrl: true,
-      },
-    }),
+  const [products, settings] = await Promise.all([
+    listPromotionAdminProducts(),
     getStoreSettings(),
   ]);
-
-  const products = rawProducts.map((p) => ({
-    id: p.id,
-    sku: p.sku,
-    name: p.name,
-    priceBaht: Number(p.priceBaht),
-    image: p.platedImgUrl,
-  }));
 
   return (
     <div className="space-y-5">

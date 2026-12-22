@@ -103,6 +103,30 @@ describe("promotion-rules & promotion.schema", () => {
     }
   });
 
+  it("rejects decimal promo prices and enforces whole-baht integers", () => {
+    const decimalCampaign = upsertPromotionSchema.safeParse({
+      title: "โปรทศนิยม",
+      imageUrl: "/uploads/promo.jpg",
+      items: [{ productId: "p1", promoPriceBaht: 49.5, sortOrder: 0 }],
+    });
+    expect(decimalCampaign.success).toBe(false);
+
+    const decimalBulk = applyBulkPromoPriceSchema.safeParse({
+      productIds: ["p1"],
+      promotionPriceBaht: 49.25,
+    });
+    expect(decimalBulk.success).toBe(false);
+
+    const intBulk = applyBulkPromoPriceSchema.safeParse({
+      productIds: ["p1"],
+      promotionPriceBaht: 49,
+    });
+    expect(intBulk.success).toBe(true);
+    if (intBulk.success) {
+      expect(intBulk.data.promotionPriceBaht).toBe(49);
+    }
+  });
+
   it("resolves public URLs cleanly", () => {
     expect(resolvePublicUrl("/promotions/1", "https://steakboss.odmfood.online/")).toBe(
       "https://steakboss.odmfood.online/promotions/1"

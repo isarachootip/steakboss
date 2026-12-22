@@ -36,7 +36,7 @@ export const promotionItemInputSchema = z.object({
   promoPriceBaht: z.coerce
     .number()
     .refine((n) => Number.isFinite(n) && n >= 0, "ราคาพิเศษต้องเป็นตัวเลขที่ไม่ติดลบ")
-    .transform((n) => Math.round(n * 100) / 100),
+    .refine((n) => Number.isInteger(n), "ราคาพิเศษต้องเป็นจำนวนเต็ม (ไม่มีทศนิยม)"),
   sortOrder: z.coerce.number().int().optional().default(0),
 });
 
