@@ -77,4 +77,42 @@ describe("LiveToolDispatcher (anti-freeze tool execution)", () => {
       { id: "c2", name: "search_catalog", response: { ok: true, id: "c2" } },
     ]);
   });
+
+  it("executes multiple tool calls sequentially so cart and delivery updates never clobber shared state", async () => {
+    const order: string[] = [];
+    const sendResponses = vi.fn();
+    let sharedState = { items: 0, delivery: "" };
+
+    const dispatcher = createLiveToolDispatcher({
+      timeoutMs: 500,
+      executeCall: async (call) => {
+        order.push(`start:${call.name}`);
+        if (call.name === "update_cart_items") {
+          await new Promise((r) => setTimeout(r, 15));
+          sharedState = { ...sharedState, items: 2 };
+        } else if (call.name === "set_delivery_details") {
+          // Must observe items === 2 from first tool call
+          sharedState = { ...sharedState, delivery: `COLD_CHAIN:${sharedState.items}` };
+        }
+        order.push(`end:${call.name}`);
+        return { ok: true, snapshot: { ...sharedState } };
+      },
+      sendToolResponse: sendResponses,
+      isClosed: () => false,
+    });
+
+    await dispatcher.dispatch([
+      { id: "c1", name: "update_cart_items", args: {} },
+      { id: "c2", name: "set_delivery_details", args: {} },
+    ]);
+
+    expect(order).toEqual([
+      "start:update_cart_items",
+      "end:update_cart_items",
+      "start:set_delivery_details",
+      "end:set_delivery_details",
+    ]);
+    expect(sharedState).toEqual({ items: 2, delivery: "COLD_CHAIN:2" });
+    expect(sendResponses).toHaveBeenCalledTimes(1);
+  });
 });

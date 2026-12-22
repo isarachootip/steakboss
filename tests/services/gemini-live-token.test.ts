@@ -65,8 +65,9 @@ describe("Gemini Live Ephemeral Token adapter", () => {
     ).toBe("Aoede");
     expect(
       arg?.config?.liveConnectConstraints?.config?.realtimeInputConfig?.automaticActivityDetection
-        ?.silenceDurationMs
-    ).toBe(500);
+        ?.disabled
+    ).toBe(true);
+    expect(arg?.config?.liveConnectConstraints?.config?.sessionResumption).toEqual({});
     expect(
       arg?.config?.liveConnectConstraints?.config?.contextWindowCompression
     ).toEqual({
@@ -74,6 +75,30 @@ describe("Gemini Live Ephemeral Token adapter", () => {
       slidingWindow: {
         targetTokens: "12000",
       },
+    });
+  });
+
+  it("configures AUTO mode VAD and forwards sessionResumptionHandle when provided", async () => {
+    const createTokenFn = vi.fn<AuthTokenCreator>(async () => ({
+      name: "auth_tokens/ephemeral-resume",
+    }));
+
+    await createJessyLiveEphemeralToken({
+      apiKey: "server-secret-key",
+      configuredModel: "gemini-2.5-flash-native-audio-preview-12-2025",
+      systemInstruction: "คุณคือ น้อง Jessy",
+      talkMode: "AUTO",
+      sessionResumptionHandle: "resume-handle-999",
+      createTokenFn,
+    });
+
+    const arg = createTokenFn.mock.calls[0]?.[0];
+    expect(
+      arg?.config?.liveConnectConstraints?.config?.realtimeInputConfig?.automaticActivityDetection
+        ?.silenceDurationMs
+    ).toBe(700);
+    expect(arg?.config?.liveConnectConstraints?.config?.sessionResumption).toEqual({
+      handle: "resume-handle-999",
     });
   });
 

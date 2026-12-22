@@ -62,10 +62,12 @@ export async function POST(req: Request) {
 
     const data = await createJessyLiveVoiceSession({
       channel: parsed.data.channel,
+      talkMode: parsed.data.talkMode,
       userId: session?.userId,
       resumeUsageSessionId: parsed.data.resumeUsageSessionId,
       resumeUsageReportToken: parsed.data.resumeUsageReportToken,
       resumeContext: parsed.data.resumeContext,
+      sessionResumptionHandle: parsed.data.sessionResumptionHandle,
     });
     return NextResponse.json(data, { status: 200 });
   } catch (err) {

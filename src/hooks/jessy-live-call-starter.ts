@@ -45,6 +45,7 @@ export async function startOrResumeJessyLiveCall(params: StartJessyLiveCallParam
   deps.recoveryCountRef.current = 0;
   deps.setupReadyRef.current = false;
   deps.startNewBubbleRef.current = true;
+  if (!shouldResume) deps.resumptionHandleRef.current = null;
   deps.setError(null);
 
   if (!shouldResume) {
@@ -84,7 +85,10 @@ export async function startOrResumeJessyLiveCall(params: StartJessyLiveCallParam
           deps.transcriptRef.current
         )
       : undefined;
-    const meta = await fetchLiveVoiceSessionMeta(resumeContext ? { resumeContext } : undefined);
+    const meta = await fetchLiveVoiceSessionMeta({
+      talkMode: deps.talkModeRef.current,
+      ...(resumeContext ? { resumeContext } : {}),
+    });
     if (deps.closingByUserRef.current) return;
 
     const tracker = new JessyLiveUsageTracker();

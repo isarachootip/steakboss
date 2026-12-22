@@ -167,6 +167,7 @@ describe("AI catalog context domain helpers", () => {
         model: "gemini-live",
         voiceName: "Aoede",
         apiVersion: "v1alpha",
+        talkMode: "PTT",
         maxDurationSec: 300,
         silenceTimeoutSec: 60,
         channel: "WEB",

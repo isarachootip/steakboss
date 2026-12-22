@@ -100,9 +100,11 @@ export function VoiceCallControls(props: {
           >
             <Hand className="w-4 h-4" />
             <span>
-              {props.isPttHolding
-                ? "กำลังพูด... ปล่อยมือเพื่อให้น้อง Jessy ตอบ"
-                : "กดค้างเพื่อพูด · ปล่อยเพื่อให้ตอบทันที"}
+              {props.status === "CONNECTING"
+                ? "กำลังซิงก์สายสักครู่..."
+                : props.isPttHolding
+                  ? "กำลังพูด... ปล่อยมือเพื่อให้น้อง Jessy ตอบ"
+                  : "กดค้างเพื่อพูด · ปล่อยเพื่อให้ตอบทันที"}
             </span>
           </button>
           <button

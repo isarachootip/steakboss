@@ -6,6 +6,8 @@ import {
   buildJessyContextWindowCompressionConfig,
   buildJessyLiveSystemInstruction,
   buildJessyLiveToolDeclarations,
+  buildJessyRealtimeInputConfig,
+  buildJessySessionResumptionConfig,
   createInitialLiveOrderState,
   getMissingLiveOrderFields,
   pickPreferredLiveModel,
@@ -111,7 +113,7 @@ describe("Jessy Gemini Live Voice domain config & order reducer", () => {
     expect(prompt).toContain("กำลังสร้างออเดอร์นะคะ กรุณารอสักครู่ค่ะ");
   });
 
-  it("includes products beyond index 60 (e.g., pork chop at index 70) and preorder/search guardrails", () => {
+  it("keeps large catalogs slim (category directory + capped highlights + search_catalog rule) to prevent context bloat", () => {
     const largeCatalog = Array.from({ length: 90 }, (_, idx) => ({
       id: idx === 70 ? "p-porkchop-70" : `p-item-${idx}`,
       slug: idx === 70 ? "pork-chop-premium" : `item-${idx}`,
@@ -133,10 +135,33 @@ describe("Jessy Gemini Live Voice domain config & order reducer", () => {
       savedAddress: null,
     });
 
-    expect(prompt).toContain("p-porkchop-70");
-    expect(prompt).toContain("สเต๊กหมูพอร์คชอป PREMIUM แถม เกรวี่");
-    expect(prompt).toContain("[พรีออเดอร์]");
+    expect(prompt).toContain("หมู");
+    expect(prompt).toContain("อาหารพร้อมทาน");
     expect(prompt).toContain("search_catalog");
+    // Must not dump all 90 items into systemInstruction (keeps token count low)
+    const listedProductLines = prompt
+      .split("\n")
+      .filter((line) => /^p-(?:item-\d+|porkchop-70)\s*\|/.test(line.trim()));
+    expect(listedProductLines.length).toBeGreaterThan(0);
+    expect(listedProductLines.length).toBeLessThanOrEqual(12);
+    expect(prompt.length).toBeLessThan(3500);
+  });
+
+  it("disables automatic activity detection in PTT mode and enables tuned VAD in AUTO mode", () => {
+    const pttConfig = buildJessyRealtimeInputConfig("PTT");
+    expect(pttConfig.automaticActivityDetection?.disabled).toBe(true);
+
+    const autoConfig = buildJessyRealtimeInputConfig("AUTO");
+    expect(autoConfig.automaticActivityDetection?.disabled).toBeUndefined();
+    expect(autoConfig.automaticActivityDetection?.silenceDurationMs).toBe(700);
+  });
+
+  it("builds sessionResumption config with optional trimmed handle", () => {
+    expect(buildJessySessionResumptionConfig()).toEqual({});
+    expect(buildJessySessionResumptionConfig("   ")).toEqual({});
+    expect(buildJessySessionResumptionConfig("  handle-xyz  ")).toEqual({
+      handle: "handle-xyz",
+    });
   });
 
   it("merges live cart item operations and delivery details safely", () => {

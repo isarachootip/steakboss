@@ -6,6 +6,7 @@ import {
 } from "@/domain/jessy-live-config";
 import type {
   LiveSavedAddress,
+  LiveTalkMode,
   LiveVoiceSessionResponse,
 } from "@/schemas/live-voice.schema";
 import { createJessyLiveEphemeralToken } from "./adapters/gemini-live-token.adapter";
@@ -15,10 +16,12 @@ import { getStoreSettings } from "./settings.service";
 
 export async function createJessyLiveVoiceSession(params: {
   channel: "LINE" | "WEB";
+  talkMode?: LiveTalkMode;
   userId?: string;
   resumeUsageSessionId?: string;
   resumeUsageReportToken?: string;
   resumeContext?: string;
+  sessionResumptionHandle?: string;
 }): Promise<LiveVoiceSessionResponse> {
   const [products, settings, user] = await Promise.all([
     listCatalogProducts(),
@@ -75,7 +78,12 @@ export async function createJessyLiveVoiceSession(params: {
     resumeContext: params.resumeContext,
   });
 
-  const liveToken = await createJessyLiveEphemeralToken({ systemInstruction });
+  const talkMode: LiveTalkMode = params.talkMode ?? "PTT";
+  const liveToken = await createJessyLiveEphemeralToken({
+    systemInstruction,
+    talkMode,
+    sessionResumptionHandle: params.sessionResumptionHandle,
+  });
   const effectiveChannel =
     params.channel === "LINE" || user?.lineUserId ? "LINE" : "WEB";
 
@@ -98,6 +106,7 @@ export async function createJessyLiveVoiceSession(params: {
     model: liveToken.model,
     voiceName: liveToken.voiceName,
     apiVersion: liveToken.apiVersion,
+    talkMode,
     maxDurationSec: JESSY_LIVE_MAX_DURATION_SEC,
     silenceTimeoutSec: JESSY_LIVE_SILENCE_TIMEOUT_SEC,
     channel: effectiveChannel,

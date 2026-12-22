@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildLiveOrderResumePrompt,
   buildLiveResumeContext,
-  buildLiveSilentHandoffPrompt,
   hasResumableLiveSession,
   isFatalLiveCloseReason,
   PROACTIVE_ROLLOVER_AGE_MS,
@@ -63,8 +62,10 @@ describe("Jessy live session recovery resume prompt", () => {
     expect(prompt).toContain("ยังไม่มีสินค้าในตะกร้า");
   });
 
-  it("triggers proactive silent rollover at 2 minutes or 15k prompt tokens", () => {
-    expect(shouldTriggerProactiveRollover({ socketAgeMs: 60_000, lastPromptTokens: 8_000 })).toBe(false);
+  it("triggers proactive rollover at 3 minutes or 20k prompt tokens", () => {
+    expect(PROACTIVE_ROLLOVER_AGE_MS).toBe(180_000);
+    expect(PROACTIVE_ROLLOVER_PROMPT_TOKENS).toBe(20_000);
+    expect(shouldTriggerProactiveRollover({ socketAgeMs: 120_000, lastPromptTokens: 15_000 })).toBe(false);
     expect(
       shouldTriggerProactiveRollover({ socketAgeMs: PROACTIVE_ROLLOVER_AGE_MS, lastPromptTokens: 5_000 })
     ).toBe(true);
@@ -73,7 +74,7 @@ describe("Jessy live session recovery resume prompt", () => {
     ).toBe(true);
   });
 
-  it("builds a silent handoff prompt containing cart, delivery, and recent transcript without apology", () => {
+  it("retains up to 12 recent transcript turns in buildLiveResumeContext for multi-turn continuity", () => {
     const state: LiveVoiceOrderState = {
       items: [{ productId: "p-tbone", quantity: 2 }],
       deliveryMethod: "FACTORY_PICKUP",
@@ -84,14 +85,17 @@ describe("Jessy live session recovery resume prompt", () => {
       couponCode: "",
       note: "",
     };
+    const turns = Array.from({ length: 14 }, (_, idx) => ({
+      id: `t-${idx}`,
+      speaker: (idx % 2 === 0 ? "USER" : "JESSY") as "USER" | "JESSY",
+      text: `ข้อความลำดับที่ ${idx + 1}`,
+    }));
 
-    const handoff = buildLiveSilentHandoffPrompt(state, CATALOG, [
-      { id: "1", speaker: "USER", text: "เอาทีโบน 2 แพ็ค รับเองหน้าร้าน" },
-      { id: "2", speaker: "JESSY", text: "รับทราบค่ะ ทีโบน 2 แพ็ค รับเองหน้าร้านนะคะ" },
-    ]);
-    expect(handoff).toContain("สเต๊กเนื้อทีโบน");
-    expect(handoff).toContain("เอาทีโบน 2 แพ็ค");
-    expect(handoff).toContain("อย่าทักทายซ้ำ");
+    const ctx = buildLiveResumeContext(state, CATALOG, turns);
+    expect(ctx).not.toContain("ข้อความลำดับที่ 1\n");
+    expect(ctx).not.toContain("ข้อความลำดับที่ 2\n");
+    expect(ctx).toContain("ข้อความลำดับที่ 3");
+    expect(ctx).toContain("ข้อความลำดับที่ 14");
   });
 
   it("identifies whether an unfinished session has resumable state or conversation", () => {

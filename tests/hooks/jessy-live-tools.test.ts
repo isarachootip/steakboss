@@ -8,6 +8,7 @@ const SAMPLE_SESSION_META = {
   model: "gemini-4-live",
   voiceName: "Aoede",
   apiVersion: "v1alpha",
+  talkMode: "PTT",
   maxDurationSec: 600,
   silenceTimeoutSec: 60,
   channel: "WEB",

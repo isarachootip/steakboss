@@ -3,11 +3,13 @@ import {
   buildJessyContextWindowCompressionConfig,
   buildJessyLiveToolDeclarations,
   buildJessyRealtimeInputConfig,
+  buildJessySessionResumptionConfig,
   DEFAULT_JESSY_LIVE_MODEL,
   DEFAULT_JESSY_LIVE_VOICE,
   JESSY_LIVE_MAX_DURATION_SEC,
   pickPreferredLiveModel,
   type GeminiModelListEntry,
+  type LiveTalkMode,
 } from "@/domain/jessy-live-config";
 
 const MODEL_CACHE_TTL_MS = 60 * 60 * 1000;
@@ -65,6 +67,8 @@ export interface CreateLiveTokenResult {
 
 export async function createJessyLiveEphemeralToken(params: {
   systemInstruction: string;
+  talkMode?: LiveTalkMode;
+  sessionResumptionHandle?: string;
   apiKey?: string;
   configuredModel?: string;
   voiceName?: string;
@@ -119,7 +123,8 @@ export async function createJessyLiveEphemeralToken(params: {
           tools: [{ functionDeclarations: buildJessyLiveToolDeclarations() }],
           inputAudioTranscription: {},
           outputAudioTranscription: {},
-          realtimeInputConfig: buildJessyRealtimeInputConfig(),
+          realtimeInputConfig: buildJessyRealtimeInputConfig(params.talkMode ?? "PTT"),
+          sessionResumption: buildJessySessionResumptionConfig(params.sessionResumptionHandle),
           contextWindowCompression: buildJessyContextWindowCompressionConfig(),
           temperature: 0.4,
         },

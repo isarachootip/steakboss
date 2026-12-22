@@ -62,11 +62,15 @@ export const liveSavedAddressSchema = z.object({
 });
 export type LiveSavedAddress = z.infer<typeof liveSavedAddressSchema>;
 
+export const liveTalkModeSchema = z.enum(["PTT", "AUTO"]);
+export type LiveTalkMode = z.infer<typeof liveTalkModeSchema>;
+
 export const liveVoiceSessionResponseSchema = z.object({
   token: z.string().min(1),
   model: z.string().min(1),
   voiceName: z.string().min(1),
   apiVersion: z.enum(["v1alpha", "v1beta"]),
+  talkMode: liveTalkModeSchema.default("PTT"),
   maxDurationSec: z.number().int().positive(),
   silenceTimeoutSec: z.number().int().positive(),
   channel: z.enum(["LINE", "WEB"]),
@@ -86,7 +90,9 @@ export type LiveVoiceSessionResponse = z.infer<typeof liveVoiceSessionResponseSc
 
 export const liveVoiceSessionRequestSchema = z.object({
   channel: z.enum(["LINE", "WEB"]).default("WEB"),
+  talkMode: liveTalkModeSchema.default("PTT"),
   resumeUsageSessionId: z.string().trim().min(1).max(80).optional(),
   resumeUsageReportToken: z.string().trim().min(1).max(240).optional(),
-  resumeContext: z.string().trim().min(1).max(3000).optional(),
+  resumeContext: z.string().trim().min(1).max(4000).optional(),
+  sessionResumptionHandle: z.string().trim().min(1).max(512).optional(),
 });

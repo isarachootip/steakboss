@@ -1,14 +1,17 @@
 import {
   liveVoiceSessionResponseSchema,
+  type LiveTalkMode,
   type LiveVoiceSessionResponse,
 } from "@/schemas/live-voice.schema";
 
 export interface FetchLiveVoiceSessionOptions {
+  talkMode?: LiveTalkMode;
   resume?: {
     usageSessionId: string;
     usageReportToken: string;
   };
   resumeContext?: string;
+  sessionResumptionHandle?: string;
 }
 
 export async function fetchLiveVoiceSessionMeta(
@@ -18,12 +21,14 @@ export async function fetchLiveVoiceSessionMeta(
     typeof window !== "undefined" && localStorage.getItem("sb_order_channel") === "LINE"
       ? "LINE"
       : "WEB";
-  const resumeContext = options?.resumeContext?.trim().slice(0, 3000);
+  const resumeContext = options?.resumeContext?.trim().slice(0, 4000);
+  const resumptionHandle = options?.sessionResumptionHandle?.trim();
   const res = await fetch("/api/voice/session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       channel,
+      talkMode: options?.talkMode ?? "PTT",
       ...(options?.resume
         ? {
             resumeUsageSessionId: options.resume.usageSessionId,
@@ -31,6 +36,7 @@ export async function fetchLiveVoiceSessionMeta(
           }
         : {}),
       ...(resumeContext ? { resumeContext } : {}),
+      ...(resumptionHandle ? { sessionResumptionHandle: resumptionHandle } : {}),
     }),
   });
   const json = await res.json();

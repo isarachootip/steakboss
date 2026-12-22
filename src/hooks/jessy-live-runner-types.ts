@@ -3,7 +3,7 @@ import type { MutableRefObject } from "react";
 import type { LiveVoiceOrderState } from "@/domain/jessy-live-config";
 import type { LiveTranscriptItem } from "@/domain/jessy-live-transcript";
 import type { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
-import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
+import type { LiveTalkMode, LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
 import type { LiveCreatedOrder, LiveQuoteSnapshot } from "./jessy-live-tools";
 import type { JessyLiveUsageTracker } from "./jessy-live-usage-tracker";
 import type { LiveVoiceStatus } from "./useJessyLiveVoice";
@@ -19,6 +19,7 @@ export interface ConnectJessyLiveCallbacks {
   onTurnComplete: () => void;
   onResponseProgress?: () => void;
   onGoAway?: () => void;
+  onResumptionUpdate?: (newHandle: string | null, resumable: boolean) => void;
   onUsageMetadata?: (usage: unknown) => void;
   onOutputCollapse?: () => void;
   onStateChange: (next: LiveVoiceOrderState, quote: LiveQuoteSnapshot | null) => void;
@@ -30,14 +31,22 @@ export interface ConnectJessyLiveCallbacks {
 
 export interface ConnectedJessyLiveHandle {
   session: Session;
-  clearPendingCaptions: () => void;
+  flushPendingCaptions: () => void;
+  clearPendingTimers: () => void;
 }
 
-export type LiveRecoveryReason = "collapse" | "goAway" | "watchdog" | "disconnect" | "manual";
+export type LiveRecoveryReason =
+  | "collapse"
+  | "goAway"
+  | "watchdog"
+  | "disconnect"
+  | "manual"
+  | "modeSwitch";
 
 export interface ManagedSocketMode {
   initialUserPrompt?: string;
-  silentHandoffPrompt?: string;
+  suppressInitialGreeting?: boolean;
+  sessionResumptionHandle?: string;
   isRecovery?: boolean;
 }
 
@@ -48,6 +57,8 @@ export interface LiveSessionRunnerDeps {
   sessionMetaRef: MutableRefObject<LiveVoiceSessionResponse | null>;
   transcriptRef: MutableRefObject<LiveTranscriptItem[]>;
   usageTrackerRef: MutableRefObject<JessyLiveUsageTracker | null>;
+  resumptionHandleRef: MutableRefObject<string | null>;
+  talkModeRef: MutableRefObject<LiveTalkMode>;
   lastActivityAtRef: MutableRefObject<number>;
   isSpeakingRef: MutableRefObject<boolean>;
   setupReadyRef: MutableRefObject<boolean>;
@@ -58,6 +69,8 @@ export interface LiveSessionRunnerDeps {
   watchdogTimerRef: MutableRefObject<number | null>;
   triggerWatchdogRef: MutableRefObject<(() => void) | null>;
   manualRefreshRef: MutableRefObject<(() => void) | null>;
+  switchTalkModeRef: MutableRefObject<((nextMode: LiveTalkMode) => void) | null>;
+  forceReleasePtt: () => void;
   clearWatchdog: () => void;
   closeSocketOnly: () => void;
   stopResources: () => void;
@@ -76,4 +89,5 @@ export const RECOVERY_NOTICE: Record<LiveRecoveryReason, string> = {
   disconnect: "สายสนทนาหลุดชั่วคราว กำลังเชื่อมต่อต่อจากจุดเดิมให้ค่ะ...",
   manual: "กำลังรีเฟรชสายสนทนาโดยต่อจากจุดเดิมและเก็บตะกร้าเดิมไว้ค่ะ...",
   collapse: "สัญญาณเสียง AI สะดุดชั่วคราว กำลังเชื่อมต่อต่อจากจุดเดิมให้ค่ะ...",
+  modeSwitch: "กำลังสลับโหมดไมโครโฟนโดยเก็บตะกร้าและบทสนทนาเดิมไว้ค่ะ...",
 };

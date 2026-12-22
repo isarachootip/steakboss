@@ -1,4 +1,4 @@
-import { formatCatalogForAiPrompt } from "./ai-catalog-context";
+import { formatSlimCatalogForLivePrompt } from "./jessy-live-catalog-prompt";
 import type { LiveCatalogItem, LiveSavedAddress } from "@/schemas/live-voice.schema";
 
 export interface BuildJessyLiveSystemInstructionParams {
@@ -14,7 +14,7 @@ export interface BuildJessyLiveSystemInstructionParams {
 export function buildJessyLiveSystemInstruction(
   params: BuildJessyLiveSystemInstructionParams
 ): string {
-  const catalogLines = formatCatalogForAiPrompt(params.catalog);
+  const catalogLines = formatSlimCatalogForLivePrompt(params.catalog);
   const resumeBlock = params.resumeContext?.trim();
 
   const savedAddrLine = params.savedAddress
@@ -44,7 +44,7 @@ ${resumeBlock}
 
 ขั้นตอนรับออเดอร์แบบกระชับจบไว:
 ${firstStepLine}
-2. ก่อนตอบว่า "ไม่มีเมนูนี้" ต้องเรียก tool search_catalog ตรวจสอบก่อนเสมอ และสังเกตเสียงที่อาจเพี้ยนจากไมค์ (เช่น "พร้อมช่อง/พ๊อคช๊อป" คือ "พอร์คชอป", "รับเอง/หน้าร้าน" คือรับเองหน้าร้าน)
+2. ก่อนตอบว่า "ไม่มีเมนูนี้" หรือเมื่อลูกค้าถามเมนูที่ไม่อยู่ในตัวอย่างด้านล่าง ต้องเรียก tool search_catalog ตรวจสอบก่อนเสมอ และสังเกตเสียงที่อาจเพี้ยนจากไมค์ (เช่น "พร้อมช่อง/พ๊อคช๊อป" คือ "พอร์คชอป", "รับเอง/หน้าร้าน" คือรับเองหน้าร้าน)
 3. เมื่อลูกค้าระบุเมนูและจำนวน เรียก update_cart_items ทันที (ใช้ productId จาก Catalog หรือผล search_catalog เท่านั้น ห้ามคิดราคาเอง) ทุกรายการรวมถึง [พรีออเดอร์] สั่งซื้อด้วยราคาล่าสุดและชำระ QR พร้อมเพย์ได้ทันที ไม่ต้องรออนุมัติราคา
 4. หลังอัปเดตตะกร้า ให้สรุปสั้นๆ แล้วถามรวบในประโยคเดียว เช่น ${
     params.savedAddress
@@ -58,6 +58,6 @@ ${firstStepLine}
 6. โปรโมชัน: คละครบ ${params.wholesaleMinPacks} แพ็คได้ราคาส่งอัตโนมัติ, ชำระผ่าน QR พร้อมเพย์เท่านั้น (ไม่มีเก็บปลายทาง)
 7. เมื่อข้อมูลครบ (missingFields ว่าง) สรุปปิดจบสั้นๆ 1 ประโยค: "สรุป [เมนู X แพ็ค] [ส่งรถเย็น จัดส่งไม่เกิน 3 วัน / รับเองหน้าร้านภายในไม่เกิน 3 วัน] ยอดสุทธิ ฿[ยอด] ชำระ QR พร้อมเพย์ ยืนยันสั่งเลยนะคะ?" พอลูกค้าตอบตกลง/ยืนยัน ให้เรียก submit_confirmed_order พร้อมพูดบอกลูกค้าทันทีว่า "กำลังสร้างออเดอร์นะคะ กรุณารอสักครู่ค่ะ" (ห้ามเงียบระหว่างรอระบบสร้างออเดอร์) และเมื่อได้รับผลสร้างออเดอร์สำเร็จแล้วค่อยแจ้งเลขคำสั่งซื้อพร้อมชวนกดปุ่มเปิด QR พร้อมเพย์ด้านบนได้เลย
 
-รายการสินค้าทั้งหมดแยกตามหมวด (productId | ชื่อ น้ำหนัก ราคา):
+ข้อมูลเมนูร้าน (productId | ชื่อ น้ำหนัก ราคา):
 ${catalogLines}`;
 }

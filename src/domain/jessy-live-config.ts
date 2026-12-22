@@ -6,7 +6,11 @@ import {
   type ContextWindowCompressionConfig,
   type FunctionDeclaration,
   type RealtimeInputConfig,
+  type SessionResumptionConfig,
 } from "@google/genai";
+import type { LiveTalkMode } from "@/schemas/live-voice.schema";
+
+export type { LiveTalkMode };
 
 export {
   buildJessyLiveSystemInstruction,
@@ -27,7 +31,7 @@ export const DEFAULT_JESSY_LIVE_VOICE = "Aoede";
 export const DEFAULT_JESSY_LIVE_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025";
 export const JESSY_LIVE_MAX_DURATION_SEC = 600; // 10 minutes
 export const JESSY_LIVE_SILENCE_TIMEOUT_SEC = 60; // 60 seconds
-export const JESSY_VAD_SILENCE_MS = 500;
+export const JESSY_VAD_SILENCE_MS = 700;
 export const JESSY_CONTEXT_TRIGGER_TOKENS = "24000";
 export const JESSY_CONTEXT_TARGET_TOKENS = "12000";
 
@@ -40,7 +44,16 @@ export function buildJessyContextWindowCompressionConfig(): ContextWindowCompres
   };
 }
 
-export function buildJessyRealtimeInputConfig(): RealtimeInputConfig {
+export function buildJessyRealtimeInputConfig(
+  talkMode: LiveTalkMode = "AUTO"
+): RealtimeInputConfig {
+  if (talkMode === "PTT") {
+    return {
+      automaticActivityDetection: {
+        disabled: true,
+      },
+    };
+  }
   return {
     automaticActivityDetection: {
       startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_HIGH,
@@ -49,6 +62,13 @@ export function buildJessyRealtimeInputConfig(): RealtimeInputConfig {
       prefixPaddingMs: 120,
     },
   };
+}
+
+export function buildJessySessionResumptionConfig(
+  handle?: string
+): SessionResumptionConfig {
+  const clean = handle?.trim();
+  return clean ? { handle: clean } : {};
 }
 
 export interface GeminiModelListEntry {

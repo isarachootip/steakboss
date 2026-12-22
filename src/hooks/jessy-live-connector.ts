@@ -3,11 +3,14 @@ import {
   buildJessyContextWindowCompressionConfig,
   buildJessyLiveToolDeclarations,
   buildJessyRealtimeInputConfig,
+  buildJessySessionResumptionConfig,
 } from "@/domain/jessy-live-config";
 import { isFatalLiveCloseReason, isPureForeignScriptNoise } from "@/domain/jessy-live-recovery";
 import { createOutputCollapseTracker, sanitizeLiveTranscriptChunk } from "@/domain/jessy-live-transcript";
 import type { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
 import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
+import { createLiveCaptionScheduler } from "./jessy-live-caption-scheduler";
+import { logLiveDiag } from "./jessy-live-diagnostics";
 import type { ConnectJessyLiveCallbacks, ConnectedJessyLiveHandle } from "./jessy-live-runner-types";
 import { fetchLiveVoiceSessionMeta, formatLiveCloseReason } from "./jessy-live-session-meta";
 import { createLiveToolDispatcher } from "./jessy-live-tool-dispatcher";
@@ -22,30 +25,18 @@ export async function connectJessyLiveSession(params: {
   meta: LiveVoiceSessionResponse;
   audio: LivePcmAudioController;
   initialUserPrompt?: string;
-  silentHandoffPrompt?: string;
+  suppressInitialGreeting?: boolean;
+  sessionResumptionHandle?: string;
   callbacks: ConnectJessyLiveCallbacks;
 }): Promise<ConnectedJessyLiveHandle> {
-  const { meta, audio, initialUserPrompt, silentHandoffPrompt, callbacks } = params;
-  const ai = new GoogleGenAI({
-    apiKey: meta.token,
-    httpOptions: { apiVersion: meta.apiVersion },
-  });
-
-  const captionTimers = new Set<number>();
-  const clearPendingCaptions = () => {
-    for (const id of captionTimers) window.clearTimeout(id);
-    captionTimers.clear();
-  };
-  const scheduleSynced = (delayMs: number, fn: () => void) => {
-    if (delayMs <= 40) { fn(); return; }
-    const id = window.setTimeout(() => { captionTimers.delete(id); fn(); }, delayMs);
-    captionTimers.add(id);
-  };
-
+  const { meta, audio, initialUserPrompt, suppressInitialGreeting, sessionResumptionHandle, callbacks } = params;
+  const ai = new GoogleGenAI({ apiKey: meta.token, httpOptions: { apiVersion: meta.apiVersion } });
+  const scheduler = createLiveCaptionScheduler();
   const collapseTracker = createOutputCollapseTracker();
   let liveSession: Session | null = null;
   let greeted = false;
   let collapseTriggered = false;
+
   const toolDispatcher = createLiveToolDispatcher({
     executeCall: (call) =>
       executeJessyLiveToolCall({
@@ -58,10 +49,17 @@ export async function connectJessyLiveSession(params: {
         onOrderSubmittingChange: callbacks.onOrderSubmittingChange,
         onOrderCreated: callbacks.onOrderCreated,
       }),
-    sendToolResponse: (functionResponses) => {
-      liveSession?.sendToolResponse({ functionResponses });
-    },
+    sendToolResponse: (functionResponses) => liveSession?.sendToolResponse({ functionResponses }),
     isClosed: () => collapseTriggered,
+  });
+
+  logLiveDiag("connect_start", {
+    model: meta.model,
+    talkMode: meta.talkMode,
+    promptChars: meta.systemInstruction.length,
+    catalogCount: meta.catalog.length,
+    resumingHandle: Boolean(sessionResumptionHandle),
+    suppressGreeting: Boolean(suppressInitialGreeting),
   });
 
   liveSession = await ai.live.connect({
@@ -73,50 +71,61 @@ export async function connectJessyLiveSession(params: {
       tools: [{ functionDeclarations: buildJessyLiveToolDeclarations() }],
       inputAudioTranscription: {},
       outputAudioTranscription: {},
-      realtimeInputConfig: buildJessyRealtimeInputConfig(),
+      realtimeInputConfig: buildJessyRealtimeInputConfig(meta.talkMode),
+      sessionResumption: buildJessySessionResumptionConfig(sessionResumptionHandle),
       contextWindowCompression: buildJessyContextWindowCompressionConfig(),
       temperature: 0.4,
     },
     callbacks: {
       onmessage: (msg: LiveServerMessage) => {
         if (msg.usageMetadata) callbacks.onUsageMetadata?.(msg.usageMetadata);
+        if (msg.sessionResumptionUpdate) {
+          const newHandle = msg.sessionResumptionUpdate.newHandle?.trim() || null;
+          const resumable = Boolean(msg.sessionResumptionUpdate.resumable);
+          logLiveDiag("resumption_update", { resumable, hasHandle: Boolean(newHandle) });
+          callbacks.onResumptionUpdate?.(newHandle, resumable);
+        }
         if (collapseTriggered) return;
         if (msg.goAway) {
           collapseTriggered = true;
-          clearPendingCaptions();
+          scheduler.clearAllTimers();
           toolDispatcher.reset();
           callbacks.onGoAway?.();
           return;
         }
-        if (msg.toolCallCancellation?.ids?.length) {
-          toolDispatcher.cancelIds(msg.toolCallCancellation.ids);
-        }
+        if (msg.toolCallCancellation?.ids?.length) toolDispatcher.cancelIds(msg.toolCallCancellation.ids);
 
         if (msg.setupComplete && !greeted) {
           greeted = true;
+          logLiveDiag("setup_complete", {
+            model: meta.model,
+            talkMode: meta.talkMode,
+            resumed: Boolean(sessionResumptionHandle),
+          });
           callbacks.onSetupComplete();
-          try {
-            const promptText = silentHandoffPrompt ?? initialUserPrompt ?? DEFAULT_GREETING_PROMPT;
-            liveSession?.sendClientContent({
-              turns: [{ role: "user", parts: [{ text: promptText }] }],
-              turnComplete: !silentHandoffPrompt,
-            });
-          } catch { /* ignore if closing */ }
+          const shouldSendPrompt =
+            Boolean(initialUserPrompt) || (!suppressInitialGreeting && !sessionResumptionHandle);
+          if (shouldSendPrompt) {
+            try {
+              liveSession?.sendClientContent({
+                turns: [{ role: "user", parts: [{ text: initialUserPrompt ?? DEFAULT_GREETING_PROMPT }] }],
+                turnComplete: true,
+              });
+            } catch { /* ignore if closing */ }
+          }
         }
         const sc = msg.serverContent;
         if (sc?.interrupted) {
           collapseTracker.reset();
-          clearPendingCaptions();
+          scheduler.flushPendingCaptions();
           audio.interruptPlayback((playing) => callbacks.onSpeakingChange(playing));
-          callbacks.onTurnComplete();
+          scheduler.scheduleTurnComplete(0, () => callbacks.onTurnComplete());
         }
         for (const part of sc?.modelTurn?.parts ?? []) {
           if (part.inlineData?.data) {
             callbacks.onActivity();
             callbacks.onResponseProgress?.();
-            audio.playPcm24kBase64(part.inlineData.data, (playing) => {
-              callbacks.onSpeakingChange(playing);
-            });
+            audio.playPcm24kBase64(part.inlineData.data, (playing) => callbacks.onSpeakingChange(playing));
           }
         }
         if (sc?.inputTranscription?.text) {
@@ -130,7 +139,7 @@ export async function connectJessyLiveSession(params: {
           const inspected = collapseTracker.inspect(sc.outputTranscription.text);
           if (inspected.collapsed) {
             collapseTriggered = true;
-            clearPendingCaptions();
+            scheduler.clearAllTimers();
             audio.interruptPlayback((playing) => callbacks.onSpeakingChange(playing));
             callbacks.onOutputCollapse?.();
             return;
@@ -140,32 +149,41 @@ export async function connectJessyLiveSession(params: {
             callbacks.onResponseProgress?.();
             const chunk = inspected.cleanText;
             const syncDelay = Math.max(0, audio.getQueuedPlaybackMs() - 260);
-            scheduleSynced(syncDelay, () => callbacks.onTranscript("JESSY", chunk));
+            scheduler.scheduleCaption(syncDelay, () => callbacks.onTranscript("JESSY", chunk));
           }
         }
         if (sc?.turnComplete) {
           collapseTracker.reset();
           callbacks.onResponseProgress?.();
           const endDelay = Math.max(0, audio.getQueuedPlaybackMs() - 120);
-          scheduleSynced(endDelay, () => callbacks.onTurnComplete());
+          scheduler.scheduleTurnComplete(endDelay, () => callbacks.onTurnComplete());
         }
         if (msg.toolCall?.functionCalls?.length) {
+          logLiveDiag("tool_call", { names: msg.toolCall.functionCalls.map((c) => c.name) });
           callbacks.onActivity();
           callbacks.onResponseProgress?.();
           void toolDispatcher.dispatch(msg.toolCall.functionCalls);
         }
       },
       onerror: (ev: ErrorEvent) => {
-        clearPendingCaptions();
+        scheduler.clearAllTimers();
         const detail = ev.message?.trim();
-        callbacks.onError(detail ? `การเชื่อมต่อเสียงขัดข้อง: ${detail}` : "การเชื่อมต่อเสียงขัดข้อง กรุณากดเริ่มคุยใหม่อีกครั้งค่ะ");
+        logLiveDiag("error", { detail: detail || "unknown" });
+        callbacks.onError(
+          detail ? `การเชื่อมต่อเสียงขัดข้อง: ${detail}` : "การเชื่อมต่อเสียงขัดข้อง กรุณากดเริ่มคุยใหม่อีกครั้งค่ะ"
+        );
       },
       onclose: (ev: CloseEvent) => {
-        clearPendingCaptions();
+        scheduler.clearAllTimers();
+        logLiveDiag("close", { code: ev.code, reason: ev.reason });
         callbacks.onClosed(formatLiveCloseReason(ev), isFatalLiveCloseReason(ev));
       },
     },
   });
 
-  return { session: liveSession, clearPendingCaptions };
+  return {
+    session: liveSession,
+    flushPendingCaptions: scheduler.flushPendingCaptions,
+    clearPendingTimers: scheduler.clearAllTimers,
+  };
 }

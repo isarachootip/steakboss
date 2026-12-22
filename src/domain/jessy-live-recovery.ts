@@ -7,8 +7,10 @@ import type { LiveTranscriptItem } from "@/domain/jessy-live-transcript";
 import type { LiveCatalogItem } from "@/schemas/live-voice.schema";
 
 export const MAX_LIVE_AUTO_RECOVERY_ATTEMPTS = 4;
-export const PROACTIVE_ROLLOVER_AGE_MS = 120_000; // 2 minutes (before ~3-min native-audio drift)
-export const PROACTIVE_ROLLOVER_PROMPT_TOKENS = 15_000; // well before 24k compression cliff
+export const PROACTIVE_ROLLOVER_AGE_MS = 180_000; // 3 minutes (slim prompt + session resumption)
+export const PROACTIVE_ROLLOVER_PROMPT_TOKENS = 20_000; // safely before 24k compression cliff
+const MAX_RESUME_TRANSCRIPT_TURNS = 12;
+const MAX_RESUME_TURN_CHARS = 280;
 
 const FOREIGN_ONLY_NOISE_RE =
   /[\u0400-\u04FF\u0590-\u06FF\u0900-\u097F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/;
@@ -108,8 +110,8 @@ function buildStateSummaryBlock(
         (m.speaker === "USER" || m.speaker === "JESSY") &&
         !isPureForeignScriptNoise(m.text)
     )
-    .slice(-6)
-    .map((m) => `${m.speaker === "USER" ? "ลูกค้า" : "น้อง Jessy"}: ${m.text.slice(0, 160)}`);
+    .slice(-MAX_RESUME_TRANSCRIPT_TURNS)
+    .map((m) => `${m.speaker === "USER" ? "ลูกค้า" : "น้อง Jessy"}: ${m.text.slice(0, MAX_RESUME_TURN_CHARS)}`);
   const recentLine = recentTurns.length > 0 ? recentTurns.join("\n") : "";
 
   return {
@@ -154,17 +156,5 @@ export function buildLiveOrderResumePrompt(
     "ระบบเชื่อมต่อสายใหม่ต่อจากเดิมเรียบร้อยแล้ว (ห้ามทักทายเริ่มใหม่เด็ดขาด)",
     resumeCtx,
     tailInstruction,
-  ].join("\n");
-}
-
-export function buildLiveSilentHandoffPrompt(
-  state: LiveVoiceOrderState,
-  catalog: LiveCatalogItem[],
-  recentTranscript?: LiveTranscriptItem[]
-): string {
-  const resumeCtx = buildLiveResumeContext(state, catalog, recentTranscript);
-  return [
-    "นี่คือข้อมูลบริบทเดิมของลูกค้าที่คุยค้างไว้ (อย่าทักทายซ้ำและอย่าขอโทษ ให้รอฟังคำพูดหรือข้อความถัดไปของลูกค้าแล้วคุยต่อจากเดิมทันที)",
-    resumeCtx,
   ].join("\n");
 }
