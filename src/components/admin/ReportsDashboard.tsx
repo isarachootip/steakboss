@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { formatBaht } from "@/lib/format";
 import { AiUsageReportPanel } from "./AiUsageReportPanel";
+import { ExpenseReportPanel } from "./ExpenseReportPanel";
 
 interface ReportPayload {
   summary: {
@@ -32,7 +33,7 @@ interface ReportPayload {
 }
 
 export function ReportsDashboard() {
-  const [activeTab, setActiveTab] = useState<"sales" | "ai-tokens">("sales");
+  const [activeTab, setActiveTab] = useState<"sales" | "expenses" | "ai-tokens">("sales");
   const [canViewAiUsage, setCanViewAiUsage] = useState(false);
   const [range, setRange] = useState<"7d" | "30d" | "90d" | "all">("30d");
   const [report, setReport] = useState<ReportPayload | null>(null);
@@ -54,12 +55,18 @@ export function ReportsDashboard() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display font-extrabold text-3xl">
-            {activeTab === "ai-tokens" ? "รายงานการใช้ AI Token" : "รายงานยอดขาย กำไร & กระทบยอด"}
+            {activeTab === "ai-tokens"
+              ? "รายงานการใช้ AI Token"
+              : activeTab === "expenses"
+                ? "บัญชีค่าใช้จ่าย & ค่าขนส่ง/ค่ากล่อง"
+                : "รายงานยอดขาย กำไร & กระทบยอด"}
           </h1>
           <p className="text-sm text-sb-mute">
             {activeTab === "ai-tokens"
               ? "ติดตามปริมาณ Token และค่าใช้จ่ายประมาณการรายครั้งและรายวัน (เฉพาะเจ้าของร้าน)"
-              : "วิเคราะห์ยอดขายตามช่องทาง ต้นทุน COGS และการกระทบยอด PromptPay / COD"}
+              : activeTab === "expenses"
+                ? "บันทึกค่าใช้จ่ายนอก PO และรวมรายงานค่าขนส่ง/ค่ากล่องจากทุกใบสั่งซื้อ"
+                : "วิเคราะห์ยอดขายตามช่องทาง ต้นทุน COGS และการกระทบยอด PromptPay / COD"}
           </p>
         </div>
         {activeTab === "sales" && (
@@ -83,30 +90,32 @@ export function ReportsDashboard() {
         )}
       </div>
 
-      {canViewAiUsage && (
-        <div className="flex gap-2 border-b border-sb-line pb-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab("sales")}
-            className={`px-4 py-2 rounded-lg text-sm font-bold ${
-              activeTab === "sales" ? "bg-sb-ink text-sb-bg" : "text-sb-mute hover:bg-sb-panel2"
-            }`}
-          >
-            ยอดขาย & กำไร
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("ai-tokens")}
-            className={`px-4 py-2 rounded-lg text-sm font-bold ${
-              activeTab === "ai-tokens" ? "bg-sb-ink text-sb-bg" : "text-sb-mute hover:bg-sb-panel2"
-            }`}
-          >
-            รายงาน AI Token
-          </button>
-        </div>
-      )}
+      <div className="flex flex-wrap gap-2 border-b border-sb-line pb-2">
+        {(
+          [
+            { key: "sales", label: "ยอดขาย & กำไร", show: true },
+            { key: "expenses", label: "ค่าใช้จ่าย & ค่าขนส่ง/กล่อง", show: true },
+            { key: "ai-tokens", label: "รายงาน AI Token", show: canViewAiUsage },
+          ] as const
+        )
+          .filter((t) => t.show)
+          .map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setActiveTab(t.key)}
+              className={`px-4 py-2 rounded-lg text-sm font-bold ${
+                activeTab === t.key ? "bg-sb-ink text-sb-bg" : "text-sb-mute hover:bg-sb-panel2"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+      </div>
 
-      {activeTab === "ai-tokens" && canViewAiUsage ? (
+      {activeTab === "expenses" ? (
+        <ExpenseReportPanel />
+      ) : activeTab === "ai-tokens" && canViewAiUsage ? (
         <AiUsageReportPanel />
       ) : !report ? (
         <div className="sb-panel text-center text-sb-mute py-10">กำลังคำนวณรายงาน...</div>

@@ -550,3 +550,21 @@ model PromotionItem {
   @@index([promotionId, sortOrder])
   @@index([productId])
 }
+
+model OperatingExpense {
+  id            String   @id @default(cuid())
+  expenseDate   DateTime
+  category      String   // SHIPPING | PACKAGING | MARKETING | UTILITIES | PAYROLL | OTHER
+  title         String
+  vendorName    String   @default("")
+  amountBaht    Float
+  receiptNo     String   @default("")
+  note          String   @default("")
+  createdById   String
+  createdByName String   @default("")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([expenseDate])
+  @@index([category, expenseDate])
+}
