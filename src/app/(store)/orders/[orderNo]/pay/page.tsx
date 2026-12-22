@@ -20,6 +20,7 @@ export default async function OrderPaymentPage({
         orderNo={detail.order.orderNo}
         initialStatus={detail.order.status}
         customerName={detail.order.customerName}
+        deliveryMethod={detail.order.deliveryMethod}
         paymentMethod={detail.order.paymentMethod}
         totalBaht={detail.order.totalBaht}
         promptpayId={detail.promptpayId}

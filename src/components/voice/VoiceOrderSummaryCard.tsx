@@ -5,6 +5,7 @@ import { CheckCircle2, Loader2, MapPin, QrCode, ShoppingBag } from "lucide-react
 import { getMissingLiveOrderFields, type LiveVoiceOrderState } from "@/domain/jessy-live-config";
 import type { LiveCreatedOrder, LiveQuoteSnapshot } from "@/hooks/jessy-live-tools";
 import { formatBaht } from "@/lib/format";
+import { DeliverySlaNotice } from "@/components/store/DeliverySlaNotice";
 import type { LiveCatalogItem, LiveSavedAddress } from "@/schemas/live-voice.schema";
 
 export function VoiceOrderSummaryCard(props: {
@@ -48,6 +49,12 @@ export function VoiceOrderSummaryCard(props: {
             ? "สินค้าบางรายการต้องรอสั่งผลิต แอดมินกำลังอนุมัติและจะส่ง QR พร้อมเพย์ให้ในแชท LINE ค่ะ"
             : `ยอดชำระสุทธิ ${formatBaht(props.createdOrder.totalBaht)} — กดเปิด QR พร้อมเพย์ด้านล่าง หรือสแกนจากการ์ดในแชท LINE ได้เลยค่ะ`}
         </p>
+        {!isApproval && (
+          <DeliverySlaNotice
+            deliveryMethod={props.orderState.deliveryMethod ?? "COLD_CHAIN"}
+            compact
+          />
+        )}
         <div className="flex flex-wrap gap-2">
           <Link
             href={`/orders/${encodeURIComponent(props.createdOrder.orderNo)}/pay`}
@@ -170,6 +177,10 @@ export function VoiceOrderSummaryCard(props: {
             ที่อยู่: {props.orderState.addressText} {props.orderState.postalCode}
           </p>
         )}
+        <DeliverySlaNotice
+          deliveryMethod={props.orderState.deliveryMethod ?? "COLD_CHAIN"}
+          compact
+        />
       </div>
 
       {canConfirm && (

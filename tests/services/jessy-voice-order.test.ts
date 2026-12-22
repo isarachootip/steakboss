@@ -314,12 +314,15 @@ describe("Jessy LINE Voice-to-Order adapters and end-to-end flow", () => {
       customerPhone: "0812345678",
       addressText: "88/9 ถ.รามอินทรา กทม.",
       postalCode: "10230",
-      hasBackorder: false,
+      hasBackorder: true,
     });
     const serialized = JSON.stringify(flex);
     expect(serialized).toContain("น้อง Jessy");
     expect(serialized).toContain("jessy_confirm_order");
     expect(serialized).toContain("jessy_cancel_draft");
+    expect(serialized).toContain("฿300");
+    expect(serialized).toContain("ไม่เกิน 3 วัน");
+    expect(serialized).not.toContain("รอสรุปราคา");
   });
 
   it("runs complete voice-to-order flow: ask steak -> add items -> saved address -> summary Flex -> confirm real LINE order", async () => {
@@ -397,8 +400,8 @@ describe("Jessy LINE Voice-to-Order adapters and end-to-end flow", () => {
     expect(inaudibleRes.mode).toBe("AUDIO_FALLBACK");
     expect(inaudibleRes.reply).toContain("ฟังเสียงไม่ค่อยชัด");
 
-    // Backorder flow via postback confirm
-    memState.createdOrderStatus = "PENDING_APPROVAL";
+    // Order confirmation uses latest price + immediate QR + 3-day delivery SLA note
+    memState.createdOrderStatus = "PENDING_PAYMENT";
     await handleIncomingLineAudio({
       lineUserId: "U_JESSY_TEST_1",
       customerName: "คุณต้น",
@@ -414,7 +417,8 @@ describe("Jessy LINE Voice-to-Order adapters and end-to-end flow", () => {
       action: "jessy_confirm_order",
     });
     expect(confirmed.createdOrderNo).toBe("SB261203-JESS");
-    expect(confirmed.text).toContain("รอสั่งผลิต");
+    expect(confirmed.text).toContain("QR พร้อมเพย์");
+    expect(confirmed.text).toContain("ไม่เกิน 3 วัน");
     expect(memState.thread.orderDraftJson).toBeNull();
   });
 });

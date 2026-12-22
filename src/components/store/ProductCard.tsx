@@ -51,11 +51,6 @@ export function ProductCard({ product }: { product: EnrichedProduct }) {
               ประหยัด {formatBaht(product.bundleSavingsBaht)}
             </span>
           )}
-          {soldOut && (
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-display font-bold bg-fuchsia-900/90 text-fuchsia-100 border border-fuchsia-500/60">
-              พรีออเดอร์ / สั่งผลิต
-            </span>
-          )}
         </div>
 
         <button
@@ -131,7 +126,7 @@ export function ProductCard({ product }: { product: EnrichedProduct }) {
           }
           className="sb-btn min-h-[38px] px-4 text-sm"
         >
-          {soldOut ? "+ พรีออเดอร์" : "+ ใส่ตะกร้า"}
+          + ใส่ตะกร้า
         </button>
       </div>
     </article>

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { calculateShippingQuote, resolveShippingZone } from "@/domain/shipping";
+import {
+  calculateShippingQuote,
+  DELIVERY_SLA_MAX_DAYS,
+  getDeliverySlaNote,
+  resolveShippingZone,
+} from "@/domain/shipping";
 
 const DEFAULT_RATES = {
   bkkShipBaht: 60,
@@ -57,5 +62,13 @@ describe("shipping domain", () => {
     expect(q.zone).toBe("PICKUP");
     expect(q.shippingBaht).toBe(0);
     expect(q.totalBaht).toBe(259);
+  });
+
+  it("exposes 3-day delivery SLA notes for cold-chain delivery and factory pickup", () => {
+    expect(DELIVERY_SLA_MAX_DAYS).toBe(3);
+    expect(getDeliverySlaNote("COLD_CHAIN")).toContain("ไม่เกิน 3 วัน");
+    expect(getDeliverySlaNote("FACTORY_PICKUP")).toContain("ไม่เกิน 3 วัน");
+    expect(getDeliverySlaNote("FACTORY_PICKUP")).toContain("หน้าร้าน");
+    expect(getDeliverySlaNote(undefined)).toContain("ไม่เกิน 3 วัน");
   });
 });

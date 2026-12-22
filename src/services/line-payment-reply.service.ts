@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { ORDER_STATUS_LABELS, isOrderStatus } from "@/domain/order";
+import { getDeliverySlaNote } from "@/domain/shipping";
 import { formatBaht } from "@/lib/format";
 import { getActivePaymentAccount } from "./payment-account.service";
 import {
@@ -21,6 +22,7 @@ export function resolvePublicHttpsBaseUrl(): string {
 export async function buildPromptPayFlexForOrder(params: {
   orderNo: string;
   totalBaht: number;
+  deliveryMethod?: string;
   includeQuickReply?: boolean;
 }): Promise<LineMessagePayload> {
   const activeAccount = await getActivePaymentAccount();
@@ -46,6 +48,7 @@ export async function buildPromptPayFlexForOrder(params: {
     qrImageUrl,
     payUrl: `${baseUrl}/orders/${encodedNo}/pay`,
     trackUrl: `${baseUrl}/track?orderNo=${encodedNo}`,
+    deliverySlaNote: getDeliverySlaNote(params.deliveryMethod),
     quickReply: params.includeQuickReply ? buildSteakbossQuickReply(baseUrl) : undefined,
   });
 }
@@ -72,7 +75,7 @@ export async function buildLinePendingPaymentReply(params: {
       ],
     },
     orderBy: { createdAt: "desc" },
-    select: { orderNo: true, status: true, totalBaht: true },
+    select: { orderNo: true, status: true, totalBaht: true, deliveryMethod: true },
   });
   if (!order) return null;
 
@@ -92,9 +95,11 @@ export async function buildLinePendingPaymentReply(params: {
   const qrFlex = await buildPromptPayFlexForOrder({
     orderNo: order.orderNo,
     totalBaht: order.totalBaht,
+    deliveryMethod: order.deliveryMethod,
     includeQuickReply: true,
   });
-  const text = `ออเดอร์ ${order.orderNo} ยอด ${formatBaht(order.totalBaht)} (สถานะ: รอชำระเงิน — ยังไม่ยืนยันออเดอร์)\nกรุณาสแกน QR พร้อมเพย์ด้านบนแล้วส่งรูปสลิปเข้ามาในแชทนี้เพื่อตรวจสอบและยืนยันออเดอร์ครับ`;
+  const slaNote = getDeliverySlaNote(order.deliveryMethod);
+  const text = `ออเดอร์ ${order.orderNo} ยอด ${formatBaht(order.totalBaht)} (สถานะ: รอชำระเงิน — ยังไม่ยืนยันออเดอร์)\nหมายเหตุ: ${slaNote}\nกรุณาสแกน QR พร้อมเพย์ด้านบนแล้วส่งรูปสลิปเข้ามาในแชทนี้เพื่อตรวจสอบและยืนยันออเดอร์ครับ`;
   return { text, flexMessages: [qrFlex] };
 }
 
@@ -108,6 +113,7 @@ export async function buildLatestOrderStatusReply(params: {
     select: {
       orderNo: true,
       status: true,
+      deliveryMethod: true,
       paymentMethod: true,
       totalBaht: true,
       carrier: true,
@@ -131,6 +137,7 @@ export async function buildLatestOrderStatusReply(params: {
     const qrFlex = await buildPromptPayFlexForOrder({
       orderNo: latest.orderNo,
       totalBaht: latest.totalBaht,
+      deliveryMethod: latest.deliveryMethod,
       includeQuickReply: true,
     });
     return { text: summary, flexMessages: [qrFlex] };

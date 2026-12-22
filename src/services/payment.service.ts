@@ -1,52 +1,15 @@
-import QRCode from "qrcode";
 import { db } from "@/lib/db";
-import { buildPromptPayPayload } from "@/domain/promptpay";
-import { getStoreSettings } from "./settings.service";
 import {
   getActivePaymentAccount,
   getSlipVerificationReceivers,
 } from "./payment-account.service";
 import { computeSlipHash, verifySlipWithAdapter } from "./adapters/slip.adapter";
-import { deductOrderStockInTx, notifyOrderStatus } from "./order-lifecycle.service";
+import { notifyOrderStatus } from "./order-lifecycle.service";
+import { buildPaidShortageEventSuffix, finalizePaidOrderInTx } from "./payment-paid.service";
 import type { z } from "zod";
 import type { reviewSlipSchema, submitSlipSchema } from "@/schemas/order.schema";
 
-export async function getOrderPaymentDetail(orderNo: string) {
-  const [order, settings, paymentAccount] = await Promise.all([
-    db.order.findUnique({
-      where: { orderNo },
-      include: {
-        items: true,
-        payments: { orderBy: { createdAt: "desc" } },
-        user: { select: { lineUserId: true } },
-      },
-    }),
-    getStoreSettings(),
-    getActivePaymentAccount(),
-  ]);
-  if (!order) return null;
-
-  let qrDataUrl: string | null = null;
-  const allowQr = order.status !== "PENDING_APPROVAL" && order.status !== "CANCELLED";
-  if (order.paymentMethod === "PROMPTPAY" && allowQr) {
-    if (paymentAccount.type === "PROMPTPAY" && paymentAccount.accountNumber) {
-      const payload = buildPromptPayPayload(paymentAccount.accountNumber, order.totalBaht);
-      qrDataUrl = await QRCode.toDataURL(payload, { width: 280, margin: 1 });
-    } else if (paymentAccount.type === "BANK" && paymentAccount.qrImageUrl) {
-      qrDataUrl = paymentAccount.qrImageUrl;
-    }
-  }
-
-  return {
-    order,
-    promptpayId: paymentAccount.accountNumber,
-    promptpayName: paymentAccount.accountName,
-    paymentAccount,
-    qrDataUrl,
-    hasLineLinked: Boolean(order.user?.lineUserId),
-    lineOaUrl: settings.lineOaUrl,
-  };
-}
+export { getOrderPaymentDetail } from "./payment-detail.service";
 
 export async function submitOrderSlip(
   orderNo: string,
@@ -103,7 +66,7 @@ export async function submitOrderSlip(
   const nextOrderStatus =
     result.status === "VERIFIED" ? "PAID" : result.status === "REJECTED" ? "PENDING_PAYMENT" : "SLIP_SUBMITTED";
 
-  const payment = await db.$transaction(async (tx) => {
+  const { payment, autoPo } = await db.$transaction(async (tx) => {
     const p = await tx.payment.create({
       data: {
         orderId: order.id,
@@ -120,11 +83,17 @@ export async function submitOrderSlip(
     });
 
     let shortageNote = "";
+    let createdAutoPo: { id: string; poNo: string } | null = null;
     if (paymentStatus === "VERIFIED") {
-      const deductRes = await deductOrderStockInTx(tx, order.id, order.orderNo, null);
-      if (deductRes.shortages.length > 0) {
-        shortageNote = ` · [แจ้งแอดมิน: สต็อกไม่พอ ${deductRes.shortages.join(", ")}]`;
-      }
+      const paidRes = await finalizePaidOrderInTx(tx, {
+        orderId: order.id,
+        orderNo: order.orderNo,
+        customerName: order.customerName,
+        customerPhone: order.customerPhone,
+        actorId: null,
+      });
+      createdAutoPo = paidRes.autoPo;
+      shortageNote = buildPaidShortageEventSuffix(paidRes);
     }
 
     await tx.order.update({
@@ -144,11 +113,15 @@ export async function submitOrderSlip(
         },
       },
     });
-    return p;
+    return { payment: p, autoPo: createdAutoPo };
   });
 
-  await notifyOrderStatus(orderNo, nextOrderStatus);
-  return { payment, orderStatus: nextOrderStatus, reason: result.reason };
+  await notifyOrderStatus(
+    orderNo,
+    nextOrderStatus,
+    autoPo ? { poId: autoPo.id, poNo: autoPo.poNo } : undefined
+  );
+  return { payment, orderStatus: nextOrderStatus, reason: result.reason, autoPurchaseOrder: autoPo };
 }
 
 export async function reviewOrderSlip(
@@ -168,7 +141,7 @@ export async function reviewOrderSlip(
   }
 
   const nextStatus = input.decision === "APPROVE" ? "PAID" : "PENDING_PAYMENT";
-  await db.$transaction(async (tx) => {
+  const autoPo = await db.$transaction(async (tx) => {
     await tx.payment.update({
       where: { id: input.paymentId },
       data: {
@@ -180,11 +153,17 @@ export async function reviewOrderSlip(
     });
 
     let shortageNote = "";
+    let createdAutoPo: { id: string; poNo: string } | null = null;
     if (input.decision === "APPROVE") {
-      const deductRes = await deductOrderStockInTx(tx, order.id, order.orderNo, adminId);
-      if (deductRes.shortages.length > 0) {
-        shortageNote = ` · [สต็อกไม่พอ: ${deductRes.shortages.join(", ")}]`;
-      }
+      const paidRes = await finalizePaidOrderInTx(tx, {
+        orderId: order.id,
+        orderNo: order.orderNo,
+        customerName: order.customerName,
+        customerPhone: order.customerPhone,
+        actorId: adminId,
+      });
+      createdAutoPo = paidRes.autoPo;
+      shortageNote = buildPaidShortageEventSuffix(paidRes);
     }
 
     await tx.order.update({
@@ -203,8 +182,13 @@ export async function reviewOrderSlip(
         },
       },
     });
+    return createdAutoPo;
   });
 
-  await notifyOrderStatus(orderNo, nextStatus);
-  return { orderStatus: nextStatus };
+  await notifyOrderStatus(
+    orderNo,
+    nextStatus,
+    autoPo ? { poId: autoPo.id, poNo: autoPo.poNo } : undefined
+  );
+  return { orderStatus: nextStatus, autoPurchaseOrder: autoPo };
 }

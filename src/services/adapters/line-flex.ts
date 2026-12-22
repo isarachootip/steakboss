@@ -59,16 +59,7 @@ export function buildOrderFlexMessage(params: {
   confirmDeliveredOrderNo?: string;
 }): LineFlexBubble {
   const footerButtons: Array<Record<string, unknown>> = [
-    {
-      type: "button",
-      style: "primary",
-      color: "#c99e2e",
-      action: {
-        type: "uri",
-        label: "ติดตามคำสั่งซื้อ",
-        uri: params.trackUrl,
-      },
-    },
+    { type: "button", style: "primary", color: "#c99e2e", action: { type: "uri", label: "ติดตามคำสั่งซื้อ", uri: params.trackUrl } },
   ];
 
   if (params.confirmDeliveredOrderNo) {
@@ -133,6 +124,7 @@ export function buildPromptPayOrderFlexMessage(params: {
   qrImageUrl: string;
   payUrl: string;
   trackUrl: string;
+  deliverySlaNote?: string;
   quickReply?: LineQuickReply;
 }): LineFlexBubble {
   const isHttpsQr = params.qrImageUrl.startsWith("https://");
@@ -155,6 +147,9 @@ export function buildPromptPayOrderFlexMessage(params: {
   const noteText = isBank
     ? "โอนชำระเข้าบัญชีด้านบนแล้วส่งรูปสลิปเข้ามาในแชทนี้ได้เลยนะคะ น้อง Jessy จะตรวจสอบสลิปก่อนยืนยันออเดอร์และตัดสต็อกให้ค่ะ"
     : "สแกน QR ชำระเงินแล้วส่งรูปสลิปเข้ามาในแชทนี้ได้เลยนะคะ น้อง Jessy จะตรวจสอบสลิปก่อนยืนยันออเดอร์และตัดสต็อกให้ค่ะ";
+  const slaLines = params.deliverySlaNote?.trim()
+    ? [{ type: "text", text: `หมายเหตุ: ${params.deliverySlaNote.trim()}`, wrap: true, size: "xs", color: "#b45309", weight: "bold", margin: "sm" }]
+    : [];
   return {
     type: "flex",
     altText: `รอชำระเงิน ${params.orderNo} ยอด ฿${params.totalBaht.toLocaleString("th-TH")}`,
@@ -181,6 +176,7 @@ export function buildPromptPayOrderFlexMessage(params: {
           { type: "text", text: "สถานะ: รอชำระเงิน (ยังไม่ยืนยันออเดอร์)", weight: "bold", size: "xs", color: "#b45309", wrap: true },
           { type: "text", text: `เลขคำสั่งซื้อ: ${params.orderNo}`, weight: "bold", size: "sm" },
           ...accountLines,
+          ...slaLines,
           { type: "text", text: noteText, wrap: true, size: "xs", color: "#15803d", margin: "md" },
         ],
       },

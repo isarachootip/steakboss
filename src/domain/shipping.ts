@@ -37,6 +37,21 @@ export const ZONE_LABELS: Record<ShippingZone, string> = {
   PICKUP: "รับเองที่หน้าร้าน (รามอินทรา 57 กทม.)",
 };
 
+export const DELIVERY_SLA_MAX_DAYS = 3;
+
+export const DELIVERY_SLA_NOTES: Record<DeliveryMethod, string> = {
+  COLD_CHAIN: `ใช้เวลาจัดส่งไม่เกิน ${DELIVERY_SLA_MAX_DAYS} วัน (จัดส่งรถควบคุมอุณหภูมิ -18°C)`,
+  FACTORY_PICKUP: `เตรียมสินค้าพร้อมรับที่หน้าร้านภายในไม่เกิน ${DELIVERY_SLA_MAX_DAYS} วัน`,
+};
+
+export function getDeliverySlaNote(
+  deliveryMethod: DeliveryMethod | string | null | undefined
+): string {
+  return deliveryMethod === "FACTORY_PICKUP"
+    ? DELIVERY_SLA_NOTES.FACTORY_PICKUP
+    : DELIVERY_SLA_NOTES.COLD_CHAIN;
+}
+
 export function resolveShippingZone(postalCode: string): "BKK" | "UPC" | null {
   const clean = postalCode.trim();
   if (!/^\d{5}$/.test(clean)) return null;

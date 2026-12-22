@@ -11,6 +11,7 @@ import {
   notifyOrderStatus,
   releaseOrderStock,
 } from "./order-lifecycle.service";
+import { finalizePaidOrderInTx } from "./payment-paid.service";
 import { syncAutoPoOnOrderCancelInTx } from "./purchase-order-approval.service";
 import type { z } from "zod";
 import type { adminUpdateOrderSchema } from "@/schemas/order.schema";
@@ -26,20 +27,13 @@ function formatTrackedOrder(order: {
   carrier: string;
   trackingNo: string;
   createdAt: Date;
-  items: Array<{
-    productName: string;
-    quantity: number;
-    unitPriceBaht: number;
-    lineTotalBaht: number;
-  }>;
+  items: Array<{ productName: string; quantity: number; unitPriceBaht: number; lineTotalBaht: number }>;
   events: Array<{ status: string; note: string; createdAt: Date }>;
 }) {
   return {
     orderNo: order.orderNo,
     status: order.status,
-    statusLabel: isOrderStatus(order.status)
-      ? ORDER_STATUS_LABELS[order.status]
-      : order.status,
+    statusLabel: isOrderStatus(order.status) ? ORDER_STATUS_LABELS[order.status] : order.status,
     customerName: order.customerName,
     deliveryMethod: order.deliveryMethod,
     shippingZone: order.shippingZone,
@@ -54,14 +48,7 @@ function formatTrackedOrder(order: {
 }
 
 const TRACK_INCLUDE = {
-  items: {
-    select: {
-      productName: true,
-      quantity: true,
-      unitPriceBaht: true,
-      lineTotalBaht: true,
-    },
-  },
+  items: { select: { productName: true, quantity: true, unitPriceBaht: true, lineTotalBaht: true } },
   events: { orderBy: { createdAt: "asc" as const } },
 };
 
@@ -139,9 +126,17 @@ export async function updateOrderByAdmin(
   }
 
   let warning: string | null = null;
-  const updated = await db.$transaction(async (tx) => {
+  const { updated, autoPo } = await db.$transaction(async (tx) => {
+    let createdAutoPo: { id: string; poNo: string } | null = null;
     if (input.status === "PAID" && !existing.stockDeducted) {
-      await deductOrderStockInTx(tx, existing.id, existing.orderNo, actorId);
+      const paidRes = await finalizePaidOrderInTx(tx, {
+        orderId: existing.id,
+        orderNo: existing.orderNo,
+        customerName: existing.customerName,
+        customerPhone: existing.customerPhone,
+        actorId,
+      });
+      createdAutoPo = paidRes.autoPo;
     }
     if ((input.status === "PACKING" || input.status === "SHIPPED") && !existing.stockDeducted) {
       await deductOrderStockInTx(tx, existing.id, existing.orderNo, actorId, {
@@ -158,15 +153,13 @@ export async function updateOrderByAdmin(
       );
       warning = sync.warning;
     }
-    return tx.order.update({
+    const saved = await tx.order.update({
       where: { orderNo },
       data: {
         status: input.status,
         carrier: input.carrier !== undefined ? input.carrier : existing.carrier,
-        trackingNo:
-          input.trackingNo !== undefined ? input.trackingNo : existing.trackingNo,
-        codSettled:
-          input.codSettled !== undefined ? input.codSettled : existing.codSettled,
+        trackingNo: input.trackingNo !== undefined ? input.trackingNo : existing.trackingNo,
+        codSettled: input.codSettled !== undefined ? input.codSettled : existing.codSettled,
         events:
           input.status !== currentStatus || input.note
             ? {
@@ -184,13 +177,18 @@ export async function updateOrderByAdmin(
       },
       include: { items: true, events: true, payments: true },
     });
+    return { updated: saved, autoPo: createdAutoPo };
   });
 
   if (input.status === "CANCELLED" && shouldReleaseStockOnCancel(currentStatus)) {
     await releaseOrderStock(existing.id, existing.orderNo, "ยกเลิกออเดอร์โดยแอดมิน", actorId);
   }
   if (input.status !== currentStatus) {
-    await notifyOrderStatus(orderNo, input.status);
+    await notifyOrderStatus(
+      orderNo,
+      input.status,
+      autoPo ? { poId: autoPo.id, poNo: autoPo.poNo } : undefined
+    );
   }
   return { ...updated, warning };
 }

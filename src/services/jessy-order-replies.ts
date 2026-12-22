@@ -2,6 +2,7 @@ import {
   getMissingDraftFields,
   type SavedCustomerAddress,
 } from "@/domain/jessy-order-draft";
+import { getDeliverySlaNote } from "@/domain/shipping";
 import { formatBaht } from "@/lib/format";
 import type { JessyOrderDraft } from "@/schemas/jessy-order.schema";
 import { buildSteakbossQuickReply, type LineMessagePayload } from "./adapters/line-flex";
@@ -66,32 +67,20 @@ export function buildJessyProgressReply(params: {
       customerPhone: draft.customerPhone || "",
       addressText: draft.addressText || "",
       postalCode: draft.postalCode || "",
-      hasBackorder: quoted.hasBackorder,
     });
     const itemText = quoted.resolvedLines
-      .map((l) =>
-        quoted.hasBackorder
-          ? `• ${l.product.name} x${l.quantity}`
-          : `• ${l.product.name} x${l.quantity} = ${formatBaht(l.lineTotal)}`
-      )
+      .map((l) => `• ${l.product.name} x${l.quantity} = ${formatBaht(l.lineTotal)}`)
       .join("\n");
-    const priceLine = quoted.hasBackorder
-      ? "ราคา: รอสรุปใบ PO จากโรงงานก่อนแจ้งยอดชำระค่ะ"
-      : `ยอดรวมสุทธิ ${formatBaht(quoted.totalBaht)}`;
-    const text = `น้อง Jessy สรุปรายการสั่งซื้อให้แล้วนะคะ:\n${itemText}\n${priceLine}\nกดปุ่ม "✅ ยืนยันสั่งซื้อ" หรือพูด/พิมพ์ "ยืนยัน" ได้เลยค่ะ`;
+    const slaNote = getDeliverySlaNote(draft.deliveryMethod);
+    const text = `น้อง Jessy สรุปรายการสั่งซื้อให้แล้วนะคะ:\n${itemText}\nยอดรวมสุทธิ ${formatBaht(quoted.totalBaht)}\nหมายเหตุ: ${slaNote}\nกดปุ่ม "✅ ยืนยันสั่งซื้อ" หรือพูด/พิมพ์ "ยืนยัน" ได้เลยค่ะ`;
     return { text, flexMessages: [summaryFlex] };
   }
 
   const cartLines = quoted.resolvedLines
-    .map((l) =>
-      quoted.hasBackorder
-        ? `• ${l.product.name} x${l.quantity}`
-        : `• ${l.product.name} x${l.quantity} (${formatBaht(l.lineTotal)})`
-    )
+    .map((l) => `• ${l.product.name} x${l.quantity} (${formatBaht(l.lineTotal)})`)
     .join("\n");
-  const wholesaleHint = quoted.hasBackorder
-    ? "\n(สินค้าบางรายการต้องรอสรุปราคาจากโรงงาน แอดมินจะแจ้งยอดชำระหลังยืนยันใบ PO ค่ะ)"
-    : quoted.packsToWholesale > 0
+  const wholesaleHint =
+    quoted.packsToWholesale > 0
       ? `\n(เพิ่มอีก ${quoted.packsToWholesale} แพ็ค รับเรทราคาส่งอัตโนมัติค่ะ)`
       : `\n(ได้เรทราคาส่งแล้วนะคะ 🎉)`;
 
@@ -112,10 +101,7 @@ export function buildJessyProgressReply(params: {
       : "ขอที่อยู่จัดส่งพร้อมรหัสไปรษณีย์ 5 หลักด้วยนะคะ (เพื่อคำนวณค่าส่งรถเย็นค่ะ)";
   }
 
-  const subtotalLine = quoted.hasBackorder
-    ? "ราคา: รอสรุปจากโรงงาน"
-    : `ค่าสินค้า ${formatBaht(quoted.subtotalBaht)}`;
-  const text = `น้อง Jessy บันทึกรายการให้แล้วค่ะ:\n${cartLines}\n${subtotalLine}${wholesaleHint}\n\n${nextPrompt}`;
+  const text = `น้อง Jessy บันทึกรายการให้แล้วค่ะ:\n${cartLines}\nค่าสินค้า ${formatBaht(quoted.subtotalBaht)}${wholesaleHint}\n\n${nextPrompt}`;
   const quickReply = buildJessyStepQuickReply({
     missingFields: missing,
     hasSavedAddress: Boolean(savedAddress),
@@ -127,14 +113,16 @@ export function buildJessyOrderCreatedReply(params: {
   orderNo: string;
   totalBaht: number;
   status: string;
+  deliveryMethod?: string;
 }): JessyReplyResult {
   const baseUrl = resolvePublicHttpsBaseUrl();
   const quickReply = buildSteakbossQuickReply(baseUrl);
+  const slaNote = getDeliverySlaNote(params.deliveryMethod);
 
   const text =
     params.status === "PENDING_APPROVAL"
       ? `น้อง Jessy รับออเดอร์ ${params.orderNo} เรียบร้อยแล้วค่ะ 🥩\nเนื่องจากสินค้าบางรายการต้องรอสรุปใบ PO และราคาล่าสุดจากโรงงาน แอดมินกำลังตรวจสอบและจะแจ้งยอดชำระพร้อมส่งการ์ด QR พร้อมเพย์ให้ทางแชทนี้หลังสรุปราคานะคะ`
-      : `น้อง Jessy ยืนยันเปิดออเดอร์ ${params.orderNo} (ยอด ${formatBaht(params.totalBaht)}) เรียบร้อยแล้วค่ะ 🥩\nน้อง Jessy ส่งการ์ด QR พร้อมเพย์ให้แล้วนะคะ สแกนชำระเงินแล้วส่งรูปสลิปเข้ามาในแชทนี้ได้เลยค่ะ`;
+      : `น้อง Jessy ยืนยันเปิดออเดอร์ ${params.orderNo} (ยอด ${formatBaht(params.totalBaht)}) เรียบร้อยแล้วค่ะ 🥩\nหมายเหตุ: ${slaNote}\nน้อง Jessy ส่งการ์ด QR พร้อมเพย์ให้แล้วนะคะ สแกนชำระเงินแล้วส่งรูปสลิปเข้ามาในแชทนี้ได้เลยค่ะ`;
 
   return {
     text,

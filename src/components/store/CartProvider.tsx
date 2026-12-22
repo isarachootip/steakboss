@@ -16,7 +16,9 @@ import {
 } from "@/domain/pricing";
 import {
   fetchActiveCatalogMap,
+  loadCartFromStorage,
   reconcileCartWithActiveCatalog,
+  saveCartToStorage,
   type AddCartItemInput,
   type CartItem,
 } from "@/lib/cart-sync";
@@ -40,6 +42,7 @@ interface CartContextValue {
   setQty: (productId: string, qty: number) => void;
   clearCart: () => void;
   toast: string | null;
+  priceUpdatedNotice: boolean;
 }
 
 const STORAGE_KEY = "sb-cart-v3";
@@ -57,38 +60,17 @@ export function CartProvider({
   const [items, setItems] = useState<CartItem[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [priceUpdatedNotice, setPriceUpdatedNotice] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<CartItem>[];
-        setItems(
-          parsed
-            .filter((x): x is CartItem => Boolean(x.productId && x.name))
-            .map((x) => ({
-              ...x,
-              wholesalePriceBaht: x.wholesalePriceBaht ?? x.priceBaht,
-              bulkPriceBaht: x.bulkPriceBaht ?? null,
-              bulkMinQty: x.bulkMinQty ?? 0,
-              packSize: x.packSize ?? 1,
-            }))
-        );
-      }
-    } catch {
-      // ignore corrupted storage
-    }
+    setItems(loadCartFromStorage(STORAGE_KEY));
     setHydrated(true);
   }, []);
 
   useEffect(() => {
     if (!hydrated) return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    } catch {
-      // ignore quota error
-    }
+    saveCartToStorage(STORAGE_KEY, items);
   }, [items, hydrated]);
 
   const showToast = useCallback((msg: string) => {
@@ -102,9 +84,15 @@ export function CartProvider({
     fetchActiveCatalogMap().then((activeMap) => {
       if (cancelled || !activeMap) return;
       setItems((prev) => {
-        const { nextItems, removedCount } = reconcileCartWithActiveCatalog(prev, activeMap);
-        if (removedCount > 0) {
+        const { nextItems, removedCount, priceUpdatedCount } =
+          reconcileCartWithActiveCatalog(prev, activeMap);
+        if (priceUpdatedCount > 0) setPriceUpdatedNotice(true);
+        if (removedCount > 0 && priceUpdatedCount > 0) {
+          showToast(`อัปเดตราคาล่าสุดแล้ว และนำสินค้าที่ปิดการขายออก ${removedCount} รายการ`);
+        } else if (removedCount > 0) {
           showToast(`นำสินค้าที่ปิดการขายออก ${removedCount} รายการแล้ว`);
+        } else if (priceUpdatedCount > 0) {
+          showToast("อัปเดตราคาสินค้าล่าสุดในตะกร้าแล้ว");
         }
         return nextItems;
       });
@@ -145,7 +133,10 @@ export function CartProvider({
     );
   }, []);
 
-  const clearCart = useCallback(() => setItems([]), []);
+  const clearCart = useCallback(() => {
+    setItems([]);
+    setPriceUpdatedNotice(false);
+  }, []);
 
   const value = useMemo<CartContextValue>(() => {
     const evalRes = evaluateCartPricing(items, {
@@ -173,8 +164,9 @@ export function CartProvider({
       setQty,
       clearCart,
       toast,
+      priceUpdatedNotice,
     };
-  }, [items, isWholesaleRole, wholesaleMinPacks, drawerOpen, addItem, setQty, clearCart, toast]);
+  }, [items, isWholesaleRole, wholesaleMinPacks, drawerOpen, addItem, setQty, clearCart, toast, priceUpdatedNotice]);
 
   return (
     <CartContext.Provider value={value}>

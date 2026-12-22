@@ -114,5 +114,6 @@ export async function confirmJessyOrderDraft(params: {
     orderNo: created.orderNo,
     totalBaht: created.totalBaht,
     status: created.status,
+    deliveryMethod: created.deliveryMethod,
   });
 }

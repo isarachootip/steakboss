@@ -30,7 +30,6 @@ export function ProductDetailView({
   ];
   const [qty, setQty] = useState(1);
   const { addItem, setDrawerOpen, qualifiesWholesale, wholesaleMinPacks } = useCart();
-  const soldOut = product.availableStock <= 0;
   const effectivePromo = promoPriceBaht ?? product.activePromoPriceBaht;
 
   let previewUnit = product.priceBaht;
@@ -136,12 +135,8 @@ export function ProductDetailView({
             {previewUnit < product.priceBaht && (
               <span className="text-lg text-sb-mute line-through">{formatBaht(product.priceBaht)}</span>
             )}
-            <span className={`text-sm ${soldOut || qty > product.availableStock ? "text-fuchsia-300 font-semibold" : "text-sb-mute"}`}>
-              {soldOut
-                ? "พรีออเดอร์ / สั่งผลิตตามออเดอร์ (รอแอดมินยืนยัน)"
-                : qty > product.availableStock
-                  ? `พร้อมส่ง ${product.availableStock} แพ็ค (ส่วนที่เกินสั่งผลิตตามออเดอร์)`
-                  : `พร้อมส่ง ${product.availableStock} แพ็ค`}
+            <span className="text-sm text-amber-200 font-semibold">
+              จัดส่งภายในไม่เกิน 3 วัน
             </span>
           </div>
 
@@ -160,18 +155,11 @@ export function ProductDetailView({
               onClick={() => {
                 addItem(
                   {
-                    productId: product.id,
-                    slug: product.slug,
-                    name: product.name,
-                    priceBaht: product.priceBaht,
-                    promoPriceBaht: effectivePromo,
-                    promotionId: appliedPromotion?.id,
-                    wholesalePriceBaht: product.wholesalePriceBaht,
-                    bulkPriceBaht: product.bulkPriceBaht,
-                    bulkMinQty: product.bulkMinQty,
-                    packSize: product.packSize,
-                    weightGrams: product.weightGrams,
-                    imgUrl: product.platedImgUrl,
+                    productId: product.id, slug: product.slug, name: product.name,
+                    priceBaht: product.priceBaht, promoPriceBaht: effectivePromo,
+                    promotionId: appliedPromotion?.id, wholesalePriceBaht: product.wholesalePriceBaht,
+                    bulkPriceBaht: product.bulkPriceBaht, bulkMinQty: product.bulkMinQty,
+                    packSize: product.packSize, weightGrams: product.weightGrams, imgUrl: product.platedImgUrl,
                   },
                   qty
                 );
@@ -179,9 +167,7 @@ export function ProductDetailView({
               }}
               className="sb-btn flex-1 min-w-0"
             >
-              {soldOut || qty > product.availableStock
-                ? `สั่งพรีออเดอร์ (${formatBaht(multiplyBaht(previewUnit, qty))})`
-                : `ใส่ตะกร้า (${formatBaht(multiplyBaht(previewUnit, qty))})`}
+              ใส่ตะกร้า ({formatBaht(multiplyBaht(previewUnit, qty))})
             </button>
           </div>
 

@@ -20,6 +20,7 @@ export async function createAutoPurchaseOrderInTx(
     customerPhone: string;
     actorId?: string | null;
     shortages: readonly SkuShortage[];
+    initialStatus?: "PENDING_APPROVAL" | "OPEN";
   }
 ): Promise<{ id: string; poNo: string }> {
   const productIds = params.shortages.map((s) => s.productId);
@@ -39,21 +40,53 @@ export async function createAutoPurchaseOrderInTx(
     };
   });
 
+  const status = params.initialStatus ?? "PENDING_APPROVAL";
+  const now = new Date();
   const poNo = await generateNextPoNo(tx);
   const { lineTotals, totalCostBaht } = calculatePoTotals(poItems);
+  const baseNote = buildAutoPoNote(params.orderNo, params.customerName, params.customerPhone);
+  const note = status === "OPEN" ? `${baseNote} (ชำระเงินแล้ว)` : baseNote;
+
   return tx.purchaseOrder.create({
     data: {
       poNo,
       supplierName: DEFAULT_AUTO_PO_SUPPLIER,
-      status: "PENDING_APPROVAL",
+      status,
       expectedDate: computeDefaultAutoPoExpectedDate(),
-      note: buildAutoPoNote(params.orderNo, params.customerName, params.customerPhone),
+      note,
       totalCostBaht,
       createdById: params.actorId || "SYSTEM",
+      ...(status === "OPEN"
+        ? { approvedById: params.actorId || "SYSTEM", approvedAt: now }
+        : {}),
       sourceOrderId: params.orderId,
       items: { create: buildPoItemsCreateData(poItems, lineTotals, prodMap) },
     },
     select: { id: true, poNo: true },
+  });
+}
+
+export async function ensurePostPaymentAutoPoInTx(
+  tx: Prisma.TransactionClient,
+  params: {
+    orderId: string;
+    orderNo: string;
+    customerName: string;
+    customerPhone: string;
+    actorId?: string | null;
+    shortages: readonly SkuShortage[];
+  }
+): Promise<{ id: string; poNo: string } | null> {
+  if (params.shortages.length === 0) return null;
+  const existing = await tx.purchaseOrder.findUnique({
+    where: { sourceOrderId: params.orderId },
+    select: { id: true, poNo: true },
+  });
+  if (existing) return null;
+
+  return createAutoPurchaseOrderInTx(tx, {
+    ...params,
+    initialStatus: "OPEN",
   });
 }
 

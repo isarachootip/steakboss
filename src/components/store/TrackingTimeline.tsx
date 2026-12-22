@@ -2,12 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { formatBaht, formatDateTimeTH, STATUS_BADGE_STYLE } from "@/lib/format";
+import { DeliverySlaNotice } from "./DeliverySlaNotice";
+import { TrackingSearchForm } from "./TrackingSearchForm";
 
 interface TrackedOrder {
   orderNo: string;
   status: string;
   statusLabel: string;
   customerName: string;
+  deliveryMethod?: string;
   totalBaht: number;
   carrier: string;
   trackingNo: string;
@@ -70,36 +73,14 @@ export function TrackingTimeline({ initialOrderNo = "" }: { initialOrderNo?: str
 
   return (
     <div className="space-y-6">
-      <form
+      <TrackingSearchForm
+        orderNo={orderNo}
+        phoneLast4={phoneLast4}
+        busy={busy}
+        onOrderNoChange={setOrderNo}
+        onPhoneLast4Change={setPhoneLast4}
         onSubmit={onSubmit}
-        className="sb-panel grid grid-cols-1 sm:grid-cols-[1.4fr_1fr_auto] gap-3 items-end"
-      >
-        <label className="space-y-1.5 text-sm font-semibold">
-          <span>เลขคำสั่งซื้อ</span>
-          <input
-            required
-            value={orderNo}
-            onChange={(e) => setOrderNo(e.target.value.toUpperCase())}
-            placeholder="SB261128-AB12"
-            className="sb-input uppercase"
-          />
-        </label>
-        <label className="space-y-1.5 text-sm font-semibold">
-          <span>เบอร์โทร 4 ตัวท้าย</span>
-          <input
-            required
-            maxLength={4}
-            inputMode="numeric"
-            value={phoneLast4}
-            onChange={(e) => setPhoneLast4(e.target.value.replace(/\D/g, ""))}
-            placeholder="1234"
-            className="sb-input"
-          />
-        </label>
-        <button type="submit" disabled={busy} className="sb-btn">
-          {busy ? "กำลังค้นหา..." : "ติดตามพัสดุ"}
-        </button>
-      </form>
+      />
 
       {error && (
         <div className="sb-panel bg-red-950/40 border-red-800/50 text-red-200 text-sm">
@@ -138,6 +119,12 @@ export function TrackingTimeline({ initialOrderNo = "" }: { initialOrderNo?: str
               </span>
             </div>
           )}
+
+          {order.status !== "PENDING_APPROVAL" &&
+            order.status !== "CANCELLED" &&
+            order.status !== "DELIVERED" && (
+              <DeliverySlaNotice deliveryMethod={order.deliveryMethod} compact />
+            )}
 
           {order.status === "PENDING_APPROVAL" && (
             <p className="rounded-xl bg-fuchsia-950/35 border border-fuchsia-600/50 p-4 text-sm text-fuchsia-200">

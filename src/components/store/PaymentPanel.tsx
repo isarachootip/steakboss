@@ -7,6 +7,7 @@ import { formatBaht, STATUS_BADGE_STYLE } from "@/lib/format";
 import { ORDER_STATUS_LABELS, isOrderStatus } from "@/domain/order";
 import type { PaymentAccountInfo } from "@/domain/payment-account";
 import { BackorderNotice } from "./BackorderNotice";
+import { DeliverySlaNotice } from "./DeliverySlaNotice";
 import { PaymentAccountDisplayBox } from "./PaymentAccountDisplayBox";
 import { SlipUploadForm } from "./SlipUploadForm";
 
@@ -14,6 +15,7 @@ interface PaymentOrderProps {
   orderNo: string;
   initialStatus: string;
   customerName: string;
+  deliveryMethod?: string;
   paymentMethod: string;
   totalBaht: number;
   promptpayId: string;
@@ -70,6 +72,10 @@ export function PaymentPanel(props: PaymentOrderProps) {
           )}
         </p>
       </div>
+
+      {status !== "PENDING_APPROVAL" && status !== "CANCELLED" && status !== "DELIVERED" && (
+        <DeliverySlaNotice deliveryMethod={props.deliveryMethod} />
+      )}
 
       {status === "PENDING_APPROVAL" && (
         <BackorderNotice

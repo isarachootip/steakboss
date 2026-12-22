@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useCart } from "./CartProvider";
-import { BackorderNotice } from "./BackorderNotice";
+import { DeliverySlaNotice } from "./DeliverySlaNotice";
 import { CheckoutPaymentSection } from "./CheckoutPaymentSection";
 import { CheckoutSummary, type QuoteSummary } from "./CheckoutSummary";
 
@@ -20,7 +20,7 @@ interface MeResponse {
 
 export function CheckoutForm() {
   const router = useRouter();
-  const { items, subtotalBaht, clearCart } = useCart();
+  const { items, subtotalBaht, resolvedLines, priceUpdatedNotice, clearCart } = useCart();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -109,9 +109,7 @@ export function CheckoutForm() {
 
   const submitLabel = submitting
     ? "กำลังบันทึกคำสั่งซื้อ..."
-    : quote?.hasBackorder
-      ? "ส่งคำสั่งซื้อรอแอดมินยืนยัน"
-      : "สร้างออเดอร์และรับ QR ชำระเงิน";
+    : "สร้างออเดอร์และรับ QR ชำระเงิน";
 
   if (items.length === 0) {
     return (
@@ -174,7 +172,7 @@ export function CheckoutForm() {
           </div>
         )}
 
-        {quote?.hasBackorder && <BackorderNotice mode="checkout" />}
+        <DeliverySlaNotice deliveryMethod={deliveryMethod} />
         <CheckoutPaymentSection isLineChannel={isLineChannel} />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -193,7 +191,7 @@ export function CheckoutForm() {
         {error && <p className="text-sm text-red-400 bg-red-950/50 border border-red-800/50 rounded-xl px-4 py-2.5">{error}</p>}
         <button type="submit" disabled={submitting} className="sb-btn w-full">{submitLabel}</button>
       </form>
-      <CheckoutSummary items={items} subtotalBaht={subtotalBaht} quote={quote} />
+      <CheckoutSummary items={items} subtotalBaht={subtotalBaht} quote={quote} localResolvedLines={resolvedLines} priceUpdatedNotice={priceUpdatedNotice} />
     </div>
   );
 }

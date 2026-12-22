@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { computeRemainingDeductions, expandStockDeductions } from "@/domain/inventory";
 import { isOrderStatus, ORDER_STATUS_LABELS, type OrderStatus } from "@/domain/order";
+import { getDeliverySlaNote } from "@/domain/shipping";
 import {
   buildOrderFlexMessage,
   pushLineMessage,
@@ -37,6 +38,8 @@ export async function notifyOrderStatus(
   let detail = `สถานะปัจจุบัน: ${ORDER_STATUS_LABELS[status]}`;
   if (status === "SHIPPED" && order.trackingNo) {
     detail = `ขนส่ง ${order.carrier || "รถเย็น"} เลขพัสดุ ${order.trackingNo}`;
+  } else if (status === "PAID") {
+    detail = `ยืนยันการชำระเงินเรียบร้อยแล้ว · ${getDeliverySlaNote(order.deliveryMethod)}`;
   } else if (status === "PENDING_APPROVAL") {
     detail =
       "สินค้าบางรายการต้องรอสั่งผลิตจากโรงงาน แอดมินกำลังสรุปราคา PO และจะแจ้งยอดพร้อมส่ง QR ชำระเงินให้หลังยืนยันครับ";
@@ -54,6 +57,7 @@ export async function notifyOrderStatus(
           const qrFlex = await buildPromptPayFlexForOrder({
             orderNo: order.orderNo,
             totalBaht: order.totalBaht,
+            deliveryMethod: order.deliveryMethod,
             includeQuickReply: true,
           });
           await pushLineMessage(lineUserId, [qrFlex]);
@@ -76,46 +80,34 @@ export async function notifyOrderStatus(
 
   const staffGroupId = process.env.LINE_STAFF_GROUP_ID?.trim();
   if (staffGroupId) {
-    if (status === "PENDING_APPROVAL") {
+    const shouldPushAutoPoCard =
+      status === "PENDING_APPROVAL" || (status === "PAID" && Boolean(extra?.poId));
+    if (shouldPushAutoPoCard) {
+      const mode = status === "PAID" ? "OPEN_AFTER_PAID" : "PENDING_APPROVAL";
       tasks.push(
         (async () => {
           const po = extra?.poId
-            ? await db.purchaseOrder.findUnique({
-                where: { id: extra.poId },
-                include: { items: { orderBy: { skuSnapshot: "asc" } } },
-              })
+            ? await db.purchaseOrder.findUnique({ where: { id: extra.poId }, include: { items: { orderBy: { skuSnapshot: "asc" } } } })
             : null;
-          const poFlex = buildAutoPoStaffFlexMessage({
-            poNo: po?.poNo ?? extra?.poNo ?? "AUTO-PO",
-            orderNo: order.orderNo,
-            customerName: order.customerName,
-            customerPhone: order.customerPhone,
-            totalBaht: order.totalBaht,
-            items: (po?.items ?? []).map((it) => ({
-              sku: it.skuSnapshot,
-              name: it.productNameSnapshot,
-              qty: it.orderedQty,
-            })),
-            approveUrl: extra?.poId
-              ? `${baseUrl}/admin/purchase-orders/${extra.poId}`
-              : `${baseUrl}/admin/purchase-orders?status=PENDING_APPROVAL`,
-            ordersUrl: `${baseUrl}/admin/orders?q=${encodeURIComponent(order.orderNo)}`,
-          });
-          await pushLineMessage(staffGroupId, [poFlex]);
+          await pushLineMessage(staffGroupId, [
+            buildAutoPoStaffFlexMessage({
+              poNo: po?.poNo ?? extra?.poNo ?? "AUTO-PO",
+              orderNo: order.orderNo,
+              customerName: order.customerName,
+              customerPhone: order.customerPhone,
+              totalBaht: order.totalBaht,
+              items: (po?.items ?? []).map((it) => ({ sku: it.skuSnapshot, name: it.productNameSnapshot, qty: it.orderedQty })),
+              approveUrl: extra?.poId ? `${baseUrl}/admin/purchase-orders/${extra.poId}` : `${baseUrl}/admin/purchase-orders`,
+              ordersUrl: `${baseUrl}/admin/orders?q=${encodeURIComponent(order.orderNo)}`,
+              mode,
+            }),
+          ]);
         })()
       );
-    } else if (
-      status === "PENDING_PAYMENT" ||
-      status === "CONFIRMED" ||
-      status === "SLIP_SUBMITTED" ||
-      status === "PAID"
-    ) {
+    } else if (["PENDING_PAYMENT", "CONFIRMED", "SLIP_SUBMITTED", "PAID"].includes(status)) {
       tasks.push(
         pushLineMessage(staffGroupId, [
-          {
-            type: "text",
-            text: `[Steakboss] ออเดอร์ ${order.orderNo} (${ORDER_STATUS_LABELS[status]}) ยอด ฿${order.totalBaht.toLocaleString("th-TH")} — คุณ${order.customerName}`,
-          },
+          { type: "text", text: `[Steakboss] ออเดอร์ ${order.orderNo} (${ORDER_STATUS_LABELS[status]}) ยอด ฿${order.totalBaht.toLocaleString("th-TH")} — คุณ${order.customerName}` },
         ])
       );
     }

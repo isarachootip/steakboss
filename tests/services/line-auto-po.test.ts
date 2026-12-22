@@ -41,6 +41,21 @@ describe("LINE Auto-PO staff Flex cards, pending-approval slip guard, and guest 
     expect(rawStaff).toContain("ขาด 3");
     expect(rawStaff).toContain("/admin/purchase-orders/po-1");
 
+    const staffPaidFlex = buildAutoPoStaffFlexMessage({
+      poNo: "PO-202611-0100",
+      orderNo: "SB261129-PAID",
+      customerName: "สมหญิง ใจดี",
+      customerPhone: "0812345678",
+      totalBaht: 540,
+      items: [{ sku: "SB-KP", name: "หมูพอร์คชอป", qty: 3 }],
+      approveUrl: "https://steakboss.odmfood.online/admin/purchase-orders/po-2",
+      ordersUrl: "https://steakboss.odmfood.online/admin/orders?q=SB261129-PAID",
+      mode: "OPEN_AFTER_PAID",
+    });
+    const rawPaidStaff = JSON.stringify(staffPaidFlex);
+    expect(rawPaidStaff).toContain("AUTO-PO สั่งผลิต (ลูกค้าชำระเงินแล้ว)");
+    expect(rawPaidStaff).toContain("เปิดใบ PO เพื่อสั่งโรงงาน / รับเข้า");
+
     const grnFlex = buildAutoPoGrnReadyFlexMessage({
       receiptNo: "GRN-202611-0010",
       poNo: "PO-202611-0099",
@@ -81,7 +96,7 @@ describe("LINE Auto-PO staff Flex cards, pending-approval slip guard, and guest 
       });
       userIds.push(user1.id, user2.id);
 
-      // 1) Guest web order with stock = 0 -> PENDING_APPROVAL, userId = null
+      // 1) Seed legacy guest PENDING_APPROVAL order to verify backward-compatible claim & slip guard
       const guestOrder = await createOrder({
         items: [{ productId: kp.id, quantity: 2 }],
         customerName: "ลูกค้าเว็บ เกสต์",
@@ -96,7 +111,11 @@ describe("LINE Auto-PO staff Flex cards, pending-approval slip guard, and guest 
         channel: "WEB",
       });
       orderIds.push(guestOrder.id);
-      if (guestOrder.autoPurchaseOrder) poIds.push(guestOrder.autoPurchaseOrder.id);
+      expect(guestOrder.status).toBe("PENDING_PAYMENT");
+      await db.order.update({
+        where: { id: guestOrder.id },
+        data: { status: "PENDING_APPROVAL", expiresAt: null },
+      });
 
       const payBefore = await getOrderPaymentDetail(guestOrder.orderNo);
       expect(payBefore?.hasLineLinked).toBe(false);

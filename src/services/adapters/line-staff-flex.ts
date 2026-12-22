@@ -15,7 +15,9 @@ export function buildAutoPoStaffFlexMessage(params: {
   items: readonly AutoPoFlexLineItem[];
   approveUrl: string;
   ordersUrl: string;
+  mode?: "PENDING_APPROVAL" | "OPEN_AFTER_PAID";
 }): LineFlexBubble {
+  const isPaidOpen = params.mode === "OPEN_AFTER_PAID";
   const shown = params.items.slice(0, 8);
   const overflow = Math.max(0, params.items.length - shown.length);
 
@@ -23,46 +25,34 @@ export function buildAutoPoStaffFlexMessage(params: {
     type: "box",
     layout: "horizontal",
     contents: [
-      {
-        type: "text",
-        text: `• ${item.sku} ${item.name}`,
-        size: "xs",
-        color: "#333333",
-        flex: 4,
-        wrap: true,
-      },
-      {
-        type: "text",
-        text: `ขาด ${item.qty}`,
-        size: "xs",
-        color: "#b45309",
-        weight: "bold",
-        align: "end",
-        flex: 1,
-      },
+      { type: "text", text: `• ${item.sku} ${item.name}`, size: "xs", color: "#333333", flex: 4, wrap: true },
+      { type: "text", text: `ขาด ${item.qty}`, size: "xs", color: "#b45309", weight: "bold", align: "end", flex: 1 },
     ],
   }));
 
   if (overflow > 0) {
-    itemRows.push({
-      type: "text",
-      text: `... และอีก ${overflow} รายการ`,
-      size: "xxs",
-      color: "#666666",
-    });
+    itemRows.push({ type: "text", text: `... และอีก ${overflow} รายการ`, size: "xxs", color: "#666666" });
   }
 
   return {
     type: "flex",
-    altText: `[Auto-PO] ${params.poNo} (ออเดอร์ ${params.orderNo}) รอแอดมินอนุมัติ — คุณ${params.customerName}`,
+    altText: isPaidOpen
+      ? `[Auto-PO ชำระแล้ว] ${params.poNo} (ออเดอร์ ${params.orderNo}) พร้อมสั่งโรงงาน — คุณ${params.customerName}`
+      : `[Auto-PO] ${params.poNo} (ออเดอร์ ${params.orderNo}) รอแอดมินอนุมัติ — คุณ${params.customerName}`,
     contents: {
       type: "bubble",
       header: {
         type: "box",
         layout: "vertical",
-        backgroundColor: "#4a044e",
+        backgroundColor: isPaidOpen ? "#065f46" : "#4a044e",
         contents: [
-          { type: "text", text: "AUTO-PO รออนุมัติสั่งซื้อ", color: "#f5d0fe", weight: "bold", size: "xs" },
+          {
+            type: "text",
+            text: isPaidOpen ? "AUTO-PO สั่งผลิต (ลูกค้าชำระเงินแล้ว)" : "AUTO-PO รออนุมัติสั่งซื้อ",
+            color: isPaidOpen ? "#a7f3d0" : "#f5d0fe",
+            weight: "bold",
+            size: "xs",
+          },
           { type: "text", text: params.poNo, color: "#ffffff", weight: "bold", size: "lg" },
         ],
       },
@@ -72,21 +62,10 @@ export function buildAutoPoStaffFlexMessage(params: {
         spacing: "sm",
         contents: [
           { type: "text", text: `ออเดอร์: ${params.orderNo}`, weight: "bold", size: "sm" },
-          {
-            type: "text",
-            text: `ลูกค้า: คุณ${params.customerName} (${params.customerPhone})`,
-            size: "xs",
-            color: "#444444",
-            wrap: true,
-          },
-          {
-            type: "text",
-            text: `ยอดออเดอร์: ฿${params.totalBaht.toLocaleString("th-TH")}`,
-            size: "xs",
-            color: "#444444",
-          },
+          { type: "text", text: `ลูกค้า: คุณ${params.customerName} (${params.customerPhone})`, size: "xs", color: "#444444", wrap: true },
+          { type: "text", text: `ยอดออเดอร์: ฿${params.totalBaht.toLocaleString("th-TH")}`, size: "xs", color: "#444444" },
           { type: "separator", margin: "sm" },
-          { type: "text", text: "รายการสินค้าที่ขาดสต็อก:", weight: "bold", size: "xs", color: "#86198f" },
+          { type: "text", text: "รายการสินค้าที่ขาดสต็อก:", weight: "bold", size: "xs", color: isPaidOpen ? "#047857" : "#86198f" },
           ...itemRows,
         ],
       },
@@ -98,9 +77,13 @@ export function buildAutoPoStaffFlexMessage(params: {
           {
             type: "button",
             style: "primary",
-            color: "#86198f",
+            color: isPaidOpen ? "#059669" : "#86198f",
             height: "sm",
-            action: { type: "uri", label: "ตรวจสอบและอนุมัติ PO", uri: params.approveUrl },
+            action: {
+              type: "uri",
+              label: isPaidOpen ? "เปิดใบ PO เพื่อสั่งโรงงาน / รับเข้า" : "ตรวจสอบและอนุมัติ PO",
+              uri: params.approveUrl,
+            },
           },
           {
             type: "button",

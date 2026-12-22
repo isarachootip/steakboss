@@ -28,11 +28,13 @@ describe("Hybrid LINE ordering (Flex menu, chat slip upload, confirm delivered, 
       qrImageUrl: "https://steakboss.odmfood.online/api/store/qr/SB261128-9999.png",
       payUrl: "https://steakboss.odmfood.online/orders/SB261128-9999/pay",
       trackUrl: "https://steakboss.odmfood.online/track?orderNo=SB261128-9999",
+      deliverySlaNote: "ใช้เวลาจัดส่งไม่เกิน 3 วัน (จัดส่งรถควบคุมอุณหภูมิ -18°C)",
     });
     expect(payFlex.type).toBe("flex");
     expect(JSON.stringify(payFlex.contents)).toContain("0932896292");
     expect(JSON.stringify(payFlex.contents)).toContain("วรัป เจริญโพธิ์");
     expect(JSON.stringify(payFlex.contents)).toContain("/api/store/qr/SB261128-9999.png");
+    expect(JSON.stringify(payFlex.contents)).toContain("ไม่เกิน 3 วัน");
 
     const catFlex = buildCategoryCarouselFlex(
       [{ name: "ปลา", count: 14, imageUrl: "/images/products/fish-saba-teriyaki.jpg" }],

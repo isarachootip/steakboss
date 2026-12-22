@@ -30,7 +30,7 @@ describe("Customer price hiding while waiting for factory PO confirmation", () =
     expect(raw).toContain("999");
   });
 
-  it("hides prices in Jessy order summary flex when hasBackorder is true", () => {
+  it("shows latest prices and 3-day delivery SLA in Jessy order summary flex even when hasBackorder is true", () => {
     const flex = buildJessyOrderSummaryFlex({
       lines: [
         { productName: "พอร์คชอป", quantity: 3, unitPriceBaht: 120, lineTotalBaht: 360 },
@@ -48,9 +48,10 @@ describe("Customer price hiding while waiting for factory PO confirmation", () =
       hasBackorder: true,
     });
     const raw = JSON.stringify(flex);
-    expect(raw).not.toContain("360");
-    expect(raw).not.toContain("510");
-    expect(raw).toContain("รอสรุปราคาจากโรงงาน");
+    expect(raw).toContain("360");
+    expect(raw).toContain("510");
+    expect(raw).toContain("ไม่เกิน 3 วัน");
+    expect(raw).not.toContain("รอสรุปราคาจากโรงงาน");
   });
 
   it("omits price in Jessy order created reply when status is PENDING_APPROVAL", () => {

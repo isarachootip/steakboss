@@ -1,5 +1,4 @@
 import { db } from "@/lib/db";
-import { computeStockShortages, expandStockDeductions } from "@/domain/inventory";
 import {
   generateOrderNo,
   isPaymentMethodAllowedForChannel,
@@ -8,7 +7,6 @@ import {
 } from "@/domain/order";
 import { saveDefaultCustomerAddressInTx } from "./customer-address.service";
 import { notifyOrderStatus } from "./order-lifecycle.service";
-import { createAutoPurchaseOrderInTx } from "./purchase-order-approval.service";
 import { quoteCart } from "./quote.service";
 import type { z } from "zod";
 import type { checkoutRequestSchema } from "@/schemas/order.schema";
@@ -50,40 +48,11 @@ export async function createOrder(
     throw new Error(quoted.couponError || "โค้ดส่วนลดไม่สามารถใช้งานได้");
   }
 
-  const deductions = expandStockDeductions(
-    quoted.resolvedLines.map((l) => ({
-      quantity: l.quantity,
-      product: {
-        id: l.product.id,
-        isBundle: l.product.isBundle,
-        isActive: l.product.isActive,
-        stockQty: l.product.stockQty,
-        components: l.product.bundleComponents.map((b) => ({
-          childProductId: b.childProductId,
-          quantity: b.quantity,
-          childStockQty: b.child.stockQty,
-          childPriceBaht: b.child.priceBaht,
-          childIsActive: b.child.isActive,
-        })),
-      },
-    }))
-  );
-
   const orderNo = generateOrderNo();
+  const initialStatus: OrderStatus = "PENDING_PAYMENT";
+  const expiresAt = new Date(Date.now() + quoted.settings.unpaidExpireHours * 3600_000);
 
-  const { order, autoPo } = await db.$transaction(async (tx) => {
-    const products = await tx.product.findMany({
-      where: { id: { in: deductions.map((d) => d.productId) } },
-      select: { id: true, stockQty: true },
-    });
-    const stockMap = new Map(products.map((p) => [p.id, p.stockQty]));
-    const shortages = computeStockShortages(deductions, stockMap);
-    const isBackorder = shortages.length > 0;
-    const initialStatus: OrderStatus = isBackorder ? "PENDING_APPROVAL" : "PENDING_PAYMENT";
-    const expiresAt = isBackorder
-      ? null
-      : new Date(Date.now() + quoted.settings.unpaidExpireHours * 3600_000);
-
+  const order = await db.$transaction(async (tx) => {
     if (quoted.couponApplied) {
       await tx.coupon.update({
         where: { code: quoted.couponApplied },
@@ -111,7 +80,7 @@ export async function createOrder(
       }
     }
 
-    const createdOrder = await tx.order.create({
+    return tx.order.create({
       data: {
         orderNo,
         userId: userId ?? null,
@@ -149,35 +118,15 @@ export async function createOrder(
         events: {
           create: {
             status: initialStatus,
-            note: isBackorder
-              ? "สินค้าบางรายการสต็อกไม่พอ — ระบบสร้างใบสั่งซื้อ (Auto-PO) และรอแอดมินอนุมัติ"
-              : "รอโอนชำระพร้อมเพย์และตรวจสอบสลิป",
+            note: "รอโอนชำระผ่าน QR พร้อมเพย์และตรวจสอบสลิป",
             actorId: userId ?? null,
           },
         },
       },
       include: { items: true, events: true },
     });
-
-    let createdAutoPo: { id: string; poNo: string } | null = null;
-    if (isBackorder) {
-      createdAutoPo = await createAutoPurchaseOrderInTx(tx, {
-        orderId: createdOrder.id,
-        orderNo: createdOrder.orderNo,
-        customerName: input.customerName,
-        customerPhone: phone,
-        actorId: userId ?? "SYSTEM",
-        shortages,
-      });
-    }
-
-    return { order: createdOrder, autoPo: createdAutoPo };
   });
 
-  await notifyOrderStatus(
-    order.orderNo,
-    order.status as OrderStatus,
-    autoPo ? { poId: autoPo.id, poNo: autoPo.poNo } : undefined
-  );
-  return { ...order, autoPurchaseOrder: autoPo };
+  await notifyOrderStatus(order.orderNo, initialStatus);
+  return { ...order, autoPurchaseOrder: null as { id: string; poNo: string } | null };
 }

@@ -7,7 +7,6 @@ import { formatBaht } from "@/lib/format";
 
 export function NewProductSpotlight({ product }: { product: EnrichedProduct }) {
   const { addItem } = useCart();
-  const soldOut = product.availableStock <= 0;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[1.35fr_1fr] gap-8 items-center">
@@ -64,7 +63,7 @@ export function NewProductSpotlight({ product }: { product: EnrichedProduct }) {
             }
             className="sb-btn"
           >
-            {soldOut ? "สั่งพรีออเดอร์" : "ใส่ตะกร้าเลย"}
+            ใส่ตะกร้าเลย
           </button>
           <Link href={`/products/${product.slug}`} className="sb-btn-ghost">
             ดูรายละเอียดสินค้า

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { createOrder, updateOrderByAdmin } from "@/services/order.service";
+import { createAutoPurchaseOrderInTx } from "@/services/purchase-order-auto.service";
 import {
   approvePurchaseOrder,
   getPurchaseOrderById,
   rejectPurchaseOrder,
-  updatePurchaseOrder,
 } from "@/services/purchase-order.service";
 import { receivePurchaseOrder } from "@/services/goods-receipt.service";
 import {
@@ -14,8 +14,8 @@ import {
   submitOrderSlip,
 } from "@/services/payment.service";
 
-describe("auto-PO generation, admin approval, non-negative stock & packing guard", () => {
-  it("generates Auto-PO for shortage only, unlocks payment on approve, blocks packing until GRN, and deducts cleanly", async () => {
+describe("immediate QR payment, post-payment OPEN Auto-PO & legacy PENDING_APPROVAL compatibility", () => {
+  it("opens PENDING_PAYMENT + QR immediately on shortage, creates OPEN Auto-PO only after PAID, blocks packing until GRN, and deducts cleanly", async () => {
     const kp = await db.product.findUniqueOrThrow({ where: { slug: "pork-chop-kp" } });
     const origStock = kp.stockQty;
     const origCost = kp.costBaht;
@@ -27,15 +27,15 @@ describe("auto-PO generation, admin approval, non-negative stock & packing guard
     try {
       await db.product.update({ where: { id: kp.id }, data: { stockQty: 2 } });
 
-      // Customer orders 5 while stock = 2 -> shortage = 3
+      // Customer orders 5 while stock = 2 -> shortage = 3, but order opens PENDING_PAYMENT immediately
       const order = await createOrder({
         items: [{ productId: kp.id, quantity: 5 }],
         customerName: "สมชาย ใจดี",
         customerPhone: "0812345678",
         customerEmail: "",
-        deliveryMethod: "FACTORY_PICKUP",
-        postalCode: "",
-        addressText: "",
+        deliveryMethod: "COLD_CHAIN",
+        postalCode: "10110",
+        addressText: "99 รามอินทรา กทม.",
         paymentMethod: "PROMPTPAY",
         couponCode: "",
         note: "",
@@ -44,107 +44,61 @@ describe("auto-PO generation, admin approval, non-negative stock & packing guard
       createdOrderIds.push(order.id);
       createdOrderNos.push(order.orderNo);
 
-      expect(order.status).toBe("PENDING_APPROVAL");
-      expect(order.expiresAt).toBeNull();
-      expect(order.autoPurchaseOrder).not.toBeNull();
+      expect(order.status).toBe("PENDING_PAYMENT");
+      expect(order.expiresAt).not.toBeNull();
+      expect(order.autoPurchaseOrder).toBeNull();
 
-      const poId = order.autoPurchaseOrder!.id;
-      const poNo = order.autoPurchaseOrder!.poNo;
-      createdPoIds.push(poId);
-      createdPoNos.push(poNo);
+      // No Auto-PO should exist yet before payment
+      const poBeforePaid = await db.purchaseOrder.findUnique({ where: { sourceOrderId: order.id } });
+      expect(poBeforePaid).toBeNull();
 
-      // Partial stock (2) must NOT be locked/reserved while waiting approval
-      const stockWhilePending = (await db.product.findUniqueOrThrow({ where: { id: kp.id } })).stockQty;
-      expect(stockWhilePending).toBe(2);
+      // Partial stock (2) must NOT be deducted before payment
+      expect((await db.product.findUniqueOrThrow({ where: { id: kp.id } })).stockQty).toBe(2);
 
-      // Auto-PO details: PENDING_APPROVAL, shortage = 3, customer name in note
-      const poDetail = await getPurchaseOrderById(poId, true);
-      expect(poDetail?.status).toBe("PENDING_APPROVAL");
-      expect(poDetail?.note).toContain("สมชาย ใจดี");
-      expect(poDetail?.note).toContain(order.orderNo);
-      expect(poDetail?.sourceOrder?.orderNo).toBe(order.orderNo);
-      expect(poDetail?.items[0]?.orderedQty).toBe(3);
+      // QR PromptPay is generated immediately with latest catalog price
+      const payDetail = await getOrderPaymentDetail(order.orderNo);
+      expect(payDetail?.qrDataUrl).toMatch(/^data:image\/png;base64,/);
 
-      // Payment QR hidden & slip submission blocked while PENDING_APPROVAL
-      const payBeforeApprove = await getOrderPaymentDetail(order.orderNo);
-      expect(payBeforeApprove?.qrDataUrl).toBeNull();
-      await expect(
-        submitOrderSlip(order.orderNo, {
-          slipBase64: `data:image/png;base64,EARLY-SLIP-${order.orderNo}`,
-          autoVerifyDemo: false,
-        })
-      ).rejects.toThrow(/อนุมัติ/);
-
-      // Receiving GRN blocked while PENDING_APPROVAL
-      await expect(
-        receivePurchaseOrder({
-          purchaseOrderId: poId,
-          input: {
-            deliveryNoteNo: "",
-            note: "",
-            items: [{ purchaseOrderItemId: poDetail!.items[0]!.id, receivedQty: 1 }],
-          },
-          actorId: "test-admin",
-          includeCost: true,
-        })
-      ).rejects.toThrow();
-
-      // Admin edits PO before approval (e.g., orders 4 instead of 3)
-      const editedPo = await updatePurchaseOrder(poId, {
-        supplierName: "โรงงานอ่างทอง",
-        expectedDate: new Date(Date.now() + 4 * 86_400_000),
-        note: poDetail!.note,
-        items: [{ productId: kp.id, orderedQty: 4, unitCostBaht: origCost }],
-      });
-      expect(editedPo.status).toBe("PENDING_APPROVAL");
-      expect(editedPo.items[0]?.orderedQty).toBe(4);
-
-      // Admin approves PO with finalized factory-adjusted selling price -> PO becomes OPEN, Order updates totalBaht & becomes PENDING_PAYMENT
-      const firstOrderItem = poDetail?.sourceOrder?.items?.[0];
-      expect(firstOrderItem).toBeDefined();
-      const approvedPo = await approvePurchaseOrder(poId, "test-admin", {
-        items: [{ orderItemId: firstOrderItem!.id, unitPriceBaht: 150 }],
-        shippingBaht: 80,
-        discountBaht: 30,
-      });
-      expect(approvedPo.status).toBe("OPEN");
-      expect(approvedPo.approvedById).toBe("test-admin");
-      expect(approvedPo.approvedAt).not.toBeNull();
-
-      const orderAfterApprove = await db.order.findUniqueOrThrow({
-        where: { id: order.id },
-        include: { items: true },
-      });
-      expect(orderAfterApprove.status).toBe("PENDING_PAYMENT");
-      expect(orderAfterApprove.expiresAt).not.toBeNull();
-      // 5 * 150 = 750 subtotal + 80 shipping - 30 discount = 800
-      expect(orderAfterApprove.subtotalBaht).toBe(750);
-      expect(orderAfterApprove.shippingBaht).toBe(80);
-      expect(orderAfterApprove.discountBaht).toBe(30);
-      expect(orderAfterApprove.totalBaht).toBe(800);
-      expect(orderAfterApprove.items[0]?.unitPriceBaht).toBe(150);
-      expect(orderAfterApprove.items[0]?.lineTotalBaht).toBe(750);
-
-      // Now payment QR is generated and customer submits slip + admin approves slip -> PAID
-      const payAfterApprove = await getOrderPaymentDetail(order.orderNo);
-      expect(payAfterApprove?.qrDataUrl).toMatch(/^data:image\/png;base64,/);
-
+      // Customer submits slip & admin approves slip -> PAID + deducts available 2 + creates OPEN Auto-PO for shortage 3
       const slip = await submitOrderSlip(order.orderNo, {
         slipBase64: `data:image/png;base64,VALID-SLIP-${order.orderNo}`,
         autoVerifyDemo: false,
       });
-      await reviewOrderSlip(
+      const approved = await reviewOrderSlip(
         order.orderNo,
         { paymentId: slip.payment.id, decision: "APPROVE", rejectReason: "" },
         "test-admin"
       );
+      expect(approved.orderStatus).toBe("PAID");
+      expect(approved.autoPurchaseOrder).not.toBeNull();
+
+      const poId = approved.autoPurchaseOrder!.id;
+      const poNo = approved.autoPurchaseOrder!.poNo;
+      createdPoIds.push(poId);
+      createdPoNos.push(poNo);
 
       // Stock deducted only what was available (2 -> 0, never negative), stockDeducted still false
-      const stockAfterPaid = (await db.product.findUniqueOrThrow({ where: { id: kp.id } })).stockQty;
-      expect(stockAfterPaid).toBe(0);
+      expect((await db.product.findUniqueOrThrow({ where: { id: kp.id } })).stockQty).toBe(0);
       const orderAfterPaid = await db.order.findUniqueOrThrow({ where: { id: order.id } });
       expect(orderAfterPaid.status).toBe("PAID");
       expect(orderAfterPaid.stockDeducted).toBe(false);
+
+      // Post-payment Auto-PO is immediately OPEN for exact shortage (3 packs)
+      const poDetail = await getPurchaseOrderById(poId, true);
+      expect(poDetail?.status).toBe("OPEN");
+      expect(poDetail?.approvedById).toBe("test-admin");
+      expect(poDetail?.approvedAt).not.toBeNull();
+      expect(poDetail?.note).toContain("สมชาย ใจดี");
+      expect(poDetail?.note).toContain(order.orderNo);
+      expect(poDetail?.items[0]?.orderedQty).toBe(3);
+
+      // Re-approving slip is idempotent (must NOT duplicate Auto-PO or fail unique constraint)
+      const reApproved = await reviewOrderSlip(
+        order.orderNo,
+        { paymentId: slip.payment.id, decision: "APPROVE", rejectReason: "" },
+        "test-admin"
+      );
+      expect(reApproved.autoPurchaseOrder).toBeNull();
 
       // Packing MUST be blocked until GRN supplies the remaining 3 packs
       await expect(
@@ -157,7 +111,7 @@ describe("auto-PO generation, admin approval, non-negative stock & packing guard
         input: {
           deliveryNoteNo: "DO-AUTO-1",
           note: "รับเข้าครบ",
-          items: [{ purchaseOrderItemId: approvedPo.items[0]!.id, receivedQty: 4 }],
+          items: [{ purchaseOrderItemId: poDetail!.items[0]!.id, receivedQty: 4 }],
         },
         actorId: "test-admin",
         includeCost: true,
@@ -187,7 +141,7 @@ describe("auto-PO generation, admin approval, non-negative stock & packing guard
     }
   });
 
-  it("handles bundle shortages, reject PO -> cancel order, and order cancel -> PO sync", async () => {
+  it("creates post-payment OPEN Auto-PO for bundle shortages, warns on cancel after OPEN PO, and preserves legacy PENDING_APPROVAL compatibility", async () => {
     const bundle = await db.product.findUniqueOrThrow({
       where: { slug: "best-seller-set-4" },
       include: { bundleComponents: true },
@@ -201,10 +155,10 @@ describe("auto-PO generation, admin approval, non-negative stock & packing guard
     try {
       await db.product.update({ where: { id: firstChildId }, data: { stockQty: 0 } });
 
-      // 1) Bundle out-of-stock -> Auto-PO for child SKU only, then Admin rejects PO
+      // 1) Bundle out-of-stock -> order pays immediately -> OPEN Auto-PO created for child SKU -> cancel returns warning
       const o1 = await createOrder({
         items: [{ productId: bundle.id, quantity: 2 }],
-        customerName: "ทดสอบ ปฏิเสธ",
+        customerName: "ทดสอบ บันเดิลจ่ายเลย",
         customerPhone: "0891110001",
         customerEmail: "",
         deliveryMethod: "FACTORY_PICKUP",
@@ -217,21 +171,33 @@ describe("auto-PO generation, admin approval, non-negative stock & packing guard
       });
       createdOrderIds.push(o1.id);
       createdOrderNos.push(o1.orderNo);
-      createdPoIds.push(o1.autoPurchaseOrder!.id);
+      expect(o1.status).toBe("PENDING_PAYMENT");
 
-      const po1 = await getPurchaseOrderById(o1.autoPurchaseOrder!.id, true);
+      const slip1 = await submitOrderSlip(o1.orderNo, {
+        slipBase64: `data:image/png;base64,BUNDLE-SLIP-${o1.orderNo}`,
+        autoVerifyDemo: false,
+      });
+      const paid1 = await reviewOrderSlip(
+        o1.orderNo,
+        { paymentId: slip1.payment.id, decision: "APPROVE", rejectReason: "" },
+        "test-admin"
+      );
+      expect(paid1.autoPurchaseOrder).not.toBeNull();
+      createdPoIds.push(paid1.autoPurchaseOrder!.id);
+
+      const po1 = await getPurchaseOrderById(paid1.autoPurchaseOrder!.id, true);
+      expect(po1?.status).toBe("OPEN");
       expect(po1?.items.some((i) => i.productId === firstChildId && i.orderedQty === 2)).toBe(true);
 
-      const rejected = await rejectPurchaseOrder(po1!.id, "วัตถุดิบหมดชั่วคราว", "test-admin");
-      expect(rejected.status).toBe("CANCELLED");
-      expect(rejected.note).toContain("วัตถุดิบหมดชั่วคราว");
-      const o1After = await db.order.findUniqueOrThrow({ where: { id: o1.id } });
-      expect(o1After.status).toBe("CANCELLED");
+      const cancelRes = await updateOrderByAdmin(o1.orderNo, { status: "CANCELLED" }, "test-admin");
+      expect(cancelRes.warning).toContain(paid1.autoPurchaseOrder!.poNo);
+      const po1After = await db.purchaseOrder.findUniqueOrThrow({ where: { id: po1!.id } });
+      expect(po1After.status).toBe("OPEN");
 
-      // 2) Cancel order while PO is PENDING_APPROVAL -> PO auto-cancelled
-      const o2 = await createOrder({
+      // 2) Backward compatibility: legacy PENDING_APPROVAL order + Auto-PO can still be approved or rejected
+      const legacyOrder = await createOrder({
         items: [{ productId: bundle.id, quantity: 1 }],
-        customerName: "ทดสอบ ยกเลิกก่อนอนุมัติ",
+        customerName: "ทดสอบ ออเดอร์เก่า",
         customerPhone: "0891110002",
         customerEmail: "",
         deliveryMethod: "FACTORY_PICKUP",
@@ -242,19 +208,38 @@ describe("auto-PO generation, admin approval, non-negative stock & packing guard
         note: "",
         channel: "WEB",
       });
-      createdOrderIds.push(o2.id);
-      createdOrderNos.push(o2.orderNo);
-      createdPoIds.push(o2.autoPurchaseOrder!.id);
+      createdOrderIds.push(legacyOrder.id);
+      createdOrderNos.push(legacyOrder.orderNo);
 
-      const res2 = await updateOrderByAdmin(o2.orderNo, { status: "CANCELLED", note: "ลูกค้าเปลี่ยนใจ" }, "test-admin");
-      expect(res2.warning).toBeNull();
-      const po2After = await db.purchaseOrder.findUniqueOrThrow({ where: { id: o2.autoPurchaseOrder!.id } });
-      expect(po2After.status).toBe("CANCELLED");
+      await db.order.update({
+        where: { id: legacyOrder.id },
+        data: { status: "PENDING_APPROVAL", expiresAt: null },
+      });
+      const legacyPo = await db.$transaction((tx) =>
+        createAutoPurchaseOrderInTx(tx, {
+          orderId: legacyOrder.id,
+          orderNo: legacyOrder.orderNo,
+          customerName: legacyOrder.customerName,
+          customerPhone: legacyOrder.customerPhone,
+          actorId: "SYSTEM",
+          shortages: [{ productId: firstChildId, neededQty: 1, availableQty: 0, shortageQty: 1 }],
+          initialStatus: "PENDING_APPROVAL",
+        })
+      );
+      createdPoIds.push(legacyPo.id);
 
-      // 3) Cancel order AFTER PO is OPEN -> PO stays OPEN + returns warning
-      const o3 = await createOrder({
+      const legacyPayBefore = await getOrderPaymentDetail(legacyOrder.orderNo);
+      expect(legacyPayBefore?.qrDataUrl).toBeNull();
+
+      const approvedLegacy = await approvePurchaseOrder(legacyPo.id, "test-admin");
+      expect(approvedLegacy.status).toBe("OPEN");
+      const legacyAfter = await db.order.findUniqueOrThrow({ where: { id: legacyOrder.id } });
+      expect(legacyAfter.status).toBe("PENDING_PAYMENT");
+
+      // 3) Legacy reject flow
+      const legacyOrder2 = await createOrder({
         items: [{ productId: bundle.id, quantity: 1 }],
-        customerName: "ทดสอบ ยกเลิกหลังอนุมัติ",
+        customerName: "ทดสอบ ปฏิเสธเก่า",
         customerPhone: "0891110003",
         customerEmail: "",
         deliveryMethod: "FACTORY_PICKUP",
@@ -265,15 +250,28 @@ describe("auto-PO generation, admin approval, non-negative stock & packing guard
         note: "",
         channel: "WEB",
       });
-      createdOrderIds.push(o3.id);
-      createdOrderNos.push(o3.orderNo);
-      createdPoIds.push(o3.autoPurchaseOrder!.id);
+      createdOrderIds.push(legacyOrder2.id);
+      createdOrderNos.push(legacyOrder2.orderNo);
+      await db.order.update({
+        where: { id: legacyOrder2.id },
+        data: { status: "PENDING_APPROVAL", expiresAt: null },
+      });
+      const legacyPo2 = await db.$transaction((tx) =>
+        createAutoPurchaseOrderInTx(tx, {
+          orderId: legacyOrder2.id,
+          orderNo: legacyOrder2.orderNo,
+          customerName: legacyOrder2.customerName,
+          customerPhone: legacyOrder2.customerPhone,
+          actorId: "SYSTEM",
+          shortages: [{ productId: firstChildId, neededQty: 1, availableQty: 0, shortageQty: 1 }],
+          initialStatus: "PENDING_APPROVAL",
+        })
+      );
+      createdPoIds.push(legacyPo2.id);
 
-      await approvePurchaseOrder(o3.autoPurchaseOrder!.id, "test-admin");
-      const res3 = await updateOrderByAdmin(o3.orderNo, { status: "CANCELLED" }, "test-admin");
-      expect(res3.warning).toContain(o3.autoPurchaseOrder!.poNo);
-      const po3After = await db.purchaseOrder.findUniqueOrThrow({ where: { id: o3.autoPurchaseOrder!.id } });
-      expect(po3After.status).toBe("OPEN");
+      const rejected = await rejectPurchaseOrder(legacyPo2.id, "วัตถุดิบหมดชั่วคราว", "test-admin");
+      expect(rejected.status).toBe("CANCELLED");
+      expect((await db.order.findUniqueOrThrow({ where: { id: legacyOrder2.id } })).status).toBe("CANCELLED");
     } finally {
       await db.purchaseOrder.deleteMany({ where: { id: { in: createdPoIds } } });
       await db.order.deleteMany({ where: { id: { in: createdOrderIds } } });
