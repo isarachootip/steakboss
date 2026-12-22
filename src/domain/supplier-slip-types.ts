@@ -10,6 +10,8 @@ export interface ParsedSupplierSlipLine {
 export interface ParsedSupplierSlipData {
   receiptNo: string;
   printedAt: string;
+  customerName?: string;
+  customerPhone?: string;
   subtotalBaht: number;
   discountLabel: string;
   discountBaht: number;

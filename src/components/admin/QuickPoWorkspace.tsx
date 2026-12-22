@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, FileUp } from "lucide-react";
 import type { PoUnitOption } from "@/domain/quick-po";
 import type { PoProductOption } from "./po-ui-helpers";
 import {
@@ -22,6 +22,7 @@ import { requestCreateQuickPo } from "./quick-po-api";
 import type { QuickPoCategoryItem } from "./QuickPoCustomItemForm";
 import { QuickPoKeyPanel } from "./QuickPoKeyPanel";
 import { QuickPoOrderSummaryPanel } from "./QuickPoOrderSummaryPanel";
+import { QuickPoSlipImportModal } from "./QuickPoSlipImportModal";
 import {
   QuickPoStickyFooterBar,
   QuickPoTabBar,
@@ -41,6 +42,7 @@ export function QuickPoWorkspace({
   const [rows, setRows] = useState<QuickOrderDraftRow[]>([]);
   const [form, setForm] = useState<QuickPoCustomerForm>(createInitialQuickPoForm);
   const [saving, setSaving] = useState(false);
+  const [showSlipImport, setShowSlipImport] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [recentFeedback, setRecentFeedback] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -98,19 +100,19 @@ export function QuickPoWorkspace({
 
   return (
     <div className={`space-y-4 ${activeTab === "product" && rows.length > 0 ? "pb-24" : "pb-6"}`}>
-      <div>
-        <Link
-          href="/admin/purchase-orders"
-          className="inline-flex items-center gap-1.5 text-xs text-sb-mute hover:text-sb-ink mb-1"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> กลับไปรายการใบสั่งซื้อ (PO)
-        </Link>
-        <h1 className="font-display font-extrabold text-2xl sm:text-3xl">
-          เปิด Quick PO ส่งโรงงาน SteakBoss
-        </h1>
-        <p className="text-xs sm:text-sm text-sb-mute">
-          Tab Product: เลือกหมวด ค้นหา กดเพิ่ม ➔ Tab Ordering: ตรวจราคาอ้างอิง ยอดรวม และส่งโรงงาน
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <Link href="/admin/purchase-orders" className="inline-flex items-center gap-1.5 text-xs text-sb-mute hover:text-sb-ink mb-1">
+            <ArrowLeft className="w-3.5 h-3.5" /> กลับไปรายการใบสั่งซื้อ (PO)
+          </Link>
+          <h1 className="font-display font-extrabold text-2xl sm:text-3xl">เปิด Quick PO ส่งโรงงาน SteakBoss</h1>
+          <p className="text-xs sm:text-sm text-sb-mute">
+            Tab Product: เลือกหมวด ค้นหา กดเพิ่ม ➔ Tab Ordering: ตรวจราคาอ้างอิง ยอดรวม และส่งโรงงาน
+          </p>
+        </div>
+        <button type="button" onClick={() => setShowSlipImport(true)} className="sb-btn text-xs sm:text-sm">
+          <FileUp className="w-4 h-4" /> นำเข้าจากรูปใบ Order (AI อ่านบิล)
+        </button>
       </div>
 
       <QuickPoTabBar
@@ -180,6 +182,17 @@ export function QuickPoWorkspace({
           summary={unitSummary}
           totals={draftTotals}
           onGoToOrdering={() => setActiveTab("ordering")}
+        />
+      )}
+
+      {showSlipImport && (
+        <QuickPoSlipImportModal
+          productOptions={catalogProducts}
+          onClose={() => setShowSlipImport(false)}
+          onCreated={(created) => {
+            setShowSlipImport(false);
+            router.push(`/admin/purchase-orders/${created.id}`);
+          }}
         />
       )}
     </div>

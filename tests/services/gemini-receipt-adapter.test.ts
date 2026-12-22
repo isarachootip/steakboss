@@ -32,6 +32,8 @@ describe("parseSupplierSlipWithGemini", () => {
                     isReceipt: true,
                     receiptNo: "T02003",
                     printedAt: "03-12-2569 10:53",
+                    customerName: "คุณแหม่ม",
+                    customerPhone: "09xxxx6292",
                     subtotalBaht: 306,
                     discountLabel: "ลด10% (10%)",
                     discountBaht: 30.6,
@@ -59,6 +61,8 @@ describe("parseSupplierSlipWithGemini", () => {
 
     expect(result.status).toBe("OK");
     expect(result.data?.receiptNo).toBe("T02003");
+    expect(result.data?.customerName).toBe("คุณแหม่ม");
+    expect(result.data?.customerPhone).toBe("09xxxx6292");
     expect(result.data?.discountBaht).toBe(30.6);
     expect(result.data?.items[0]?.unitPriceBaht).toBe(31);
     expect(result.data?.items[1]?.unitPriceBaht).toBe(62);

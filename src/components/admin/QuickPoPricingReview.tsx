@@ -163,8 +163,8 @@ export function QuickPoPricingReview({
         </label>
         <div className="rounded-lg bg-sb-bgDeep border border-sb-line p-2.5 space-y-1">
           {(order.supplierShippingBaht ?? 0) > 0 && (
-            <div className="flex justify-between text-sb-mute">
-              <span>ค่าส่งโรงงาน:</span>
+            <div className="flex justify-between text-amber-300">
+              <span>ค่าใช้จ่าย (ค่าส่ง/ค่ากล่องโรงงาน):</span>
               <span>+{formatBaht(order.supplierShippingBaht ?? 0)}</span>
             </div>
           )}

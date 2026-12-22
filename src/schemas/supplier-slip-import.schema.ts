@@ -26,6 +26,8 @@ export const geminiReceiptRawSchema = z.object({
   isReceipt: z.boolean().default(true),
   receiptNo: z.string().trim().max(80).optional().default(""),
   printedAt: z.string().trim().max(80).optional().default(""),
+  customerName: z.string().trim().max(120).optional().default(""),
+  customerPhone: z.string().trim().max(40).optional().default(""),
   subtotalBaht: z.coerce.number().min(0).max(10_000_000).optional().default(0),
   discountLabel: z.string().trim().max(120).optional().default(""),
   discountBaht: z.coerce.number().min(0).max(10_000_000).optional().default(0),

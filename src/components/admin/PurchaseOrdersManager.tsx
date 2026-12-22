@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Zap } from "lucide-react";
+import { FileUp, Plus, Zap } from "lucide-react";
 import { PO_STATUS_LABELS, type PurchaseOrderStatus } from "@/domain/purchase-order";
 import type { PurchaseOrderSummaryDto } from "@/services/purchase-order-mapper";
 import { isOverduePo, type PoProductOption } from "./po-ui-helpers";
 import { PurchaseOrdersTable } from "./PurchaseOrdersTable";
 import { PurchaseOrderFormModal } from "./PurchaseOrderFormModal";
+import { QuickPoSlipImportModal } from "./QuickPoSlipImportModal";
 
 const STATUS_OPTIONS: readonly (PurchaseOrderStatus | "ALL")[] = [
   "ALL",
@@ -39,6 +40,7 @@ export function PurchaseOrdersManager({
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [search, setSearch] = useState("");
   const [showCreate, setShowCreate] = useState(false);
+  const [showSlipQuickPo, setShowSlipQuickPo] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
   async function refresh() {
@@ -90,7 +92,10 @@ export function PurchaseOrdersManager({
         </div>
         {canManage && (
           <div className="flex flex-wrap gap-2">
-            <Link href="/admin/purchase-orders/quick" className="sb-btn text-sm">
+            <button type="button" onClick={() => setShowSlipQuickPo(true)} className="sb-btn text-sm">
+              <FileUp className="w-4 h-4" /> นำเข้าใบ Order ➔ Quick PO
+            </button>
+            <Link href="/admin/purchase-orders/quick" className="sb-btn-dark text-sm">
               <Zap className="w-4 h-4" /> เปิด Quick PO (ขอราคา SteakBoss)
             </Link>
             <button type="button" onClick={() => setShowCreate(true)} className="sb-btn-dark text-sm">
@@ -170,6 +175,17 @@ export function PurchaseOrdersManager({
             setMsg(`เปิดใบสั่งซื้อ ${poNo} เรียบร้อยแล้ว`);
             await refresh();
             router.push(`/admin/purchase-orders/${poId}`);
+          }}
+        />
+      )}
+
+      {showSlipQuickPo && (
+        <QuickPoSlipImportModal
+          productOptions={productOptions}
+          onClose={() => setShowSlipQuickPo(false)}
+          onCreated={(created) => {
+            setShowSlipQuickPo(false);
+            router.push(`/admin/purchase-orders/${created.id}`);
           }}
         />
       )}

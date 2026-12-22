@@ -34,6 +34,8 @@ Return ONLY valid raw JSON (no markdown fences) with this exact schema:
   "isReceipt": boolean,
   "receiptNo": "string (e.g. T02003, or empty string)",
   "printedAt": "string (date/time shown on receipt, or empty string)",
+  "customerName": "string (member/customer name from สมาชิก line without phone, e.g. คุณแหม่ม, or empty string)",
+  "customerPhone": "string (phone number shown in สมาชิก line if any, e.g. 09xxxx6292, or empty string)",
   "subtotalBaht": number,
   "discountLabel": "string (e.g. ลด10% (10%), or empty string)",
   "discountBaht": number (positive number, e.g. 186.30, NOT negative),
@@ -49,7 +51,7 @@ Return ONLY valid raw JSON (no markdown fences) with this exact schema:
   ]
 }
 Rules:
-- Include ALL line items on the receipt, including foam box / shipping lines (e.g. ลังโฟม+ค่าส่งถึงบ้าน).
+- Include ALL line items on the receipt, including freebies/0.00-baht items (e.g. น้ำซอสข้าวผัดสเต็ก30g 0.00) and foam box / shipping lines (e.g. ลังโฟม+ค่าส่งถึงบ้าน).
 - If unit price is not printed, compute unitPriceBaht = lineTotalBaht / qty.
 - discountBaht must be a positive number (e.g. if receipt shows "- 186.30", return 186.3).
 - If the image is clearly not an order slip / receipt / invoice, set isReceipt to false.${hintBlock}`;
@@ -166,6 +168,8 @@ export async function parseSupplierSlipWithGemini(params: {
       data: {
         receiptNo: parsed.data.receiptNo,
         printedAt: parsed.data.printedAt,
+        customerName: parsed.data.customerName,
+        customerPhone: parsed.data.customerPhone,
         subtotalBaht: roundBaht(parsed.data.subtotalBaht),
         discountLabel: parsed.data.discountLabel,
         discountBaht: roundBaht(Math.abs(parsed.data.discountBaht)),
