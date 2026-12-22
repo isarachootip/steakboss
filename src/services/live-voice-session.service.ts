@@ -41,10 +41,12 @@ export async function createJessyLiveVoiceSession(params: {
     slug: p.slug,
     name: p.name,
     categoryName: p.categoryName,
-    priceBaht: p.priceBaht,
-    wholesalePriceBaht: p.wholesalePriceBaht,
-    bulkPriceBaht: p.bulkPriceBaht,
+    priceBaht: Math.round(p.priceBaht),
+    wholesalePriceBaht: Math.round(p.wholesalePriceBaht),
+    bulkPriceBaht: p.bulkPriceBaht !== null ? Math.round(p.bulkPriceBaht) : null,
     bulkMinQty: p.bulkMinQty,
+    activePromoPriceBaht:
+      p.activePromoPriceBaht !== null ? Math.round(p.activePromoPriceBaht) : null,
     packSize: p.packSize,
     weightGrams: p.weightGrams,
     availableStock: p.availableStock,
@@ -66,9 +68,9 @@ export async function createJessyLiveVoiceSession(params: {
   const systemInstruction = buildJessyLiveSystemInstruction({
     catalog,
     wholesaleMinPacks: settings.wholesaleMinPacks,
-    bkkShipBaht: settings.bkkShipBaht,
-    upcShipBaht: settings.upcShipBaht,
-    freeShipThreshold: settings.freeShipThreshold,
+    bkkShipBaht: Math.round(settings.bkkShipBaht),
+    upcShipBaht: Math.round(settings.upcShipBaht),
+    freeShipThreshold: Math.round(settings.freeShipThreshold),
     savedAddress,
     resumeContext: params.resumeContext,
   });

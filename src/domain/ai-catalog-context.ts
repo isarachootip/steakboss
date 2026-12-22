@@ -8,6 +8,7 @@ export interface AiCatalogProduct {
   wholesalePriceBaht: number;
   bulkPriceBaht?: number | null;
   bulkMinQty?: number;
+  activePromoPriceBaht?: number | null;
   availableStock?: number;
   tag?: string;
   isBundle?: boolean;
@@ -22,6 +23,7 @@ export interface AiCatalogSearchHit {
   wholesalePriceBaht: number;
   bulkPriceBaht: number | null;
   bulkMinQty: number;
+  activePromoPriceBaht: number | null;
   isPreorder: boolean;
 }
 
@@ -97,14 +99,24 @@ function selectBalancedItems<T extends AiCatalogProduct>(
   return picked;
 }
 
+function toWholeBaht(value: number): number {
+  return Math.max(0, Math.round(Number(value || 0)));
+}
+
 function formatCatalogLine(item: AiCatalogProduct): string {
   const weight = item.weightGrams && item.weightGrams > 0 ? ` ${item.weightGrams}g` : "";
+  const retail = toWholeBaht(item.priceBaht);
+  const wholesale = toWholeBaht(item.wholesalePriceBaht);
+  const promo =
+    item.activePromoPriceBaht != null && item.activePromoPriceBaht >= 0
+      ? ` โปรพิเศษ฿${toWholeBaht(item.activePromoPriceBaht)}`
+      : "";
   const bulk =
     item.bulkPriceBaht != null && item.bulkPriceBaht > 0 && (item.bulkMinQty ?? 0) > 0
-      ? ` โปร${item.bulkMinQty}ชิ้น฿${item.bulkPriceBaht}`
+      ? ` โปร${item.bulkMinQty}ชิ้น฿${toWholeBaht(item.bulkPriceBaht)}`
       : "";
   const preorder = item.availableStock === 0 ? " [พรีออเดอร์]" : "";
-  return `${item.id} | ${item.name}${weight} ปลีก฿${item.priceBaht}/ส่ง฿${item.wholesalePriceBaht}${bulk}${preorder}`;
+  return `${item.id} | ${item.name}${weight} ปลีก฿${retail}/ส่ง฿${wholesale}${promo}${bulk}${preorder}`;
 }
 
 export function formatCatalogForAiPrompt(
@@ -155,10 +167,15 @@ export function searchAiCatalog(
       name: item.name,
       categoryName: item.categoryName,
       weightGrams: item.weightGrams ?? null,
-      priceBaht: item.priceBaht,
-      wholesalePriceBaht: item.wholesalePriceBaht,
-      bulkPriceBaht: item.bulkPriceBaht ?? null,
+      priceBaht: toWholeBaht(item.priceBaht),
+      wholesalePriceBaht: toWholeBaht(item.wholesalePriceBaht),
+      bulkPriceBaht:
+        item.bulkPriceBaht != null ? toWholeBaht(item.bulkPriceBaht) : null,
       bulkMinQty: item.bulkMinQty ?? 0,
+      activePromoPriceBaht:
+        item.activePromoPriceBaht != null
+          ? toWholeBaht(item.activePromoPriceBaht)
+          : null,
       isPreorder: item.availableStock === 0,
     }));
 }

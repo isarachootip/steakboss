@@ -86,8 +86,34 @@ describe("AI catalog context domain helpers", () => {
 
     expect(formatted).toContain("[พรีออเดอร์]");
     expect(formatted).toContain("โปร10ชิ้น฿105");
+    expect(formatted).toContain("ปลีก฿144/ส่ง฿115");
+    expect(formatted).toContain("ปลีก฿78/ส่ง฿62");
+    expect(formatted).not.toContain("143.75");
+    expect(formatted).not.toContain("77.5");
     const readyLine = formatted.split("\n").find((l) => l.includes("p-ready")) ?? "";
     expect(readyLine).not.toContain("[พรีออเดอร์]");
+
+    const hits = searchAiCatalog(
+      [
+        {
+          id: "p-pre",
+          name: "สเต๊กหมูพอร์คชอป PREMIUM แถม เกรวี่",
+          categoryName: "หมู",
+          weightGrams: 320,
+          priceBaht: 143.75,
+          wholesalePriceBaht: 115.4,
+          bulkPriceBaht: 105.6,
+          bulkMinQty: 10,
+          activePromoPriceBaht: 99.4,
+          availableStock: 0,
+        },
+      ],
+      "พอร์คชอป"
+    );
+    expect(hits[0]?.priceBaht).toBe(144);
+    expect(hits[0]?.wholesalePriceBaht).toBe(115);
+    expect(hits[0]?.bulkPriceBaht).toBe(106);
+    expect(hits[0]?.activePromoPriceBaht).toBe(99);
   });
 
   it("finds pork chops via standard Thai, misspelled Thai, English, and ASR mishearing", () => {

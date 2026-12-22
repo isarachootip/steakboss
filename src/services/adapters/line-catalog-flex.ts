@@ -100,7 +100,7 @@ export function buildProductCarouselFlex(
         spacing: "xs",
         contents: [
           { type: "text", text: p.name.slice(0, 60), weight: "bold", size: "sm", wrap: true },
-          { type: "text", text: `ปลีก ฿${p.priceBaht} · ส่ง ฿${p.wholesalePriceBaht}`, size: "sm", color: "#c99e2e", weight: "bold" },
+          { type: "text", text: `ปลีก ฿${Math.round(p.priceBaht)} · ส่ง ฿${Math.round(p.wholesalePriceBaht)}`, size: "sm", color: "#c99e2e", weight: "bold" },
           {
             type: "text",
             text: isPreorder

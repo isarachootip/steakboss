@@ -141,8 +141,10 @@ export async function executeJessyLiveToolCall(params: {
       items: nextItems.map((i) => ({ productId: i.productId, name: nameMap.get(i.productId), quantity: i.quantity })),
       quote: quote
         ? {
-            pricingTier: quote.pricingTier, subtotalBaht: quote.subtotalBaht,
-            shippingBaht: quote.shippingBaht, totalBaht: quote.totalBaht,
+            pricingTier: quote.pricingTier,
+            subtotalBaht: Math.round(quote.subtotalBaht),
+            shippingBaht: quote.shippingBaht !== null ? Math.round(quote.shippingBaht) : null,
+            totalBaht: quote.totalBaht !== null ? Math.round(quote.totalBaht) : null,
             packsToWholesale: quote.packsToWholesale,
           }
         : null,
@@ -161,7 +163,13 @@ export async function executeJessyLiveToolCall(params: {
       deliveryMethod: nextState.deliveryMethod, customerName: nextState.customerName,
       customerPhone: nextState.customerPhone, addressText: nextState.addressText,
       postalCode: nextState.postalCode,
-      quote: quote ? { subtotalBaht: quote.subtotalBaht, shippingBaht: quote.shippingBaht, totalBaht: quote.totalBaht } : null,
+      quote: quote
+        ? {
+            subtotalBaht: Math.round(quote.subtotalBaht),
+            shippingBaht: quote.shippingBaht !== null ? Math.round(quote.shippingBaht) : null,
+            totalBaht: quote.totalBaht !== null ? Math.round(quote.totalBaht) : null,
+          }
+        : null,
       missingFields: getMissingLiveOrderFields(nextState),
     };
   }
@@ -174,7 +182,7 @@ export async function executeJessyLiveToolCall(params: {
     const existing = params.getCreatedOrder?.();
     if (existing) {
       return {
-        ok: true, orderNo: existing.orderNo, totalBaht: existing.totalBaht, status: existing.status,
+        ok: true, orderNo: existing.orderNo, totalBaht: Math.round(existing.totalBaht), status: existing.status,
         note: "สร้างออเดอร์นี้เรียบร้อยแล้ว แจ้งเลขคำสั่งซื้อและชวนลูกค้ากดปุ่มเปิด QR พร้อมเพย์ด้านบนได้เลย",
       };
     }
@@ -187,7 +195,7 @@ export async function executeJessyLiveToolCall(params: {
       if (!submitted.ok) return { ok: false, error: submitted.error };
       params.onOrderCreated(submitted.order);
       return {
-        ok: true, orderNo: submitted.order.orderNo, totalBaht: submitted.order.totalBaht,
+        ok: true, orderNo: submitted.order.orderNo, totalBaht: Math.round(submitted.order.totalBaht),
         status: submitted.order.status,
         note: "สร้างออเดอร์จริงและส่ง QR พร้อมเพย์ให้เรียบร้อยแล้ว แจ้งเลขคำสั่งซื้อและชวนลูกค้ากดปุ่มเปิด QR พร้อมเพย์ด้านบนได้เลย",
       };

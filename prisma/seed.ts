@@ -39,12 +39,72 @@ async function syncLegacyFractionalRetailPrices() {
   );
 }
 
+async function roundAllRemainingFractionalPrices() {
+  const products = await prisma.product.findMany({
+    select: {
+      id: true,
+      priceBaht: true,
+      wholesalePriceBaht: true,
+      bulkPriceBaht: true,
+      promotionPriceBaht: true,
+    },
+  });
+  const productUpdates = products.flatMap((p) => {
+    const nextPrice = Math.round(p.priceBaht);
+    const nextWholesale = Math.round(p.wholesalePriceBaht);
+    const nextBulk = p.bulkPriceBaht !== null ? Math.round(p.bulkPriceBaht) : null;
+    const nextPromo =
+      p.promotionPriceBaht !== null ? Math.round(p.promotionPriceBaht) : null;
+    if (
+      nextPrice === p.priceBaht &&
+      nextWholesale === p.wholesalePriceBaht &&
+      nextBulk === p.bulkPriceBaht &&
+      nextPromo === p.promotionPriceBaht
+    ) {
+      return [];
+    }
+    return [
+      prisma.product.update({
+        where: { id: p.id },
+        data: {
+          priceBaht: nextPrice,
+          wholesalePriceBaht: nextWholesale,
+          bulkPriceBaht: nextBulk,
+          promotionPriceBaht: nextPromo,
+        },
+      }),
+    ];
+  });
+
+  const promoItems = await prisma.promotionItem.findMany({
+    select: { id: true, promoPriceBaht: true },
+  });
+  const promoItemUpdates = promoItems.flatMap((item) => {
+    const rounded = Math.round(item.promoPriceBaht);
+    if (rounded === item.promoPriceBaht) return [];
+    return [
+      prisma.promotionItem.update({
+        where: { id: item.id },
+        data: { promoPriceBaht: rounded },
+      }),
+    ];
+  });
+
+  const allUpdates = [...productUpdates, ...promoItemUpdates];
+  if (allUpdates.length === 0) return;
+  await prisma.$transaction(allUpdates);
+  console.log(
+    `Rounded ${productUpdates.length} products and ${promoItemUpdates.length} promotion items to whole-baht integers.`
+  );
+}
+
 async function seedCatalogIfNeeded() {
   const existingProductCount = await prisma.product.count();
   const forceReseed = process.env.FORCE_RESEED_CATALOG === "true";
 
   if (existingProductCount > 0 && !forceReseed) {
     await syncLegacyFractionalRetailPrices();
+    await roundAllRemainingFractionalPrices();
     console.log(
       `Catalog already initialized (${existingProductCount} products) — skipping product master sync to preserve admin edits.`
     );

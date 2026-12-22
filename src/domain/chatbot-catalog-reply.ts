@@ -13,8 +13,10 @@ export interface ChatCatalogItem {
 
 function formatProductLine(p: ChatCatalogItem): string {
   const wholesaleText =
-    p.wholesalePriceBaht > 0 ? ` (ส่ง ${formatBaht(p.wholesalePriceBaht)})` : "";
-  return `• ${p.name} ${p.weightGrams}g ปลีก ${formatBaht(p.priceBaht)}${wholesaleText}`;
+    p.wholesalePriceBaht > 0
+      ? ` (ส่ง ${formatBaht(Math.round(p.wholesalePriceBaht))})`
+      : "";
+  return `• ${p.name} ${p.weightGrams}g ปลีก ${formatBaht(Math.round(p.priceBaht))}${wholesaleText}`;
 }
 
 function matchCategoryFilter(text: string): string | null {

@@ -44,6 +44,7 @@ export const liveCatalogItemSchema = z.object({
   wholesalePriceBaht: z.number(),
   bulkPriceBaht: z.number().nullable().optional(),
   bulkMinQty: z.number().int().optional(),
+  activePromoPriceBaht: z.number().nullable().optional(),
   packSize: z.number().int().optional(),
   weightGrams: z.number(),
   availableStock: z.number().int().min(0).optional(),
