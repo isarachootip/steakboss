@@ -568,3 +568,21 @@ model OperatingExpense {
   @@index([expenseDate])
   @@index([category, expenseDate])
 }
+
+model OperatingIncome {
+  id            String   @id @default(cuid())
+  incomeDate    DateTime
+  category      String   // OFFLINE_SALE | WHOLESALE | SHIPPING_EXTRA | REFUND_IN | OTHER
+  title         String
+  payerName     String   @default("")
+  amountBaht    Float
+  referenceNo   String   @default("")
+  note          String   @default("")
+  createdById   String
+  createdByName String   @default("")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([incomeDate])
+  @@index([category, incomeDate])
+}

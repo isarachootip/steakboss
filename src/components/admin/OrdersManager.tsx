@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Upload, Clock } from "lucide-react";
+import { Upload, Clock, Trash2 } from "lucide-react";
 import { ORDER_STATUSES, ORDER_STATUS_LABELS } from "@/domain/order";
+import { BulkTrackingForm } from "./BulkTrackingForm";
+import { ClearOrdersModal } from "./ClearOrdersModal";
 import { OrderDetailCard, type AdminOrderRow } from "./OrderDetailCard";
 
 export function OrdersManager({ userRole }: { userRole: string }) {
@@ -13,7 +15,7 @@ export function OrdersManager({ userRole }: { userRole: string }) {
     return new URLSearchParams(window.location.search).get("q") || "";
   });
   const [bulkOpen, setBulkOpen] = useState(false);
-  const [bulkCsv, setBulkCsv] = useState("");
+  const [clearOpen, setClearOpen] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
   const loadOrders = useCallback(async () => {
@@ -66,43 +68,6 @@ export function OrdersManager({ userRole }: { userRole: string }) {
     }
   }
 
-  async function runBulkTracking(e: React.FormEvent) {
-    e.preventDefault();
-    const rows = bulkCsv
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const [orderNo, carrier, trackingNo] = line.split(",").map((s) => s.trim());
-        return {
-          orderNo: orderNo || "",
-          carrier: carrier || "รถเย็น",
-          trackingNo: trackingNo || "",
-        };
-      })
-      .filter((r) => r.orderNo && r.trackingNo);
-
-    if (rows.length === 0) return;
-    const res = await fetch("/api/admin/orders/bulk-tracking", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rows }),
-    });
-    const data = (await res.json()) as {
-      updated?: number;
-      failed?: number;
-      error?: string;
-    };
-    setMsg(
-      res.ok
-        ? `อัปเดตเลขพัสดุสำเร็จ ${data.updated} รายการ (ผิดพลาด ${data.failed})`
-        : data.error || "นำเข้าไม่สำเร็จ"
-    );
-    setBulkOpen(false);
-    setBulkCsv("");
-    await loadOrders();
-  }
-
   async function cancelExpired() {
     const res = await fetch("/api/cron/cancel-expired", { method: "POST" });
     const data = (await res.json()) as { cancelledCount?: number };
@@ -130,6 +95,15 @@ export function OrdersManager({ userRole }: { userRole: string }) {
               <Clock className="w-4 h-4" /> ล้างออเดอร์ค้างโอน 24 ชม.
             </button>
           )}
+          {userRole === "OWNER" && (
+            <button
+              type="button"
+              onClick={() => setClearOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/50 bg-red-950/30 px-3.5 py-2 text-xs font-bold text-red-300 hover:bg-red-900/40"
+            >
+              <Trash2 className="w-4 h-4" /> ล้างออเดอร์เก่าทั้งหมด
+            </button>
+          )}
         </div>
       </div>
 
@@ -140,21 +114,13 @@ export function OrdersManager({ userRole }: { userRole: string }) {
       )}
 
       {bulkOpen && (
-        <form onSubmit={runBulkTracking} className="sb-panel space-y-3">
-          <p className="font-display font-bold text-sm">
-            นำเข้าเลขพัสดุหลายรายการ (รูปแบบ: เลขออเดอร์,ขนส่ง,เลขพัสดุ ต่อ 1 บรรทัด)
-          </p>
-          <textarea
-            rows={4}
-            value={bulkCsv}
-            onChange={(e) => setBulkCsv(e.target.value)}
-            placeholder="SB261121-AB12,Inter Express,IE123456789"
-            className="sb-input font-mono text-xs"
-          />
-          <button type="submit" className="sb-btn text-sm">
-            อัปเดตและส่งแจ้งเตือนลูกค้า
-          </button>
-        </form>
+        <BulkTrackingForm
+          onDone={async (message) => {
+            setMsg(message);
+            setBulkOpen(false);
+            await loadOrders();
+          }}
+        />
       )}
 
       <div className="flex flex-wrap gap-3">
@@ -195,6 +161,16 @@ export function OrdersManager({ userRole }: { userRole: string }) {
           ))
         )}
       </div>
+      {clearOpen && (
+        <ClearOrdersModal
+          onClose={() => setClearOpen(false)}
+          onCleared={async (res) => {
+            setClearOpen(false);
+            setMsg(`ล้างออเดอร์เก่าแล้ว ${res.deletedOrders} รายการ (สลิป ${res.deletedPayments}, คงลูกค้า ${res.preservedCustomers} คน)`);
+            await loadOrders();
+          }}
+        />
+      )}
     </div>
   );
 }

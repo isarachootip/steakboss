@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { formatBaht } from "@/lib/format";
 import { AiUsageReportPanel } from "./AiUsageReportPanel";
-import { ExpenseReportPanel } from "./ExpenseReportPanel";
+import { CashflowReportPanel } from "./CashflowReportPanel";
 
 interface ReportPayload {
   summary: {
@@ -57,16 +57,16 @@ export function ReportsDashboard() {
           <h1 className="font-display font-extrabold text-3xl">
             {activeTab === "ai-tokens"
               ? "รายงานการใช้ AI Token"
-              : activeTab === "expenses"
-                ? "บัญชีค่าใช้จ่าย & ค่าขนส่ง/ค่ากล่อง"
-                : "รายงานยอดขาย กำไร & กระทบยอด"}
-          </h1>
-          <p className="text-sm text-sb-mute">
-            {activeTab === "ai-tokens"
-              ? "ติดตามปริมาณ Token และค่าใช้จ่ายประมาณการรายครั้งและรายวัน (เฉพาะเจ้าของร้าน)"
-              : activeTab === "expenses"
-                ? "บันทึกค่าใช้จ่ายนอก PO และรวมรายงานค่าขนส่ง/ค่ากล่องจากทุกใบสั่งซื้อ"
-                : "วิเคราะห์ยอดขายตามช่องทาง ต้นทุน COGS และการกระทบยอด PromptPay / COD"}
+                : activeTab === "expenses"
+                  ? "บัญชีรายรับ–รายจ่าย & ค่าขนส่ง/กล่อง"
+                  : "รายงานยอดขาย กำไร & กระทบยอด"}
+            </h1>
+            <p className="text-sm text-sb-mute">
+              {activeTab === "ai-tokens"
+                ? "ติดตามปริมาณ Token และค่าใช้จ่ายประมาณการรายครั้งและรายวัน (เฉพาะเจ้าของร้าน)"
+                : activeTab === "expenses"
+                  ? "รวมรายรับจากออเดอร์/Quick PO/รายรับอื่นๆ และรายจ่ายค่าขนส่ง ค่ากล่อง หรือบันทึกเอง"
+                  : "วิเคราะห์ยอดขายตามช่องทาง ต้นทุน COGS และการกระทบยอด PromptPay / COD"}
           </p>
         </div>
         {activeTab === "sales" && (
@@ -94,7 +94,7 @@ export function ReportsDashboard() {
         {(
           [
             { key: "sales", label: "ยอดขาย & กำไร", show: true },
-            { key: "expenses", label: "ค่าใช้จ่าย & ค่าขนส่ง/กล่อง", show: true },
+            { key: "expenses", label: "บัญชีรายรับ–รายจ่าย", show: true },
             { key: "ai-tokens", label: "รายงาน AI Token", show: canViewAiUsage },
           ] as const
         )
@@ -114,7 +114,7 @@ export function ReportsDashboard() {
       </div>
 
       {activeTab === "expenses" ? (
-        <ExpenseReportPanel />
+        <CashflowReportPanel />
       ) : activeTab === "ai-tokens" && canViewAiUsage ? (
         <AiUsageReportPanel />
       ) : !report ? (
