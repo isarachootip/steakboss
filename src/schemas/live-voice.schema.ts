@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { liveVoiceKmItemSchema } from "./voice-km.schema";
 
 export const liveVoiceItemOpSchema = z.object({
   action: z.enum(["ADD", "SET", "REMOVE"]),
@@ -51,6 +52,10 @@ export const liveCatalogItemSchema = z.object({
   tag: z.string().optional(),
   isBundle: z.boolean().optional(),
   platedImgUrl: z.string(),
+  voiceName: z.string().optional(),
+  voiceAliases: z.array(z.string()).optional(),
+  voiceNote: z.string().optional(),
+  voicePinned: z.boolean().optional(),
 });
 export type LiveCatalogItem = z.infer<typeof liveCatalogItemSchema>;
 
@@ -82,6 +87,7 @@ export const liveVoiceSessionResponseSchema = z.object({
   upcShipBaht: z.number(),
   freeShipThreshold: z.number(),
   catalog: z.array(liveCatalogItemSchema),
+  kmEntries: z.array(liveVoiceKmItemSchema).optional(),
   systemInstruction: z.string().min(1),
   usageSessionId: z.string().min(1).optional(),
   usageReportToken: z.string().min(1).optional(),

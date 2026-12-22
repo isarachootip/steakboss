@@ -12,11 +12,17 @@ export interface AiCatalogProduct {
   availableStock?: number;
   tag?: string;
   isBundle?: boolean;
+  voiceName?: string;
+  voiceAliases?: string[];
+  voiceNote?: string;
+  voicePinned?: boolean;
 }
 
 export interface AiCatalogSearchHit {
   productId: string;
   name: string;
+  voiceName?: string;
+  voiceNote?: string;
   categoryName: string;
   weightGrams: number | null;
   priceBaht: number;
@@ -107,16 +113,14 @@ function formatCatalogLine(item: AiCatalogProduct): string {
   const weight = item.weightGrams && item.weightGrams > 0 ? ` ${item.weightGrams}g` : "";
   const retail = toWholeBaht(item.priceBaht);
   const wholesale = toWholeBaht(item.wholesalePriceBaht);
-  const promo =
-    item.activePromoPriceBaht != null && item.activePromoPriceBaht >= 0
-      ? ` โปรพิเศษ฿${toWholeBaht(item.activePromoPriceBaht)}`
-      : "";
-  const bulk =
-    item.bulkPriceBaht != null && item.bulkPriceBaht > 0 && (item.bulkMinQty ?? 0) > 0
-      ? ` โปร${item.bulkMinQty}ชิ้น฿${toWholeBaht(item.bulkPriceBaht)}`
-      : "";
+  const promo = item.activePromoPriceBaht != null && item.activePromoPriceBaht >= 0
+    ? ` โปรพิเศษ฿${toWholeBaht(item.activePromoPriceBaht)}` : "";
+  const bulk = item.bulkPriceBaht != null && item.bulkPriceBaht > 0 && (item.bulkMinQty ?? 0) > 0
+    ? ` โปร${item.bulkMinQty}ชิ้น฿${toWholeBaht(item.bulkPriceBaht)}` : "";
   const preorder = item.availableStock === 0 ? " [พรีออเดอร์]" : "";
-  return `${item.id} | ${item.name}${weight} ปลีก฿${retail}/ส่ง฿${wholesale}${promo}${bulk}${preorder}`;
+  const label = item.voiceName?.trim() || item.name;
+  const note = item.voiceNote?.trim() ? ` (${item.voiceNote.trim().slice(0, 48)})` : "";
+  return `${item.id} | ${label}${weight} ปลีก฿${retail}/ส่ง฿${wholesale}${promo}${bulk}${note}${preorder}`;
 }
 
 export function formatCatalogForAiPrompt(
@@ -146,7 +150,8 @@ export function searchAiCatalog(
 
   const scored: Array<{ item: AiCatalogProduct; score: number }> = [];
   for (const item of catalog) {
-    const haystack = normalizeAiCatalogQuery(`${item.name} ${item.categoryName}`);
+    const aliasText = item.voiceAliases?.join(" ") ?? "";
+    const haystack = normalizeAiCatalogQuery(`${item.name} ${item.voiceName ?? ""} ${aliasText} ${item.voiceNote ?? ""} ${item.categoryName}`);
     const catNorm = normalizeAiCatalogQuery(item.categoryName);
     let score = 0;
 
@@ -165,34 +170,25 @@ export function searchAiCatalog(
     .map(({ item }) => ({
       productId: item.id,
       name: item.name,
+      ...(item.voiceName?.trim() ? { voiceName: item.voiceName.trim() } : {}),
+      ...(item.voiceNote?.trim() ? { voiceNote: item.voiceNote.trim() } : {}),
       categoryName: item.categoryName,
       weightGrams: item.weightGrams ?? null,
       priceBaht: toWholeBaht(item.priceBaht),
       wholesalePriceBaht: toWholeBaht(item.wholesalePriceBaht),
-      bulkPriceBaht:
-        item.bulkPriceBaht != null ? toWholeBaht(item.bulkPriceBaht) : null,
+      bulkPriceBaht: item.bulkPriceBaht != null ? toWholeBaht(item.bulkPriceBaht) : null,
       bulkMinQty: item.bulkMinQty ?? 0,
-      activePromoPriceBaht:
-        item.activePromoPriceBaht != null
-          ? toWholeBaht(item.activePromoPriceBaht)
-          : null,
+      activePromoPriceBaht: item.activePromoPriceBaht != null ? toWholeBaht(item.activePromoPriceBaht) : null,
       isPreorder: item.availableStock === 0,
     }));
 }
 
-export function pickPopularCatalogSamples<T extends AiCatalogProduct>(
-  catalog: T[],
-  limit = 4
-): T[] {
+export function pickPopularCatalogSamples<T extends AiCatalogProduct>(catalog: T[], limit = 4): T[] {
   const featured = catalog.filter((p) => Boolean(p.tag?.trim()) || Boolean(p.isBundle));
-  const pool = featured.length >= limit ? featured : catalog;
-  return selectBalancedItems(pool, limit);
+  return selectBalancedItems(featured.length >= limit ? featured : catalog, limit);
 }
 
-export function buildSttCatalogHints(
-  catalog: AiCatalogProduct[],
-  maxHints = 40
-): string[] {
+export function buildSttCatalogHints(catalog: AiCatalogProduct[], maxHints = 40): string[] {
   const balanced = selectBalancedItems(catalog, maxHints);
   return Array.from(new Set(balanced.map((p) => p.name.trim()).filter(Boolean))).slice(0, maxHints);
 }

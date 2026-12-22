@@ -4,6 +4,7 @@ import {
   JESSY_LIVE_MAX_DURATION_SEC,
   JESSY_LIVE_SILENCE_TIMEOUT_SEC,
 } from "@/domain/jessy-live-config";
+import { applyVoiceMaskToCatalog } from "@/domain/voice-menu-mask";
 import type {
   LiveSavedAddress,
   LiveTalkMode,
@@ -13,6 +14,8 @@ import { createJessyLiveEphemeralToken } from "./adapters/gemini-live-token.adap
 import { createLiveVoiceUsageSession } from "./ai-usage-recorder.service";
 import { listCatalogProducts } from "./product.service";
 import { getStoreSettings } from "./settings.service";
+import { listActiveVoiceKmForLive } from "./voice-km.service";
+import { listVoiceMasksMap } from "./voice-menu-mask.service";
 
 export async function createJessyLiveVoiceSession(params: {
   channel: "LINE" | "WEB";
@@ -23,7 +26,7 @@ export async function createJessyLiveVoiceSession(params: {
   resumeContext?: string;
   sessionResumptionHandle?: string;
 }): Promise<LiveVoiceSessionResponse> {
-  const [products, settings, user] = await Promise.all([
+  const [products, settings, user, masksMap, kmEntries] = await Promise.all([
     listCatalogProducts(),
     getStoreSettings(),
     params.userId
@@ -37,9 +40,11 @@ export async function createJessyLiveVoiceSession(params: {
           },
         })
       : Promise.resolve(null),
+    listVoiceMasksMap().catch(() => new Map()),
+    listActiveVoiceKmForLive().catch(() => []),
   ]);
 
-  const catalog = products.map((p) => ({
+  const rawCatalog = products.map((p) => ({
     id: p.id,
     slug: p.slug,
     name: p.name,
@@ -57,6 +62,7 @@ export async function createJessyLiveVoiceSession(params: {
     isBundle: p.isBundle,
     platedImgUrl: p.platedImgUrl,
   }));
+  const catalog = applyVoiceMaskToCatalog(rawCatalog, masksMap);
 
   const addr = user?.addresses[0];
   const savedAddress: LiveSavedAddress | null = addr
@@ -118,6 +124,7 @@ export async function createJessyLiveVoiceSession(params: {
     upcShipBaht: settings.upcShipBaht,
     freeShipThreshold: settings.freeShipThreshold,
     catalog,
+    kmEntries,
     systemInstruction,
     ...(usageMeta ?? {}),
   };

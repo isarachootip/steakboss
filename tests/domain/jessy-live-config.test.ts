@@ -84,11 +84,12 @@ describe("Jessy Gemini Live Voice domain config & order reducer", () => {
     expect(prompt).toContain("submit_confirmed_order");
   });
 
-  it("exposes the 4 required Gemini Live function declarations including search_catalog", () => {
+  it("exposes the 5 required Gemini Live function declarations including search_catalog and search_voice_km", () => {
     const tools = buildJessyLiveToolDeclarations();
     const names = tools.map((t) => t.name);
     expect(names).toEqual([
       "search_catalog",
+      "search_voice_km",
       "update_cart_items",
       "set_delivery_details",
       "submit_confirmed_order",

@@ -83,6 +83,7 @@ model Product {
   purchaseOrderItems PurchaseOrderItem[]
   goodsReceiptItems  GoodsReceiptItem[]
   promotionItems     PromotionItem[]
+  voiceMask          VoiceMenuMask?
 }
 
 model BundleItem {
@@ -585,4 +586,33 @@ model OperatingIncome {
 
   @@index([incomeDate])
   @@index([category, incomeDate])
+}
+
+model VoiceMenuMask {
+  id          String   @id @default(cuid())
+  productId   String   @unique
+  voiceName   String   @default("")
+  aliasesJson String   @default("[]")
+  voiceNote   String   @default("")
+  isVisible   Boolean  @default(true)
+  isPinned    Boolean  @default(false)
+  sortOrder   Int      @default(0)
+  updatedAt   DateTime @updatedAt
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([isVisible, isPinned, sortOrder])
+}
+
+model VoiceKmEntry {
+  id           String   @id @default(cuid())
+  category     String   @default("GENERAL") // COOKING | STORAGE | DELIVERY | PAYMENT | PROMO | GENERAL
+  question     String
+  keywordsJson String   @default("[]")
+  spokenAnswer String
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([isActive, category, sortOrder])
 }

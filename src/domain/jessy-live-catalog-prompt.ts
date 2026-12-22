@@ -37,13 +37,19 @@ function pickBalancedHighlights(
   catalog: AiCatalogProduct[],
   maxItems: number
 ): AiCatalogProduct[] {
-  const prioritized = [...catalog].sort((a, b) => {
-    const score = (p: AiCatalogProduct) =>
-      (p.activePromoPriceBaht != null ? 3 : 0) +
-      (p.tag?.trim() ? 2 : 0) +
-      (p.isBundle ? 1 : 0);
-    return score(b) - score(a);
-  });
+  const pinned = catalog.filter((p) => Boolean(p.voicePinned)).slice(0, maxItems);
+  const pinnedIds = new Set(pinned.map((p) => p.id));
+  if (pinned.length >= maxItems) return pinned;
+
+  const prioritized = catalog
+    .filter((p) => !pinnedIds.has(p.id))
+    .sort((a, b) => {
+      const score = (p: AiCatalogProduct) =>
+        (p.activePromoPriceBaht != null ? 3 : 0) +
+        (p.tag?.trim() ? 2 : 0) +
+        (p.isBundle ? 1 : 0);
+      return score(b) - score(a);
+    });
 
   const byCategory = new Map<string, AiCatalogProduct[]>();
   for (const item of prioritized) {
@@ -54,7 +60,7 @@ function pickBalancedHighlights(
   }
 
   const buckets = Array.from(byCategory.values());
-  const picked: AiCatalogProduct[] = [];
+  const picked: AiCatalogProduct[] = [...pinned];
   let round = 0;
   while (picked.length < maxItems) {
     let added = false;

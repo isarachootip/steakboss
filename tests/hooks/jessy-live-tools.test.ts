@@ -24,11 +24,24 @@ const SAMPLE_SESSION_META = {
       id: "p-pork",
       slug: "pork-chop",
       name: "พอร์คชอป",
+      voiceName: "พอร์คชอปพรีเมียม",
+      voiceAliases: ["หมูติดกระดูก"],
+      voiceNote: "เนื้อนุ่ม แถมเกรวี่",
       categoryName: "หมู",
       priceBaht: 120,
       wholesalePriceBaht: 95,
       weightGrams: 180,
       platedImgUrl: "/images/pork.jpg",
+    },
+  ],
+  kmEntries: [
+    {
+      id: "km-1",
+      category: "STORAGE",
+      question: "เก็บช่องฟรีซได้นานแค่ไหน",
+      keywords: ["ช่องฟรีซ", "เก็บ", "กี่เดือน"],
+      spokenAnswer: "เก็บในช่องฟรีซ -18 องศาได้นาน 6 เดือนถึง 1 ปีค่ะ",
+      source: "KM",
     },
   ],
   systemInstruction: "test",
@@ -135,5 +148,19 @@ describe("executeJessyLiveToolCall (submit_confirmed_order lifecycle)", () => {
     expect(alreadyCreatedRes.ok).toBe(true);
     expect(alreadyCreatedRes.orderNo).toBe("SB261212-DONE");
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("answers store FAQ queries via search_voice_km tool from sessionMeta.kmEntries", async () => {
+    const res = await executeJessyLiveToolCall({
+      call: { id: "c5", name: "search_voice_km", args: { query: "เก็บช่องฟรีซได้กี่เดือน" } },
+      sessionMeta: SAMPLE_SESSION_META,
+      currentState: READY_ORDER_STATE,
+      onStateChange: vi.fn(),
+      onOrderCreated: vi.fn(),
+    });
+    expect(res.ok).toBe(true);
+    expect(res.totalMatches).toBe(1);
+    const matches = res.matches as Array<{ spokenAnswer: string }>;
+    expect(matches[0]?.spokenAnswer).toContain("6 เดือนถึง 1 ปี");
   });
 });

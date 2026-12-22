@@ -117,6 +117,22 @@ export function buildJessyLiveToolDeclarations(): FunctionDeclaration[] {
       },
     },
     {
+      name: "search_voice_km",
+      description:
+        "ค้นหาคำตอบมาตรฐานของร้านสำหรับคำถามทั่วไป วิธีปรุง/หม้อทอดไร้น้ำมัน การเก็บรักษาช่องฟรีซ การจัดส่งรถเย็น การชำระเงิน และโปรโมชัน ใช้เรียกเมื่อลูกค้าถามข้อสงสัยเกี่ยวกับร้านหรือวิธีทำ แล้วตอบสั้น 1–2 ประโยคตามผลที่ได้",
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          query: { type: Type.STRING },
+          category: {
+            type: Type.STRING,
+            enum: ["COOKING", "STORAGE", "DELIVERY", "PAYMENT", "PROMO", "GENERAL"],
+          },
+        },
+        required: ["query"],
+      },
+    },
+    {
       name: "update_cart_items",
       description:
         "เพิ่ม แก้ไขจำนวน หรือลบรายการสเต๊กในตะกร้าของลูกค้า ใช้ productId จาก Catalog เท่านั้น แล้วระบบจะคำนวณราคาจริงและยอดรวมกลับมาให้",
