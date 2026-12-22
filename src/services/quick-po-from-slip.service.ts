@@ -1,7 +1,5 @@
-import crypto from "node:crypto";
 import { db } from "@/lib/db";
 import { multiplyBaht, roundBaht } from "@/domain/money";
-import { resolveVatRate } from "@/domain/quick-po";
 import {
   matchParsedSlipToCatalogProducts,
   type QuickPoSlipCatalogMatchResult,
@@ -12,6 +10,7 @@ import {
   parseSupplierSlipWithGemini,
   type ReceiptOcrStatus,
 } from "./adapters/gemini-receipt.adapter";
+import { receivePurchaseOrderInTx } from "./goods-receipt.service";
 import { generateNextPoNo, resolveValidatedPoProducts } from "./purchase-order-helpers";
 import {
   mapPurchaseOrderDetail,
@@ -35,10 +34,6 @@ function decodeBase64Image(dataUrl: string): Buffer {
   return Buffer.from(raw.trim(), "base64");
 }
 
-function generatePortalToken(): string {
-  return crypto.randomBytes(24).toString("base64url");
-}
-
 export async function parseSlipForNewQuickPo(
   imageBase64: string
 ): Promise<ParseSlipForNewQuickPoResponseDto> {
@@ -54,7 +49,7 @@ export async function parseSlipForNewQuickPo(
   const ocr = await parseSupplierSlipWithGemini({
     imageBase64,
     poItemNames: products.map((p) => p.name),
-    usageCtx: { channel: "ADMIN", referenceLabel: "NEW_QUICK_PO_SLIP" },
+    usageCtx: { channel: "ADMIN", referenceLabel: "NEW_STOCK_PO_SLIP" },
   });
 
   const matchResult = ocr.data
@@ -83,7 +78,6 @@ export async function createQuickPoFromSlip(
       : new Map<string, { id: string; sku: string; name: string }>();
 
     const poNo = await generateNextPoNo(tx);
-    const vatRate = resolveVatRate(input.customerType);
 
     const preparedItems = input.items.map((item) => {
       const prod = item.productId ? productMap.get(item.productId) : undefined;
@@ -99,8 +93,8 @@ export async function createQuickPoFromSlip(
         receivedQty: 0,
         unitCostBaht,
         lineTotalBaht,
-        sellUnitPriceBaht: unitCostBaht,
-        sellLineTotalBaht: lineTotalBaht,
+        sellUnitPriceBaht: 0,
+        sellLineTotalBaht: 0,
       };
     });
 
@@ -117,13 +111,12 @@ export async function createQuickPoFromSlip(
     const created = await tx.purchaseOrder.create({
       data: {
         poNo,
-        poMode: "QUICK_QUOTE",
+        poMode: "STANDARD",
         supplierName: input.supplierName,
-        status: "PRICE_SUBMITTED",
+        status: "OPEN",
         expectedDate: input.expectedDate,
         note: input.note,
         totalCostBaht,
-        supplierPricingToken: generatePortalToken(),
         supplierShippingBaht: input.supplierShippingBaht,
         supplierDiscountBaht: input.supplierDiscountBaht,
         supplierReceiptNo: input.supplierReceiptNo,
@@ -131,19 +124,36 @@ export async function createQuickPoFromSlip(
         supplierSubmittedByUserId: actor.userId,
         supplierSubmittedByName: actor.name,
         supplierSubmittedAt: new Date(),
-        customerName: input.customerName,
-        customerPhone: input.customerPhone,
-        customerType: input.customerType,
-        taxCompanyName: input.customerType === "CORPORATE" ? input.taxCompanyName : "",
-        taxId: input.customerType === "CORPORATE" ? input.taxId : "",
-        taxAddress: input.customerType === "CORPORATE" ? input.taxAddress : "",
-        vatRate,
+        customerName: "",
+        customerPhone: "",
+        customerType: "INDIVIDUAL",
+        taxCompanyName: "",
+        taxId: "",
+        taxAddress: "",
+        vatRate: 0,
         customerPaymentStatus: "NONE",
         createdById: actor.userId,
         items: { create: preparedItems },
       },
       include: PO_DETAIL_INCLUDE,
     });
+
+    if (input.receiveImmediately) {
+      const grn = await receivePurchaseOrderInTx(tx, {
+        purchaseOrderId: created.id,
+        input: {
+          deliveryNoteNo: input.supplierReceiptNo,
+          note: "รับสินค้าเข้าสต็อกทันทีจากใบ Order",
+          items: created.items.map((item) => ({
+            purchaseOrderItemId: item.id,
+            receivedQty: item.orderedQty,
+          })),
+        },
+        actorId: actor.userId,
+        includeCost: true,
+      });
+      return grn.detail;
+    }
 
     return mapPurchaseOrderDetail(created, true);
   });

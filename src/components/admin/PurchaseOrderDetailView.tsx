@@ -40,6 +40,7 @@ export function PurchaseOrderDetailView({
   const canEdit =
     canManage &&
     order.poMode !== "QUICK_QUOTE" &&
+    !order.items.some((i) => !i.productId) &&
     canEditPurchaseOrder(order.status, order.receiptCount);
   const canCancel =
     canManage &&

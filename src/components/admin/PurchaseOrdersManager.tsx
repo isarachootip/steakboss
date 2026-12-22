@@ -93,7 +93,7 @@ export function PurchaseOrdersManager({
         {canManage && (
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setShowSlipQuickPo(true)} className="sb-btn text-sm">
-              <FileUp className="w-4 h-4" /> นำเข้าใบ Order ➔ Quick PO
+              <FileUp className="w-4 h-4" /> นำเข้าใบ Order ➔ เปิด PO เข้าสต็อก
             </button>
             <Link href="/admin/purchase-orders/quick" className="sb-btn-dark text-sm">
               <Zap className="w-4 h-4" /> เปิด Quick PO (ขอราคา SteakBoss)

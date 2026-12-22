@@ -112,6 +112,23 @@ export function computeNewQuickPoSlipTotals(
   };
 }
 
+export function appendSlipReferenceToNote(
+  currentNote: string,
+  parsedCustomerName?: string | null,
+  parsedCustomerPhone?: string | null
+): string {
+  const cleanName = parsedCustomerName?.trim() ?? "";
+  const cleanPhone = parsedCustomerPhone?.trim() ?? "";
+  if (!cleanName && !cleanPhone) return currentNote;
+  const refBody = [cleanName, cleanPhone ? `(${cleanPhone})` : ""]
+    .filter(Boolean)
+    .join(" ");
+  const refLine = `อ้างอิงชื่อบนบิล: ${refBody}`;
+  if (currentNote.includes(refLine)) return currentNote;
+  const base = currentNote.trim();
+  return base ? `${base}\n${refLine}` : refLine;
+}
+
 export function buildCreateQuickPoFromSlipItems(
   rows: ReadonlyArray<EditableNewQuickPoSlipRow>
 ) {

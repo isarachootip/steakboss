@@ -12,7 +12,7 @@ export async function POST(req: Request) {
     const parsed = createQuickPoFromSlipSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message ?? "ข้อมูลการสร้าง Quick PO ไม่ถูกต้อง" },
+        { error: parsed.error.issues[0]?.message ?? "ข้อมูลการเปิด PO เข้าสต็อกไม่ถูกต้อง" },
         { status: 400 }
       );
     }
@@ -24,7 +24,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ purchaseOrder }, { status: 201 });
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : "สร้าง Quick PO จากใบ Order ไม่สำเร็จ";
+      err instanceof Error ? err.message : "เปิด PO เข้าสต็อกจากใบ Order ไม่สำเร็จ";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }

@@ -111,7 +111,7 @@ export function QuickPoWorkspace({
           </p>
         </div>
         <button type="button" onClick={() => setShowSlipImport(true)} className="sb-btn text-xs sm:text-sm">
-          <FileUp className="w-4 h-4" /> นำเข้าจากรูปใบ Order (AI อ่านบิล)
+          <FileUp className="w-4 h-4" /> นำเข้าใบ Order ➔ เปิด PO เข้าสต็อก (AI)
         </button>
       </div>
 

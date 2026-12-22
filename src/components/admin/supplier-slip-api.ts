@@ -95,7 +95,7 @@ export async function requestCreateQuickPoFromSlip(
       error?: string;
     };
     if (!res.ok || !data.purchaseOrder) {
-      return { ok: false, error: data.error || "สร้าง Quick PO จากใบ Order ไม่สำเร็จ" };
+      return { ok: false, error: data.error || "เปิด PO เข้าสต็อกจากใบ Order ไม่สำเร็จ" };
     }
     return { ok: true, purchaseOrder: data.purchaseOrder };
   } catch {

@@ -63,10 +63,40 @@ export function PurchaseOrderDocumentCard({
         </div>
       </div>
 
-      {order.note && (
-        <p className="text-xs text-sb-mute whitespace-pre-line bg-sb-bgDeep rounded-lg p-3 border border-sb-line">
-          หมายเหตุ: {order.note}
-        </p>
+      {(order.note || (includeCost && order.supplierSlipUrl)) && (
+        <div className="flex flex-wrap items-start gap-3 bg-sb-bgDeep rounded-lg p-3 border border-sb-line">
+          {includeCost && order.supplierSlipUrl && (
+            <a
+              href={order.supplierSlipUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="no-print shrink-0 block rounded-lg overflow-hidden border border-sb-line bg-black hover:border-sb-pink/60 transition"
+              title="เปิดดูรูปใบ Order / บิลโรงงาน"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={order.supplierSlipUrl}
+                alt="รูปใบ Order โรงงาน"
+                className="w-20 h-20 object-cover"
+              />
+            </a>
+          )}
+          <div className="flex-1 min-w-[200px] space-y-1 text-xs">
+            {order.note && (
+              <p className="text-sb-mute whitespace-pre-line">หมายเหตุ: {order.note}</p>
+            )}
+            {includeCost && order.supplierSlipUrl && (
+              <a
+                href={order.supplierSlipUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="no-print inline-block text-cyan-300 hover:underline font-semibold"
+              >
+                เปิดดูรูปใบ Order / บิลโรงงานต้นฉบับ ↗
+              </a>
+            )}
+          </div>
+        </div>
       )}
 
       <div className="overflow-x-auto">

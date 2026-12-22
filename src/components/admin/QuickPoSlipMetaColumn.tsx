@@ -1,39 +1,29 @@
 "use client";
 
-import type { CustomerType } from "@/domain/quick-po";
-
 export function QuickPoSlipMetaColumn({
   slipUrl,
-  customerName,
-  customerPhone,
+  supplierName,
   receiptNo,
   expectedDate,
-  customerType,
-  taxCompanyName,
   note,
-  onChangeCustomerName,
-  onChangeCustomerPhone,
+  receiveImmediately,
+  onChangeSupplierName,
   onChangeReceiptNo,
   onChangeExpectedDate,
-  onChangeCustomerType,
-  onChangeTaxCompanyName,
   onChangeNote,
+  onChangeReceiveImmediately,
 }: {
   slipUrl: string | null;
-  customerName: string;
-  customerPhone: string;
+  supplierName: string;
   receiptNo: string;
   expectedDate: string;
-  customerType: CustomerType;
-  taxCompanyName: string;
   note: string;
-  onChangeCustomerName: (v: string) => void;
-  onChangeCustomerPhone: (v: string) => void;
+  receiveImmediately: boolean;
+  onChangeSupplierName: (v: string) => void;
   onChangeReceiptNo: (v: string) => void;
   onChangeExpectedDate: (v: string) => void;
-  onChangeCustomerType: (v: CustomerType) => void;
-  onChangeTaxCompanyName: (v: string) => void;
   onChangeNote: (v: string) => void;
+  onChangeReceiveImmediately: (v: boolean) => void;
 }) {
   return (
     <div className="lg:col-span-4 space-y-2.5 text-xs">
@@ -57,26 +47,15 @@ export function QuickPoSlipMetaColumn({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2">
-        <label className="space-y-1">
-          <span className="text-sb-mute">ชื่อลูกค้า *</span>
-          <input
-            value={customerName}
-            onChange={(e) => onChangeCustomerName(e.target.value)}
-            placeholder="เช่น คุณแหม่ม"
-            className="sb-input text-xs"
-          />
-        </label>
-        <label className="space-y-1">
-          <span className="text-sb-mute">เบอร์โทรลูกค้า</span>
-          <input
-            value={customerPhone}
-            onChange={(e) => onChangeCustomerPhone(e.target.value)}
-            placeholder="08x-xxx-xxxx"
-            className="sb-input text-xs"
-          />
-        </label>
-      </div>
+      <label className="block space-y-1">
+        <span className="text-sb-mute">ผู้ขาย / โรงงาน *</span>
+        <input
+          value={supplierName}
+          onChange={(e) => onChangeSupplierName(e.target.value)}
+          placeholder="เช่น บริษัท SteakBoss หรือ โรงงานอ่างทอง"
+          className="sb-input text-xs"
+        />
+      </label>
 
       <div className="grid grid-cols-2 gap-2">
         <label className="space-y-1">
@@ -99,42 +78,30 @@ export function QuickPoSlipMetaColumn({
         </label>
       </div>
 
-      <div className="flex items-center gap-3 pt-1">
-        <label className="inline-flex items-center gap-1 cursor-pointer">
-          <input
-            type="radio"
-            checked={customerType === "INDIVIDUAL"}
-            onChange={() => onChangeCustomerType("INDIVIDUAL")}
-          />
-          <span>บุคคลธรรมดา</span>
-        </label>
-        <label className="inline-flex items-center gap-1 cursor-pointer text-sb-pink2">
-          <input
-            type="radio"
-            checked={customerType === "CORPORATE"}
-            onChange={() => onChangeCustomerType("CORPORATE")}
-          />
-          <span>นิติบุคคล (VAT 7%)</span>
-        </label>
-      </div>
-
-      {customerType === "CORPORATE" && (
-        <input
-          value={taxCompanyName}
-          onChange={(e) => onChangeTaxCompanyName(e.target.value)}
-          placeholder="ชื่อบริษัทออกใบกำกับภาษี *"
-          className="sb-input text-xs"
-        />
-      )}
-
       <label className="block space-y-1">
         <span className="text-sb-mute">หมายเหตุ PO</span>
         <textarea
           rows={2}
           value={note}
           onChange={(e) => onChangeNote(e.target.value)}
+          placeholder="บันทึกเพิ่มเติม (หากบิลมีชื่อสมาชิก ระบบจะเก็บอ้างอิงไว้ให้ที่นี่)"
           className="sb-input text-xs"
         />
+      </label>
+
+      <label className="flex items-start gap-2.5 rounded-xl border border-emerald-500/35 bg-emerald-950/20 p-2.5 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={receiveImmediately}
+          onChange={(e) => onChangeReceiveImmediately(e.target.checked)}
+          className="mt-0.5 accent-emerald-400"
+        />
+        <span className="space-y-0.5">
+          <strong className="block text-emerald-200">รับสินค้าเข้าสต็อกทันที (Auto GRN)</strong>
+          <span className="block text-[11px] text-sb-mute leading-snug">
+            ออกใบรับสินค้าและบวกสต็อกเข้าคลังทันที (หากไม่ติ๊กจะเปิดเป็น PO สถานะรอรับสินค้าไว้ก่อน)
+          </span>
+        </span>
       </label>
     </div>
   );

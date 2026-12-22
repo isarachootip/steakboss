@@ -2,12 +2,13 @@
 
 import { useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileUp, Loader2, Plus } from "lucide-react";
-import { DEFAULT_QUICK_PO_SUPPLIER, type CustomerType } from "@/domain/quick-po";
+import { DEFAULT_QUICK_PO_SUPPLIER } from "@/domain/quick-po";
 import { formatBaht } from "@/lib/format";
 import type { PurchaseOrderDetailDto } from "@/services/purchase-order-mapper";
 import { AdminModalShell } from "./AdminModalShell";
 import { toDateInputValue, type PoProductOption } from "./po-ui-helpers";
 import {
+  appendSlipReferenceToNote,
   buildCreateQuickPoFromSlipItems,
   buildNewQuickPoSlipRows,
   computeNewQuickPoSlipTotals,
@@ -33,15 +34,13 @@ export function QuickPoSlipImportModal({
 }) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [slipUrl, setSlipUrl] = useState<string | null>(null);
+  const [supplierName, setSupplierName] = useState(DEFAULT_QUICK_PO_SUPPLIER);
   const [receiptNo, setReceiptNo] = useState("");
-  const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
-  const [customerType, setCustomerType] = useState<CustomerType>("INDIVIDUAL");
-  const [taxCompanyName, setTaxCompanyName] = useState("");
   const [expectedDate, setExpectedDate] = useState(() => toDateInputValue());
   const [shippingBaht, setShippingBaht] = useState(0);
   const [discountBaht, setDiscountBaht] = useState(0);
   const [note, setNote] = useState("");
+  const [receiveImmediately, setReceiveImmediately] = useState(false);
   const [rows, setRows] = useState<EditableNewQuickPoSlipRow[]>([]);
   const [parsing, setParsing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -65,8 +64,11 @@ export function QuickPoSlipImportModal({
       setSlipUrl(data.supplierSlipUrl);
       if (data.parsed && data.matchResult) {
         if (data.parsed.receiptNo) setReceiptNo(data.parsed.receiptNo);
-        if (data.parsed.customerName && !customerName.trim()) setCustomerName(data.parsed.customerName);
-        if (data.parsed.customerPhone && !customerPhone.trim()) setCustomerPhone(data.parsed.customerPhone);
+        if (data.parsed.customerName || data.parsed.customerPhone) {
+          setNote((prev) =>
+            appendSlipReferenceToNote(prev, data.parsed?.customerName, data.parsed?.customerPhone)
+          );
+        }
         setShippingBaht(data.matchResult.detectedShippingBaht);
         setDiscountBaht(data.parsed.discountBaht);
         setRows(buildNewQuickPoSlipRows(data.matchResult));
@@ -87,10 +89,7 @@ export function QuickPoSlipImportModal({
   }
 
   async function handleCreate() {
-    if (!customerName.trim()) return setErr("กรุณาระบุชื่อลูกค้า");
-    if (customerType === "CORPORATE" && !taxCompanyName.trim()) {
-      return setErr("ลูกค้านิติบุคคลกรุณาระบุชื่อบริษัทสำหรับออกใบกำกับภาษี");
-    }
+    if (!supplierName.trim()) return setErr("กรุณาระบุชื่อผู้ขาย / โรงงาน");
     if (preview.duplicateProductIds.length > 0) {
       return setErr("พบสินค้า SKU ที่ถูกเลือกซ้ำ กรุณาแก้ไขก่อนยืนยัน");
     }
@@ -100,17 +99,14 @@ export function QuickPoSlipImportModal({
     setErr(null);
     setSaving(true);
     const result = await requestCreateQuickPoFromSlip({
-      supplierName: DEFAULT_QUICK_PO_SUPPLIER,
+      supplierName: supplierName.trim(),
       expectedDate,
-      customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
-      customerType,
-      taxCompanyName: customerType === "CORPORATE" ? taxCompanyName.trim() : "",
       note: note.trim(),
       supplierSlipUrl: slipUrl,
       supplierReceiptNo: receiptNo.trim(),
       supplierShippingBaht: Math.max(0, Number(shippingBaht) || 0),
       supplierDiscountBaht: Math.max(0, Number(discountBaht) || 0),
+      receiveImmediately,
       items,
     });
     setSaving(false);
@@ -120,14 +116,14 @@ export function QuickPoSlipImportModal({
 
   return (
     <AdminModalShell
-      title="นำเข้าใบ Order ➔ เปิด Quick PO อัตโนมัติ"
+      title="นำเข้าใบ Order ➔ เปิด PO เข้าสต็อกอัตโนมัติ"
       onClose={onClose}
       disableClose={parsing || saving}
       panelClassName="max-w-5xl max-h-[92vh] overflow-y-auto space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sb-bgDeep border border-sb-line p-3">
         <div className="text-xs text-sb-mute">
-          อัปโหลดรูปบิล Ocha / สลิป Order — AI จะอ่านรายการทั้งหมด (รวมของแถม ≤ ฿1), แยกค่าขนส่ง/ค่ากล่องเป็นค่าใช้จ่าย และเปิด Quick PO พร้อมตั้งราคาขายทันที
+          อัปโหลดรูปบิล Ocha / ใบ Order โรงงาน — AI จะอ่านรายการทั้งหมด (รวมของแถม ≤ ฿1), แยกค่าขนส่ง/ค่ากล่องเป็นค่าใช้จ่าย และเปิด PO เข้าสต็อกพร้อมรับสินค้าทันที
         </div>
         <input ref={fileRef} type="file" accept="image/*" onChange={handleFileSelect} className="hidden" />
         <button type="button" disabled={parsing || saving} onClick={() => fileRef.current?.click()} className="sb-btn text-xs">
@@ -148,13 +144,11 @@ export function QuickPoSlipImportModal({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <QuickPoSlipMetaColumn
-          slipUrl={slipUrl} customerName={customerName} customerPhone={customerPhone}
-          receiptNo={receiptNo} expectedDate={expectedDate} customerType={customerType}
-          taxCompanyName={taxCompanyName} note={note}
-          onChangeCustomerName={setCustomerName} onChangeCustomerPhone={setCustomerPhone}
-          onChangeReceiptNo={setReceiptNo} onChangeExpectedDate={setExpectedDate}
-          onChangeCustomerType={setCustomerType} onChangeTaxCompanyName={setTaxCompanyName}
-          onChangeNote={setNote}
+          slipUrl={slipUrl} supplierName={supplierName} receiptNo={receiptNo}
+          expectedDate={expectedDate} note={note} receiveImmediately={receiveImmediately}
+          onChangeSupplierName={setSupplierName} onChangeReceiptNo={setReceiptNo}
+          onChangeExpectedDate={setExpectedDate} onChangeNote={setNote}
+          onChangeReceiveImmediately={setReceiveImmediately}
         />
 
         <div className="lg:col-span-8 space-y-3">
@@ -202,7 +196,13 @@ export function QuickPoSlipImportModal({
       <div className="flex justify-end gap-2 pt-2 border-t border-sb-line">
         <button type="button" disabled={parsing || saving} onClick={onClose} className="sb-btn-dark text-sm">ยกเลิก</button>
         <button type="button" disabled={parsing || saving} onClick={handleCreate} className="sb-btn text-sm">
-          {saving ? "กำลังสร้าง Quick PO..." : "ยืนยันเปิด Quick PO (พร้อมตั้งราคาขายลูกค้า)"}
+          {saving
+            ? receiveImmediately
+              ? "กำลังเปิด PO & รับเข้าสต็อก..."
+              : "กำลังเปิด PO เข้าสต็อก..."
+            : receiveImmediately
+              ? "ยืนยันเปิด PO & รับเข้าสต็อกทันที"
+              : "ยืนยันเปิด PO เข้าสต็อก (รอรับสินค้า)"}
         </button>
       </div>
     </AdminModalShell>
