@@ -7,11 +7,13 @@ import {
   type CustomerType,
 } from "@/domain/quick-po";
 import type { PaymentAccountInfo } from "@/domain/payment-account";
+import { normalizeSlipVerifyMode } from "@/domain/slip-verifier";
 import type { CustomerSubmitPoSlipInput } from "@/schemas/quick-po.schema";
 import {
   getActivePaymentAccount,
   getSlipVerificationReceivers,
 } from "./payment-account.service";
+import { getStoreSettings } from "./settings.service";
 import { computeSlipHash, verifySlipWithAdapter } from "./adapters/slip.adapter";
 import type { PortalActor } from "./quick-po-supplier-portal.service";
 
@@ -116,10 +118,11 @@ export async function submitCustomerPoSlipByToken(
   input: CustomerSubmitPoSlipInput,
   actor: PortalActor
 ) {
-  const [po, activeAccount, receivers] = await Promise.all([
+  const [po, activeAccount, receivers, settings] = await Promise.all([
     db.purchaseOrder.findUnique({ where: { customerPaymentToken: token } }),
     getActivePaymentAccount(),
     getSlipVerificationReceivers(),
+    getStoreSettings(),
   ]);
   if (!po) throw new Error("ไม่พบลิงก์ชำระเงินนี้");
   if (!canCustomerSubmitPoSlip(po.status, po.customerPaymentStatus)) {
@@ -141,6 +144,8 @@ export async function submitCustomerPoSlipByToken(
     expectedPromptPayId: activeAccount.accountNumber,
     expectedPromptPayName: activeAccount.accountName,
     expectedReceivers: receivers,
+    orderCreatedAt: po.createdAt,
+    slipVerifyMode: normalizeSlipVerifyMode(settings?.slipVerifyMode),
     transRef: input.transRef,
     usageCtx: { channel: "WEB", customerName: po.customerName || "ลูกค้า Quick PO", referenceLabel: po.poNo },
   });

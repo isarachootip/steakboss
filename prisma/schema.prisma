@@ -250,6 +250,7 @@ model StoreSetting {
   promptpayName     String   @default("อิศระ ชูทิพย์")
   facebookPage      String   @default("steakbossoriginal")
   unpaidExpireHours Int      @default(24)
+  slipVerifyMode    String   @default("AUTO") // AUTO | MANUAL
   updatedAt         DateTime @updatedAt
 }
 

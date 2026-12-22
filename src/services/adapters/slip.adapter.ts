@@ -1,9 +1,12 @@
 import crypto from "node:crypto";
+import { parseSlipTransferDateTime } from "@/domain/slip-datetime";
 import {
-  isSlipAmountMatched,
-  isSlipReceiverMatchedAny,
+  normalizeSlipVerifyMode,
+  resolveSlipVerifyEngine,
+  validateParsedSlipFields,
   type ExpectedPromptPayReceiver,
   type SlipReceiverObserved,
+  type SlipVerifyMode,
 } from "@/domain/slip-verifier";
 import { verifySlipWithGeminiVision } from "./gemini-slip.adapter";
 import type { ServerAiUsageContext } from "../ai-usage-recorder.service";
@@ -14,6 +17,8 @@ export interface SlipVerifyInput {
   expectedPromptPayId: string;
   expectedPromptPayName: string;
   expectedReceivers?: ExpectedPromptPayReceiver[];
+  orderCreatedAt?: Date;
+  slipVerifyMode?: SlipVerifyMode;
   transRef?: string;
   usageCtx?: ServerAiUsageContext;
 }
@@ -23,12 +28,14 @@ export interface SlipVerifyResult {
   provider: string;
   slipHash: string;
   transRef: string | null;
+  transferAt?: Date | null;
   reason?: string;
 }
 
 interface ParsedExternalSlip {
   transRef: string | null;
   amount: number | undefined;
+  transferAt: Date | null;
   receiver: SlipReceiverObserved;
 }
 
@@ -41,8 +48,7 @@ function decodeBase64ToBlob(dataUrl: string): { blob: Blob; filename: string } {
   const mime = match ? match[1]! : "image/jpeg";
   const rawBase64 = match ? match[2]! : dataUrl;
   const ext = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
-  const bytes = Buffer.from(rawBase64, "base64");
-  return { blob: new Blob([bytes], { type: mime }), filename: `slip.${ext}` };
+  return { blob: new Blob([Buffer.from(rawBase64, "base64")], { type: mime }), filename: `slip.${ext}` };
 }
 
 function strVal(v: unknown): string | null {
@@ -66,126 +72,90 @@ function extractParsedSlip(payload: Record<string, unknown>): ParsedExternalSlip
   const proxy = (acc.proxy as Record<string, unknown> | undefined) ?? (rec.proxy as Record<string, unknown> | undefined) ?? {};
   const bank = (acc.bank as Record<string, unknown> | undefined) ?? {};
   const nameObj = (acc.name as Record<string, unknown> | undefined) ?? {};
-
-  const receiver: SlipReceiverObserved = {
-    proxyValue: strVal(proxy.account) ?? strVal(proxy.value),
-    accountValue: strVal(bank.account) ?? strVal(acc.value),
-    displayName: strVal(rec.displayName) ?? strVal(nameObj.th),
-    name: strVal(rec.name) ?? strVal(nameObj.en),
-  };
+  const rawDateTime =
+    strVal(data.transTimestamp) ??
+    strVal(data.date) ??
+    (strVal(data.transDate) && strVal(data.transTime)
+      ? `${strVal(data.transDate)} ${strVal(data.transTime)}`
+      : null);
 
   if (amount === undefined && !transRef) return null;
-  return { transRef, amount, receiver };
+  return {
+    transRef,
+    amount,
+    transferAt: parseSlipTransferDateTime(rawDateTime),
+    receiver: {
+      proxyValue: strVal(proxy.account) ?? strVal(proxy.value),
+      accountValue: strVal(bank.account) ?? strVal(acc.value),
+      displayName: strVal(rec.displayName) ?? strVal(nameObj.th),
+      name: strVal(rec.name) ?? strVal(nameObj.en),
+    },
+  };
 }
 
-export async function verifySlipWithAdapter(
-  input: SlipVerifyInput
-): Promise<SlipVerifyResult> {
+export async function verifySlipWithAdapter(input: SlipVerifyInput): Promise<SlipVerifyResult> {
   const slipHash = computeSlipHash(input.slipBase64);
-  const provider = (process.env.SLIP_VERIFY_PROVIDER || "manual").trim().toLowerCase();
   const apiUrl = process.env.SLIP_VERIFY_API_URL?.trim();
   const apiKey = process.env.SLIP_VERIFY_API_KEY?.trim();
+  const engine = resolveSlipVerifyEngine({
+    mode: normalizeSlipVerifyMode(input.slipVerifyMode),
+    envProvider: process.env.SLIP_VERIFY_PROVIDER,
+    hasGeminiKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
+    hasExternalApi: Boolean(apiUrl && apiKey),
+    disableAutoGeminiInTest: process.env.VITEST === "true",
+  });
 
-  if (provider === "gemini") {
-    return verifySlipWithGeminiVision(input, slipHash);
-  }
-
-  if (!apiUrl || !apiKey || provider === "manual" || provider === "sandbox") {
-    return {
-      status: "PENDING_MANUAL",
-      provider: "manual",
-      slipHash,
-      transRef: input.transRef?.trim() || null,
-    };
+  if (engine === "gemini") return verifySlipWithGeminiVision(input, slipHash);
+  if (engine === "manual" || !apiUrl || !apiKey) {
+    return { status: "PENDING_MANUAL", provider: "manual", slipHash, transRef: input.transRef?.trim() || null };
   }
 
   try {
     const { blob, filename } = decodeBase64ToBlob(input.slipBase64);
     const fd = new FormData();
-    const fieldName = provider === "slipok" ? "files" : "file";
-    fd.append(fieldName, blob, filename);
-    if (provider === "slipok") {
+    fd.append(engine === "slipok" ? "files" : "file", blob, filename);
+    if (engine === "slipok") {
       fd.append("log", "true");
       fd.append("amount", String(input.expectedAmountBaht));
     }
 
     const headers: Record<string, string> =
-      provider === "slipok"
-        ? { "x-authorization": apiKey }
-        : { Authorization: `Bearer ${apiKey}` };
-
+      engine === "slipok" ? { "x-authorization": apiKey } : { Authorization: `Bearer ${apiKey}` };
     const res = await fetch(apiUrl, { method: "POST", headers, body: fd });
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    const fallbackRef = input.transRef?.trim() || null;
 
     if (!res.ok) {
       const msg = typeof json.message === "string" ? json.message : "";
       if (res.status >= 500 || res.status === 429) {
-        return {
-          status: "PENDING_MANUAL",
-          provider,
-          slipHash,
-          transRef: input.transRef?.trim() || null,
-          reason: "ระบบตรวจสลิปขัดข้องชั่วคราว ส่งต่อให้แอดมินตรวจสอบ",
-        };
+        return { status: "PENDING_MANUAL", provider: engine, slipHash, transRef: fallbackRef, reason: "ระบบตรวจสลิปขัดข้องชั่วคราว ส่งต่อให้แอดมินตรวจสอบ" };
       }
-      return {
-        status: "REJECTED",
-        provider,
-        slipHash,
-        transRef: input.transRef?.trim() || null,
-        reason: msg || "ไม่พบข้อมูลสลิปที่ถูกต้อง กรุณาตรวจสอบรูปภาพและลองใหม่",
-      };
+      return { status: "REJECTED", provider: engine, slipHash, transRef: fallbackRef, reason: msg || "ไม่พบข้อมูลสลิปที่ถูกต้อง กรุณาตรวจสอบรูปภาพและลองใหม่" };
     }
 
     const parsed = extractParsedSlip(json);
     if (!parsed) {
-      return {
-        status: "REJECTED",
-        provider,
-        slipHash,
-        transRef: input.transRef?.trim() || null,
-        reason: "ไม่สามารถอ่านข้อมูล QR บนสลิปได้ กรุณาแนบสลิปฉบับเต็มจากแอปธนาคาร",
-      };
+      return { status: "REJECTED", provider: engine, slipHash, transRef: fallbackRef, reason: "ไม่สามารถอ่านข้อมูล QR บนสลิปได้ กรุณาแนบสลิปฉบับเต็มจากแอปธนาคาร" };
     }
 
-    if (!isSlipAmountMatched(parsed.amount, input.expectedAmountBaht)) {
-      return {
-        status: "REJECTED",
-        provider,
-        slipHash,
-        transRef: parsed.transRef ?? input.transRef?.trim() ?? null,
-        reason: `ยอดโอนในสลิป (${parsed.amount ?? "-"} บาท) ไม่ตรงกับยอดคำสั่งซื้อ (${input.expectedAmountBaht} บาท)`,
-      };
+    const transRef = parsed.transRef ?? fallbackRef;
+    const check = validateParsedSlipFields({
+      amount: parsed.amount,
+      expectedAmountBaht: input.expectedAmountBaht,
+      receiver: parsed.receiver,
+      expectedPromptPayId: input.expectedPromptPayId,
+      expectedPromptPayName: input.expectedPromptPayName,
+      expectedReceivers: input.expectedReceivers,
+      transferAt: parsed.transferAt,
+      requireTransferTime: false,
+      orderCreatedAt: input.orderCreatedAt,
+    });
+    if (!check.ok) {
+      return { status: check.status, provider: engine, slipHash, transRef, transferAt: check.transferAt, reason: check.reason };
     }
 
-    const expectedReceivers =
-      input.expectedReceivers && input.expectedReceivers.length > 0
-        ? input.expectedReceivers
-        : [{ promptpayId: input.expectedPromptPayId, promptpayName: input.expectedPromptPayName }];
-    const receiverOk = isSlipReceiverMatchedAny(parsed.receiver, expectedReceivers);
-    if (!receiverOk) {
-      return {
-        status: "REJECTED",
-        provider,
-        slipHash,
-        transRef: parsed.transRef ?? input.transRef?.trim() ?? null,
-        reason: `บัญชีผู้รับในสลิปไม่ตรงกับบัญชีรับเงินของร้าน (${input.expectedPromptPayId} · ${input.expectedPromptPayName})`,
-      };
-    }
-
-    return {
-      status: "VERIFIED",
-      provider,
-      slipHash,
-      transRef: parsed.transRef ?? input.transRef?.trim() ?? null,
-    };
+    return { status: "VERIFIED", provider: engine, slipHash, transRef, transferAt: check.transferAt };
   } catch {
-    return {
-      status: "PENDING_MANUAL",
-      provider,
-      slipHash,
-      transRef: input.transRef?.trim() || null,
-      reason: "เชื่อมต่อระบบตรวจสลิปไม่สำเร็จ ส่งต่อให้แอดมินตรวจสอบ",
-    };
+    return { status: "PENDING_MANUAL", provider: engine, slipHash, transRef: input.transRef?.trim() || null, reason: "เชื่อมต่อระบบตรวจสลิปไม่สำเร็จ ส่งต่อให้แอดมินตรวจสอบ" };
   }
 }

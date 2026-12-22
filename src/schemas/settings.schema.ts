@@ -13,6 +13,7 @@ export const updateSettingsSchema = z.object({
   promptpayName: z.string().trim().max(120),
   facebookPage: z.string().trim().max(120),
   unpaidExpireHours: z.number().int().min(1).max(168),
+  slipVerifyMode: z.enum(["AUTO", "MANUAL"]).default("AUTO"),
 });
 
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;

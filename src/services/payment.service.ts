@@ -1,8 +1,11 @@
 import { db } from "@/lib/db";
+import { formatThaiSlipDateTime } from "@/domain/slip-datetime";
+import { normalizeSlipVerifyMode } from "@/domain/slip-verifier";
 import {
   getActivePaymentAccount,
   getSlipVerificationReceivers,
 } from "./payment-account.service";
+import { getStoreSettings } from "./settings.service";
 import { computeSlipHash, verifySlipWithAdapter } from "./adapters/slip.adapter";
 import { notifyOrderStatus } from "./order-lifecycle.service";
 import { buildPaidShortageEventSuffix, finalizePaidOrderInTx } from "./payment-paid.service";
@@ -15,10 +18,11 @@ export async function submitOrderSlip(
   orderNo: string,
   input: z.infer<typeof submitSlipSchema>
 ) {
-  const [order, activeAccount, receivers] = await Promise.all([
+  const [order, activeAccount, receivers, settings] = await Promise.all([
     db.order.findUnique({ where: { orderNo } }),
     getActivePaymentAccount(),
     getSlipVerificationReceivers(),
+    getStoreSettings(),
   ]);
   if (!order) throw new Error("ไม่พบคำสั่งซื้อนี้");
   if (order.paymentMethod !== "PROMPTPAY") {
@@ -48,23 +52,22 @@ export async function submitOrderSlip(
     expectedPromptPayId: activeAccount.accountNumber,
     expectedPromptPayName: activeAccount.accountName,
     expectedReceivers: receivers,
+    orderCreatedAt: order.createdAt,
+    slipVerifyMode: normalizeSlipVerifyMode(settings?.slipVerifyMode),
     transRef: input.transRef,
     usageCtx: { channel: order.channel === "LINE" ? "LINE" : "WEB", userId: order.userId, customerName: order.customerName, referenceLabel: order.orderNo },
   });
 
   if (result.transRef) {
-    const dupRef = await db.payment.findUnique({
-      where: { slipTransRef: result.transRef },
-    });
-    if (dupRef) {
-      throw new Error("เลขอ้างอิงสลิปนี้ถูกใช้งานในระบบไปแล้ว");
-    }
+    const dupRef = await db.payment.findUnique({ where: { slipTransRef: result.transRef } });
+    if (dupRef) throw new Error("เลขอ้างอิงสลิปนี้ถูกใช้งานในระบบไปแล้ว");
   }
 
   const paymentStatus =
     result.status === "VERIFIED" ? "VERIFIED" : result.status === "REJECTED" ? "REJECTED" : "PENDING";
   const nextOrderStatus =
     result.status === "VERIFIED" ? "PAID" : result.status === "REJECTED" ? "PENDING_PAYMENT" : "SLIP_SUBMITTED";
+  const transferSuffix = result.transferAt ? ` · โอนเมื่อ ${formatThaiSlipDateTime(result.transferAt)}` : "";
 
   const { payment, autoPo } = await db.$transaction(async (tx) => {
     const p = await tx.payment.create({
@@ -74,8 +77,8 @@ export async function submitOrderSlip(
         status: paymentStatus,
         amountBaht: order.totalBaht,
         slipUrl: input.slipBase64,
-        slipHash: result.slipHash,
-        slipTransRef: result.transRef,
+        slipHash: paymentStatus === "REJECTED" ? null : result.slipHash,
+        slipTransRef: paymentStatus === "REJECTED" ? null : result.transRef,
         provider: result.provider,
         rejectReason: result.reason ?? null,
         verifiedAt: paymentStatus === "VERIFIED" ? new Date() : null,
@@ -105,7 +108,7 @@ export async function submitOrderSlip(
             status: nextOrderStatus,
             note:
               paymentStatus === "VERIFIED"
-                ? `ตรวจสลิปอัตโนมัติผ่าน (${result.provider}) และตัดสต็อกแล้ว${shortageNote}`
+                ? `ตรวจสลิปอัตโนมัติผ่าน (${result.provider}${transferSuffix}) และตัดสต็อกแล้ว${shortageNote}`
                 : paymentStatus === "REJECTED"
                   ? `สลิปไม่ผ่าน: ${result.reason ?? ""}`
                   : result.reason || "ลูกค้าแนบสลิปแล้ว รอแอดมินตรวจสอบ",
@@ -116,11 +119,7 @@ export async function submitOrderSlip(
     return { payment: p, autoPo: createdAutoPo };
   });
 
-  await notifyOrderStatus(
-    orderNo,
-    nextOrderStatus,
-    autoPo ? { poId: autoPo.id, poNo: autoPo.poNo } : undefined
-  );
+  await notifyOrderStatus(orderNo, nextOrderStatus, autoPo ? { poId: autoPo.id, poNo: autoPo.poNo } : undefined);
   return { payment, orderStatus: nextOrderStatus, reason: result.reason, autoPurchaseOrder: autoPo };
 }
 
@@ -155,6 +154,10 @@ export async function reviewOrderSlip(
     let shortageNote = "";
     let createdAutoPo: { id: string; poNo: string } | null = null;
     if (input.decision === "APPROVE") {
+      await tx.payment.updateMany({
+        where: { orderId: order.id, status: "PENDING", id: { not: input.paymentId } },
+        data: { status: "REJECTED", rejectReason: "อนุมัติสลิปใบอื่นแทนแล้ว" },
+      });
       const paidRes = await finalizePaidOrderInTx(tx, {
         orderId: order.id,
         orderNo: order.orderNo,
