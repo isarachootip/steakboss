@@ -15,6 +15,7 @@ export async function GET(req: Request) {
   const parsed = exportProductsCsvQuerySchema.safeParse({
     category: url.searchParams.get("category") ?? undefined,
     q: url.searchParams.get("q") ?? undefined,
+    stock: url.searchParams.get("stock") ?? undefined,
   });
 
   if (!parsed.success) {

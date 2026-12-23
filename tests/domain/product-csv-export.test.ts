@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildProductsExportHref,
   buildProductsPriceCsv,
+  countProductsByStock,
   filterProductsForExport,
   type ProductCsvRowInput,
 } from "@/domain/product-csv-export";
+import { exportProductsCsvQuerySchema } from "@/schemas/product.schema";
 
 const SAMPLE_PRODUCTS: ProductCsvRowInput[] = [
   {
@@ -39,6 +42,27 @@ const SAMPLE_PRODUCTS: ProductCsvRowInput[] = [
     costBaht: 200,
     availableStock: 5,
     isActive: false,
+  },
+];
+
+const MIXED_STOCK_PRODUCTS: ProductCsvRowInput[] = [
+  ...SAMPLE_PRODUCTS,
+  {
+    sku: "SB-PK-002",
+    name: "สันคอหมูคุโรบุตะ",
+    subtitle: "สินค้าหมดชั่วคราว",
+    categorySlug: "pork",
+    categoryName: "สเต๊กหมู",
+    weightGrams: 200,
+    packSize: 1,
+    isBundle: false,
+    priceBaht: 89,
+    wholesalePriceBaht: 72,
+    bulkPriceBaht: null,
+    bulkMinQty: 0,
+    costBaht: 50,
+    availableStock: 0,
+    isActive: true,
   },
 ];
 
@@ -102,5 +126,74 @@ describe("product CSV export", () => {
       q: "สันนอก",
     });
     expect(bySubtitle.map((p) => p.sku)).toEqual(["SB-PK-001"]);
+  });
+
+  it("filters products by stock status (all, in_stock > 0, out_of_stock = 0)", () => {
+    expect(
+      filterProductsForExport(MIXED_STOCK_PRODUCTS, { stock: "all" }).map((p) => p.sku)
+    ).toEqual(["SB-PK-001", "SB-SET-001", "SB-PK-002"]);
+
+    expect(
+      filterProductsForExport(MIXED_STOCK_PRODUCTS, { stock: "in_stock" }).map((p) => p.sku)
+    ).toEqual(["SB-PK-001", "SB-SET-001"]);
+
+    expect(
+      filterProductsForExport(MIXED_STOCK_PRODUCTS, { stock: "out_of_stock" }).map((p) => p.sku)
+    ).toEqual(["SB-PK-002"]);
+
+    // Combines stock filter with category and search query
+    expect(
+      filterProductsForExport(MIXED_STOCK_PRODUCTS, {
+        category: "pork",
+        stock: "in_stock",
+      }).map((p) => p.sku)
+    ).toEqual(["SB-PK-001"]);
+
+    expect(
+      filterProductsForExport(MIXED_STOCK_PRODUCTS, {
+        category: "pork",
+        stock: "out_of_stock",
+        q: "คุโรบุตะ",
+      }).map((p) => p.sku)
+    ).toEqual(["SB-PK-002"]);
+  });
+
+  it("counts products by stock availability", () => {
+    expect(countProductsByStock(MIXED_STOCK_PRODUCTS)).toEqual({
+      total: 3,
+      inStock: 2,
+      outOfStock: 1,
+    });
+  });
+
+  it("validates stock query parameter in exportProductsCsvQuerySchema", () => {
+    expect(
+      exportProductsCsvQuerySchema.safeParse({ stock: "in_stock" }).success
+    ).toBe(true);
+    expect(
+      exportProductsCsvQuerySchema.safeParse({ stock: "out_of_stock" }).success
+    ).toBe(true);
+    expect(
+      exportProductsCsvQuerySchema.safeParse({ stock: "all" }).success
+    ).toBe(true);
+    expect(
+      exportProductsCsvQuerySchema.safeParse({ stock: "invalid" }).success
+    ).toBe(false);
+  });
+
+  it("builds CSV export href with active category, stock, and search filters", () => {
+    expect(buildProductsExportHref({})).toBe("/api/admin/products/export-csv");
+    expect(
+      buildProductsExportHref({ category: "all", stock: "all", q: "  " })
+    ).toBe("/api/admin/products/export-csv");
+    expect(
+      buildProductsExportHref({
+        category: "pork",
+        stock: "in_stock",
+        q: "พอร์คชอป",
+      })
+    ).toBe(
+      "/api/admin/products/export-csv?category=pork&stock=in_stock&q=%E0%B8%9E%E0%B8%AD%E0%B8%A3%E0%B9%8C%E0%B8%84%E0%B8%8A%E0%B8%AD%E0%B8%9B"
+    );
   });
 });

@@ -18,9 +18,18 @@ export interface ProductCsvRowInput {
   isActive: boolean;
 }
 
+export type ProductStockFilter = "all" | "in_stock" | "out_of_stock";
+
 export interface ProductExportFilter {
   category?: string;
   q?: string;
+  stock?: ProductStockFilter;
+}
+
+export interface ProductStockCounts {
+  total: number;
+  inStock: number;
+  outOfStock: number;
 }
 
 const FORMULA_PREFIX = /^[=+\-@\t\r]/;
@@ -36,15 +45,49 @@ function formatCsvCell(value: string | number | null | undefined): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
-export function filterProductsForExport<T extends Pick<ProductCsvRowInput, "categorySlug" | "name" | "sku" | "subtitle">>(
-  products: readonly T[],
-  filter: ProductExportFilter
-): T[] {
+export function countProductsByStock<
+  T extends Pick<ProductCsvRowInput, "availableStock">,
+>(products: readonly T[]): ProductStockCounts {
+  let inStock = 0;
+  for (const p of products) {
+    if (p.availableStock > 0) inStock += 1;
+  }
+  return {
+    total: products.length,
+    inStock,
+    outOfStock: products.length - inStock,
+  };
+}
+
+export function buildProductsExportHref(filter: ProductExportFilter): string {
+  const params = new URLSearchParams();
+  const category = filter.category?.trim();
+  const q = filter.q?.trim();
+  if (category && category !== "all") params.set("category", category);
+  if (filter.stock && filter.stock !== "all") params.set("stock", filter.stock);
+  if (q) params.set("q", q);
+  const qs = params.toString();
+  return qs ? `/api/admin/products/export-csv?${qs}` : "/api/admin/products/export-csv";
+}
+
+export function filterProductsForExport<
+  T extends Pick<
+    ProductCsvRowInput,
+    "categorySlug" | "name" | "sku" | "subtitle" | "availableStock"
+  >,
+>(products: readonly T[], filter: ProductExportFilter): T[] {
   const category = filter.category?.trim();
   const q = filter.q?.trim().toLowerCase() ?? "";
+  const stock = filter.stock ?? "all";
 
   return products.filter((p) => {
     if (category && category !== "all" && p.categorySlug !== category) {
+      return false;
+    }
+    if (stock === "in_stock" && p.availableStock <= 0) {
+      return false;
+    }
+    if (stock === "out_of_stock" && p.availableStock > 0) {
       return false;
     }
     if (!q) return true;

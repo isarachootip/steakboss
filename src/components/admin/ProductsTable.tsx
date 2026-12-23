@@ -40,6 +40,16 @@ export function ProductsTable({
           </tr>
         </thead>
         <tbody className="divide-y divide-sb-line">
+          {products.length === 0 && (
+            <tr>
+              <td
+                colSpan={includeCost ? 9 : 8}
+                className="py-10 text-center text-sb-mute"
+              >
+                ไม่พบสินค้าที่ตรงกับเงื่อนไขการกรอง
+              </td>
+            </tr>
+          )}
           {products.map((p) => (
             <tr key={p.id}>
               <td className="py-3 pr-3 align-middle">
