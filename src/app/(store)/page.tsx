@@ -5,8 +5,10 @@ import {
   getVisibleEventPopup,
   listVisibleHeroSlides,
 } from "@/services/promo.service";
+import { listPublicPromotions } from "@/services/promotion.service";
 import { HeroSlider } from "@/components/store/HeroSlider";
 import { EventPopupModal } from "@/components/store/EventPopupModal";
+import { HomePromotionSection } from "@/components/store/HomePromotionSection";
 import { NewProductSpotlight } from "@/components/store/NewProductSpotlight";
 import { MenuCatalog } from "@/components/store/MenuCatalog";
 import { LandingInfoSections } from "@/components/store/LandingInfoSections";
@@ -14,7 +16,7 @@ import { LandingInfoSections } from "@/components/store/LandingInfoSections";
 export const dynamic = "force-dynamic";
 
 export default async function LandingPage() {
-  const [products, categories, settings, slides, eventPopup, guides] =
+  const [products, categories, settings, slides, eventPopup, guides, promotions] =
     await Promise.all([
       listCatalogProducts(),
       listCategories(),
@@ -22,8 +24,13 @@ export default async function LandingPage() {
       listVisibleHeroSlides(),
       getVisibleEventPopup(),
       listPublishedGuides(),
+      listPublicPromotions().catch((err) => {
+        console.error("[HOME] listPublicPromotions failed:", err);
+        return [];
+      }),
     ]);
 
+  const discountedProducts = products.filter((p) => p.isOnPromotion);
   const spotlight =
     products.find((p) => p.isNew && p.wideImgUrl) ??
     products.find((p) => p.isNew) ??
@@ -54,6 +61,11 @@ export default async function LandingPage() {
           </div>
         ))}
       </div>
+
+      <HomePromotionSection
+        promotions={promotions}
+        discountedProducts={discountedProducts}
+      />
 
       {spotlight && (
         <section id="new" className="py-16 sm:py-20 px-4 sm:px-6 max-w-7xl mx-auto">

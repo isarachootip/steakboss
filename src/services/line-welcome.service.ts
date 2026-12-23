@@ -25,18 +25,38 @@ export interface LineWelcomeDeps {
 }
 
 export function resolvePromoLeadSummary(
-  campaigns: readonly PromotionDto[]
+  campaigns: readonly PromotionDto[],
+  products: readonly Awaited<ReturnType<typeof listCatalogProducts>>[number][] = []
 ): PromoLeadSummary | null {
   const lead = campaigns[0];
-  if (!lead) return null;
-  const itemCount = campaigns.reduce((sum, c) => sum + c.items.length, 0);
+  if (lead) {
+    const itemCount = campaigns.reduce((sum, c) => sum + c.items.length, 0);
+    return {
+      title: lead.title,
+      subtitle: lead.subtitle,
+      badgeText: lead.badgeText,
+      imageUrl: lead.imageUrl,
+      campaignCount: campaigns.length,
+      itemCount,
+    };
+  }
+
+  const discounted = products.filter(
+    (p) => p.isOnPromotion && p.activePromoPriceBaht !== null
+  );
+  const topDeal = discounted[0];
+  if (!topDeal || topDeal.activePromoPriceBaht === null) return null;
+
+  const regular = Math.round(topDeal.priceBaht);
+  const promoPrice = Math.round(topDeal.activePromoPriceBaht);
+  const extraCount = discounted.length > 1 ? ` · รวม ${discounted.length} เมนูลดราคา` : "";
   return {
-    title: lead.title,
-    subtitle: lead.subtitle,
-    badgeText: lead.badgeText,
-    imageUrl: lead.imageUrl,
-    campaignCount: campaigns.length,
-    itemCount,
+    title: topDeal.name,
+    subtitle: `ลดพิเศษ จาก ฿${regular} เหลือ ฿${promoPrice}${extraCount}`,
+    badgeText: "🔥 สินค้าลดราคาพิเศษ",
+    imageUrl: topDeal.platedImgUrl,
+    campaignCount: 0,
+    itemCount: discounted.length,
   };
 }
 
@@ -71,10 +91,13 @@ export async function buildLineWelcomePayload(
   try {
     const [products, campaigns] = await Promise.all([
       loadProducts(),
-      loadPromotions().catch(() => [] as PromotionDto[]),
+      loadPromotions().catch((err) => {
+        console.error("[LINE_WELCOME] listPublicPromotions failed:", err);
+        return [] as PromotionDto[];
+      }),
     ]);
     const categories = summarizeLineCategories(products);
-    const promoLead = resolvePromoLeadSummary(campaigns);
+    const promoLead = resolvePromoLeadSummary(campaigns, products);
     if (categories.length === 0 && !promoLead) {
       return {
         text: LINE_WELCOME_TEXT,

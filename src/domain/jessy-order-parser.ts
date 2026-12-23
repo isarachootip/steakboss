@@ -21,6 +21,7 @@ export interface SavedCustomerAddress {
 
 const INFO_ONLY_REGEX =
   /^(ดูเมนู|เมนู|โปรโมชั่น|โปรโมชัน|ค่าส่ง|ค่าขนส่ง|ติดตาม|สถานะ|พัสดุ|วิธีปรุง|จ่ายเงินยังไง|โอนยังไง)/i;
+const BARE_MENU_BROWSE_REGEX = /^(สั่งซื้อ|สั่งสินค้า)$/i;
 const ORDER_START_REGEX =
   /(ขอสั่ง|อยากสั่ง|สั่งซื้อ|สั่งสเต[๊็]?ก|สั่งอาหาร|สั่งเพิ่ม|เอา.*(ซอง|แพ็ค|แพ็ก|ชิ้น|ชุด|เซ็ต)|รับ.*(ซอง|แพ็ค|แพ็ก))/i;
 const CONFIRM_REGEX =
@@ -54,6 +55,7 @@ function normalizeThaiDigits(text: string): string {
 export function isExplicitOrderIntentText(text: string): boolean {
   const clean = text.trim();
   if (!clean) return false;
+  if (BARE_MENU_BROWSE_REGEX.test(clean)) return false;
   if (INFO_ONLY_REGEX.test(clean) && !/(ซอง|แพ็ค|แพ็ก|ชิ้น|ชุด|เซ็ต|\d+)/.test(clean)) {
     return false;
   }

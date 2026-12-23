@@ -200,6 +200,51 @@ describe("LINE upfront welcome & promo-first category carousel", () => {
     expect(fallbackWelcome.flexMessages?.[0]?.quickReply?.items.length).toBeGreaterThanOrEqual(5);
   });
 
+  it("falls back to discounted products (isOnPromotion) when no Promotion campaign rows exist", async () => {
+    const discountedCatalog = [
+      {
+        ...SAMPLE_PRODUCTS[0]!,
+        isOnPromotion: true,
+        activePromoPriceBaht: 40,
+      },
+      SAMPLE_PRODUCTS[1]!,
+    ] as unknown as EnrichedProduct[];
+
+    const welcome = await buildLineWelcomePayload(BASE_URL, {
+      listProducts: async () => discountedCatalog,
+      listPromotions: async () => [],
+    });
+    expect(welcome.flexMessages).toHaveLength(2);
+    const carousel = welcome.flexMessages?.[1];
+    expect(carousel?.type).toBe("flex");
+    if (carousel?.type === "flex") {
+      const bubbles = extractCarouselBubbles(carousel.contents);
+      expect(bubbles).toHaveLength(3);
+      const firstJson = JSON.stringify(bubbles[0]);
+      expect(firstJson).toContain("สเต็กหมูพอร์คช้อป KP");
+      expect(firstJson).toContain("฿40");
+      expect(firstJson).toContain("ดูโปรโมชัน");
+      expect(firstJson).toContain(`${BASE_URL}/liff?next=%2Fpromotions`);
+    }
+  });
+
+  it("matches recommendation and bare order triggers to return Promo-first Carousel", async () => {
+    const deps = {
+      listProducts: async () => SAMPLE_PRODUCTS,
+      listPromotions: async () => [SAMPLE_PROMO],
+    };
+
+    for (const phrase of ["แนะนำ", "เมนูแนะนำ", "สินค้าแนะนำ", "หน้าแรก", "สั่งซื้อ", "สั่งสินค้า"]) {
+      const reply = await buildLineMenuFlexIfMatched(phrase, "LINE", deps);
+      expect(reply, `Expected carousel match for "${phrase}"`).not.toBeNull();
+      expect(reply?.flexMessages?.[0]?.type).toBe("flex");
+      if (reply?.flexMessages?.[0]?.type === "flex") {
+        const bubbles = extractCarouselBubbles(reply.flexMessages[0].contents);
+        expect(bubbles[0] && JSON.stringify(bubbles[0])).toContain(SAMPLE_PROMO.title);
+      }
+    }
+  });
+
   it("handles LINE follow webhook event cleanly and returns FOLLOW mode", async () => {
     const rawBody = JSON.stringify({
       events: [

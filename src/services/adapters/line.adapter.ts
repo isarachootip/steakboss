@@ -78,6 +78,8 @@ async function callLineMessageApi(
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      console.error(`[LINE_API] ${endpoint} HTTP ${res.status}:`, errBody.slice(0, 300));
       return { mode: "live", ok: false, error: `LINE API HTTP ${res.status}` };
     }
     return { mode: "live", ok: true };

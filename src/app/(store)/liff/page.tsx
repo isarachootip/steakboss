@@ -9,7 +9,7 @@ export default async function LiffEntryPage({
   searchParams: Promise<{ next?: string }>;
 }) {
   const { next } = await searchParams;
-  const safeNext = next ? sanitizeNextPath(next) : "/#menu";
+  const safeNext = next ? sanitizeNextPath(next) : "/";
   const liffId = process.env.NEXT_PUBLIC_LINE_LIFF_ID?.trim() ?? "";
 
   return <LiffEntryView liffId={liffId} nextPath={safeNext} />;

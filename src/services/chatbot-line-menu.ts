@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { buildLineFlexCarouselMessage } from "@/domain/line-promotion-builder";
 import type { PromotionDto } from "@/domain/promotion-types";
 import { listCatalogProducts } from "./product.service";
-import { listPublicPromotions } from "./promotion.service";
+import { listDiscountedProducts, listPublicPromotions } from "./promotion.service";
 import { getStoreSettings } from "./settings.service";
 import { formatBaht } from "@/lib/format";
 import {
@@ -20,7 +20,8 @@ import {
 
 export { buildLineWelcomePayload, type LineWelcomeDeps };
 
-const MENU_TRIGGER_REGEX = /^(ดูเมนู(\s+.+)?|เมนู|เปิดเมนู|สั่งซื้อ|สั่งสินค้า)$/i;
+const MENU_TRIGGER_REGEX =
+  /^(ดูเมนู(\s+.+)?|เมนู|เปิดเมนู|สั่งซื้อ|สั่งสินค้า|แนะนำ|เมนูแนะนำ|สินค้าแนะนำ|หน้าแรก|มีอะไรแนะนำ)$/i;
 const GREETING_REGEX = /^(สวัสดี|หวัดดี|ดีครับ|ดีค่ะ|ทัก|เริ่ม|hi\b|hello\b|start\b)/i;
 const PROMO_REGEX = /โปรโมชั่น|โปรโมชัน|ส่วนลด|คูปอง|promo/i;
 
@@ -47,14 +48,19 @@ export async function buildLineMenuFlexIfMatched(
   }
 
   if (PROMO_REGEX.test(clean)) {
-    const [settings, coupons, campaigns] = await Promise.all([
+    const loadPromotions = deps?.listPromotions ?? listPublicPromotions;
+    const [settings, coupons, campaigns, discounted] = await Promise.all([
       getStoreSettings(),
       db.coupon.findMany({
         where: { isActive: true },
         orderBy: { createdAt: "desc" },
         take: 3,
       }),
-      listPublicPromotions(),
+      loadPromotions().catch((err) => {
+        console.error("[LINE_PROMO] listPublicPromotions failed:", err);
+        return [] as PromotionDto[];
+      }),
+      listDiscountedProducts().catch(() => []),
     ]);
     const couponLines = coupons.map((c) => {
       const desc =
@@ -66,7 +72,15 @@ export async function buildLineMenuFlexIfMatched(
       const minText = c.minSubtotal > 0 ? ` (ขั้นต่ำ ${formatBaht(c.minSubtotal)})` : "";
       return `• โค้ด ${c.code}: ${desc}${minText}`;
     });
-    const campaignLines = campaigns.slice(0, 3).map((p) => `• 🔥 ${p.title}`);
+    const campaignLines =
+      campaigns.length > 0
+        ? campaigns.slice(0, 3).map((p) => `• 🔥 ${p.title}`)
+        : discounted
+            .slice(0, 3)
+            .map(
+              (p) =>
+                `• 🔥 ${p.name} พิเศษ ${formatBaht(Math.round(p.activePromoPriceBaht ?? p.priceBaht))} (ปกติ ${formatBaht(Math.round(p.priceBaht))})`
+            );
     const promoText = [
       "🎁 โปรโมชั่น SteakBoss ปัจจุบันจากน้อง Jessy ค่ะ:",
       ...campaignLines,
@@ -103,7 +117,10 @@ export async function buildLineMenuFlexIfMatched(
   const loadPromotions = deps?.listPromotions ?? listPublicPromotions;
   const [products, campaigns] = await Promise.all([
     loadProducts(),
-    loadPromotions().catch(() => [] as PromotionDto[]),
+    loadPromotions().catch((err) => {
+      console.error("[LINE_MENU] listPublicPromotions failed:", err);
+      return [] as PromotionDto[];
+    }),
   ]);
   const catMatch = clean.match(/^ดูเมนู\s+(.+)$/i);
 
@@ -126,7 +143,7 @@ export async function buildLineMenuFlexIfMatched(
 
   const carousel = buildPromoAndCategoryCarouselFlex({
     categories: summarizeLineCategories(products),
-    promoLead: resolvePromoLeadSummary(campaigns),
+    promoLead: resolvePromoLeadSummary(campaigns, products),
     baseUrl,
   });
   return {

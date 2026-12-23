@@ -115,10 +115,15 @@ describe("Jessy order draft domain logic", () => {
 
   it("detects explicit Thai ordering phrases without hijacking info questions", () => {
     expect(isExplicitOrderIntentText("ขอสั่งซื้อ steak")).toBe(true);
+    expect(isExplicitOrderIntentText("สั่งซื้อพอร์คชอป 2 ซอง")).toBe(true);
     expect(isExplicitOrderIntentText("ขอสั่งพอร์คชอป 2 ซอง")).toBe(true);
     expect(isExplicitOrderIntentText("เอาสเต๊กไก่สไปซี่สามแพ็ค")).toBe(true);
 
     expect(isExplicitOrderIntentText("ดูเมนู")).toBe(false);
+    expect(isExplicitOrderIntentText("สั่งซื้อ")).toBe(false);
+    expect(isExplicitOrderIntentText("สั่งสินค้า")).toBe(false);
+    expect(isExplicitOrderIntentText("แนะนำ")).toBe(false);
+    expect(isExplicitOrderIntentText("เมนูแนะนำ")).toBe(false);
     expect(isExplicitOrderIntentText("ค่าส่งรหัส 10110 เท่าไหร่")).toBe(false);
     expect(isExplicitOrderIntentText("ติดตามสถานะ")).toBe(false);
     expect(isExplicitOrderIntentText("โปรโมชั่น")).toBe(false);
