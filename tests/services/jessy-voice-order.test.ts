@@ -293,6 +293,57 @@ describe("Jessy LINE Voice-to-Order adapters and end-to-end flow", () => {
     expect(decision?.itemOps).toEqual([{ action: "ADD", productId: "prod-pork-75", quantity: 2 }]);
   });
 
+  it("injects active promotions at top priority into Gemini order intent prompt", async () => {
+    let sentBody = "";
+    const mockFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      sentBody = String(init?.body ?? "");
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      intent: "ORDER_UPDATE",
+                      itemOps: [],
+                      assistantMessage: "ช่วงนี้มีโปรรับสิ้นปี สเต็กหมู K แถมเกรวี่ 49 บาทค่ะ",
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    }) as unknown as typeof fetch;
+
+    await extractJessyOrderIntentWithGemini({
+      text: "มีเมนูอะไรแนะนำบ้าง",
+      draft: null,
+      catalog: [
+        {
+          id: "prod-pork-k",
+          name: "สเต็กหมู K แถม เกรวี่",
+          categoryName: "หมู",
+          priceBaht: 68,
+          wholesalePriceBaht: 55,
+          activePromoPriceBaht: 49,
+        },
+      ],
+      activePromotionsSummary: "- โปรรับสิ้นปี | เมนูร่วมโปร: สเต็กหมู K แถม เกรวี่ ปกติ ฿68 เหลือ ฿49",
+      recentMessages: [],
+      wholesaleMinPacks: 10,
+      apiKey: "test-key",
+      fetchFn: mockFetch,
+    });
+
+    expect(sentBody).toContain("โปรรับสิ้นปี");
+    expect(sentBody).toContain("ลำดับแรก");
+    expect(sentBody).toContain("โปรพิเศษ฿49");
+  });
+
   it("builds Jessy Order Summary Flex and step Quick Reply buttons", () => {
     const qr = buildJessyStepQuickReply({
       missingFields: ["DELIVERY_METHOD"],

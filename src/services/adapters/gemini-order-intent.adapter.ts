@@ -21,6 +21,7 @@ export interface JessyCatalogItemForAi {
   wholesalePriceBaht: number;
   bulkPriceBaht?: number | null;
   bulkMinQty?: number;
+  activePromoPriceBaht?: number | null;
   availableStock?: number;
 }
 
@@ -37,6 +38,7 @@ export async function extractJessyOrderIntentWithGemini(params: {
   text: string;
   draft: JessyOrderDraft | null;
   catalog: JessyCatalogItemForAi[];
+  activePromotionsSummary?: string;
   recentMessages: JessyHistoryTurn[];
   savedAddress?: SavedCustomerAddress | null;
   wholesaleMinPacks: number;
@@ -73,18 +75,22 @@ export async function extractJessyOrderIntentWithGemini(params: {
   "postalCode": string | null,
   "couponCode": string | null,
   "note": string | null,
-  "assistantMessage": "คำตอบสั้นๆ ของน้อง Jessy เมื่อลูกค้ายังไม่ได้ระบุเมนูชัด เช่น ขอสั่งซื้อสเต๊ก ให้แนะนำเมนูยอดนิยม 3-4 อย่างและถามจำนวน"
+  "assistantMessage": "คำตอบสั้นๆ ของน้อง Jessy เมื่อลูกค้ายังไม่ได้ระบุเมนูชัด เช่น ขอสั่งซื้อสเต๊ก ให้แนะนำแคมเปญโปรโมชันปัจจุบันและเมนูโปรก่อนเป็นลำดับแรก 3-4 อย่างแล้วถามจำนวน"
 }
 กติกาสำคัญ:
 1. ใช้ productId จาก Catalog ด้านล่างเท่านั้น ห้ามเดาหรือสร้าง productId ใหม่
-2. ถ้าลูกค้าพูดกว้างๆ เช่น "ขอสั่งซื้อสเต๊ก" โดยไม่ระบุรายการ ให้ intent="ORDER_UPDATE", itemOps=[], และเขียน assistantMessage แนะนำเมนูและถามว่าอยากรับตัวไหนกี่ซอง
+2. ถ้าลูกค้าพูดกว้างๆ เช่น "ขอสั่งซื้อสเต๊ก" หรือ "มีเมนูอะไรแนะนำ" โดยไม่ระบุรายการ ให้ intent="ORDER_UPDATE", itemOps=[], และเขียน assistantMessage แนะนำแคมเปญโปรโมชันปัจจุบันและเมนูโปรก่อนเป็นลำดับแรก (ระบุชื่อแคมเปญและราคาโปรจำนวนเต็มบาท) แล้วถามว่าอยากรับตัวไหนกี่ซอง
 3. ถ้าลูกค้าสั่งซื้อและมี Draft stage="AWAITING_CONFIRM" แล้วตอบยืนยัน/ตกลง/สั่งเลย -> intent="CONFIRM_ORDER"
 4. ถ้าลูกค้าบอกยกเลิก/ล้างตะกร้า -> intent="CANCEL_DRAFT"
 5. ถ้าลูกค้าแค่ถามทั่วไป (ค่าส่ง, วิธีปรุง, ติดตามพัสดุ) และไม่มี Draft ค้าง -> intent="NOT_ORDER"
 6. ถ้าลูกค้าขอคุยแอดมิน/เคลม -> intent="HANDOFF"
 7. ห้ามคำนวณราคารวมเอง ระบบจะคำนวณจากฐานข้อมูลให้ (คละครบ ${params.wholesaleMinPacks} แพ็คได้ราคาส่ง)`;
 
-  const userPayload = `=== Catalog ===
+  const promoBlock = params.activePromotionsSummary?.trim()
+    ? `=== แคมเปญโปรโมชันที่กำลังใช้งานตอนนี้ (ลำดับความสำคัญสูงสุด — แนะนำก่อนเป็นลำดับแรก) ===\n${params.activePromotionsSummary.trim()}\n\n`
+    : "";
+
+  const userPayload = `${promoBlock}=== Catalog ===
 ${catalogLines}
 
 === Draft ปัจจุบัน ===

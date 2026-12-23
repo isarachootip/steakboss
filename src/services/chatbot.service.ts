@@ -7,7 +7,8 @@ import { listPublishedGuides } from "./content.service";
 import { lookupOrderForTracking } from "./order.service";
 import { resolveShippingZone, ZONE_LABELS } from "@/domain/shipping";
 import { formatCatalogForAiPrompt } from "@/domain/ai-catalog-context";
-import { buildCatalogChatReply } from "@/domain/chatbot-catalog-reply";
+import { buildCatalogChatReply, buildChatbotAiSystemPrompt } from "@/domain/chatbot-catalog-reply";
+import { listActivePromotions } from "./promotion.service";
 import { formatBaht } from "@/lib/format";
 import { formatGuideChatReply, matchGuideForChatQuery } from "@/domain/content-defaults";
 import { generateBossBotAiReply } from "./adapters/llm.adapter";
@@ -74,31 +75,29 @@ async function buildRuleReply(params: {
   }
   if (/จ่าย|โอน|พร้อมเพย์|qr|คิวอาร์|ชำระ|สลิป|ปลายทาง|cod/.test(s)) {
     if (channel === "LINE") {
-      const pendingReply = await buildLinePendingPaymentReply({
-        userId,
-        lineUserId: externalId,
-      });
+      const pendingReply = await buildLinePendingPaymentReply({ userId, lineUserId: externalId });
       if (pendingReply) return pendingReply;
     }
     const activeAccount = await getActivePaymentAccount();
-    return {
-      text: `ร้านรองรับการโอนชำระผ่าน${buildPaymentInstructionText(activeAccount)}ครับ (ไม่มีบริการเก็บเงินปลายทาง)\nหลังสั่งซื้อกรุณาโอนชำระและแนบสลิปเพื่อตรวจสอบก่อนยืนยันออเดอร์ครับ`,
-    };
+    return { text: `ร้านรองรับการโอนชำระผ่าน${buildPaymentInstructionText(activeAccount)}ครับ (ไม่มีบริการเก็บเงินปลายทาง)\nหลังสั่งซื้อกรุณาโอนชำระและแนบสลิปเพื่อตรวจสอบก่อนยืนยันออเดอร์ครับ` };
   }
   if (/เก็บ|แช่แข็ง|ฟรีซ/.test(s)) {
     return { text: "เก็บในช่องแช่แข็ง -18°C ครับ ละลายแล้วไม่ควรนำกลับไปแช่แข็งซ้ำ" };
   }
 
-  const products = await listCatalogProducts();
-  const catalogReply = buildCatalogChatReply(s, products, settings.wholesaleMinPacks);
+  const [products, activePromotions] = await Promise.all([
+    listCatalogProducts(),
+    listActivePromotions().catch(() => []),
+  ]);
+  const catalogReply = buildCatalogChatReply(s, products, settings.wholesaleMinPacks, activePromotions);
   if (catalogReply) return { text: catalogReply };
 
-  const catalogSummary = formatCatalogForAiPrompt(products);
   const isLine = channel === "LINE";
-  const personaIntro = isLine
-    ? `คุณคือ "น้อง Jessy" ผู้ช่วยรับออเดอร์ร้าน STEAKBOSS DC ภายใต้ Brand SteakBoss (ซ.รามอินทรา 57 แยก 8 ท่าแร้ง บางเขน กทม.) พูดภาษาไทยสุภาพ น่ารัก ลงท้ายค่ะ/นะคะ สั้นไม่เกิน 5 บรรทัด`
-    : `คุณคือ "บอสบอท" ผู้ช่วยร้าน STEAKBOSS DC ภายใต้ Brand SteakBoss (ซ.รามอินทรา 57 แยก 8 ท่าแร้ง บางเขน กทม.) ตอบภาษาไทยสุภาพ ลงท้ายครับ สั้นไม่เกิน 5 บรรทัด`;
-  const sysPrompt = `${personaIntro}\nสั่งคละครบ ${settings.wholesaleMinPacks} แพ็คได้ราคาส่งอัตโนมัติ\nค่าส่งรถเย็น: กทม. ฿${settings.bkkShipBaht}, ตจว. ฿${settings.upcShipBaht}, ส่งฟรีเมื่อครบ ฿${settings.freeShipThreshold}\nรายการสินค้าทั้งหมด:\n${catalogSummary}`;
+  const sysPrompt = buildChatbotAiSystemPrompt({
+    channel, wholesaleMinPacks: settings.wholesaleMinPacks, bkkShipBaht: settings.bkkShipBaht,
+    upcShipBaht: settings.upcShipBaht, freeShipThreshold: settings.freeShipThreshold,
+    catalogSummary: formatCatalogForAiPrompt(products), activePromotions,
+  });
   const aiText = await generateBossBotAiReply(sysPrompt, text, { threadId, userId, channel, customerName });
   if (aiText) return { text: aiText };
 

@@ -9,7 +9,7 @@ interface ChatMsg {
   content: string;
 }
 
-const QUICK_REPLIES = ["แนะนำเมนูหน่อย", "ค่าส่งเท่าไหร่", "วิธีปรุง", "สายคลีนกินอะไรดี", "คุยแอดมิน"];
+const QUICK_REPLIES = ["โปรโมชันวันนี้", "แนะนำเมนูหน่อย", "ค่าส่งเท่าไหร่", "วิธีปรุง", "สายคลีนกินอะไรดี", "คุยแอดมิน"];
 
 const INITIAL_BOT_MESSAGE: ChatMsg = {
   sender: "BOT",

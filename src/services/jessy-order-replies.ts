@@ -23,16 +23,33 @@ export interface JessyReplyResult {
 
 export function buildJessyBrowsingReply(params: {
   assistantMessage?: string;
-  popularSamples: Array<{ name: string; priceBaht: number }>;
+  promoCampaignTitle?: string;
+  popularSamples: Array<{
+    name: string;
+    priceBaht: number;
+    promoPriceBaht?: number | null;
+    campaignTitle?: string;
+  }>;
 }): JessyReplyResult {
   const sampleLines = params.popularSamples
     .slice(0, 4)
-    .map((p) => `• ${p.name} (${formatBaht(p.priceBaht)})`)
+    .map((p) =>
+      p.promoPriceBaht != null
+        ? `• ${p.name} พิเศษ ${formatBaht(Math.round(p.promoPriceBaht))} (ปกติ ${formatBaht(Math.round(p.priceBaht))})`
+        : `• ${p.name} (${formatBaht(Math.round(p.priceBaht))})`
+    )
     .join("\n");
+
+  const hasPromo =
+    Boolean(params.promoCampaignTitle?.trim()) ||
+    params.popularSamples.some((p) => p.promoPriceBaht != null);
+  const sectionHeader = hasPromo
+    ? `🔥 โปรโมชันแนะนำตอนนี้${params.promoCampaignTitle?.trim() ? ` (${params.promoCampaignTitle.trim()})` : ""}:`
+    : "เมนูยอดนิยม:";
 
   const text =
     params.assistantMessage?.trim() ||
-    `น้อง Jessy ยินดีรับออเดอร์ค่ะ 🥩\nวันนี้รับสเต๊กเมนูไหนดีคะ? แจ้งชื่อเมนูและจำนวนซองด้วยเสียงหรือพิมพ์ได้เลยค่ะ เช่น "เอาพอร์คชอป 2 ซอง กับสเต๊กไก่สไปซี่ 2 ซอง"\n\nเมนูยอดนิยม:\n${sampleLines}`;
+    `น้อง Jessy ยินดีรับออเดอร์ค่ะ 🥩\n${sectionHeader}\n${sampleLines}\n\nสนใจรับเมนูไหนกี่ซอง แจ้งด้วยเสียงหรือพิมพ์ได้เลยค่ะ เช่น "เอาพอร์คชอป 2 ซอง กับสเต๊กไก่สไปซี่ 2 ซอง"`;
 
   const quickReply = buildJessyStepQuickReply({
     missingFields: ["ITEMS"],

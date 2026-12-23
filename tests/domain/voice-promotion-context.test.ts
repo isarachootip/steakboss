@@ -187,6 +187,14 @@ describe("voice-promotion-context & strict Promotion+KM catalog filtering", () =
     });
     expect(fullPrompt).toContain("โปรรับสิ้นปี");
     expect(fullPrompt).toContain("฿49");
+    expect(fullPrompt).toContain("ลำดับแรก");
+    expect(fullPrompt.indexOf("แคมเปญโปรโมชันที่กำลังใช้งานตอนนี้")).toBeGreaterThan(-1);
+    expect(fullPrompt.indexOf("แคมเปญโปรโมชันที่กำลังใช้งานตอนนี้")).toBeLessThan(
+      fullPrompt.indexOf("ข้อมูลเมนู (จาก Promotion และ Voice KM")
+    );
+    expect(fullPrompt).toContain("สวัสดีค่ะ น้อง Jessy สเต๊กบอสส์ค่ะ ช่วงนี้มี โปรรับสิ้นปี");
+    expect(promptBlock).toContain("ลดพิเศษส่งท้ายปี");
+    expect(promptBlock).toContain("ลดราคาสเต๊กหมู K แถมเกรวี่");
 
     const kmItems = buildVoiceKmFromPromotions(ACTIVE_PROMOTIONS, new Map());
     expect(kmItems).toHaveLength(1);

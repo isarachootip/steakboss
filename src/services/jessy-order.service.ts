@@ -1,29 +1,17 @@
 import { db } from "@/lib/db";
-import { pickPopularCatalogSamples } from "@/domain/ai-catalog-context";
+import { buildPromotionPromptSummary, pickPromotionFirstSamples } from "@/domain/promotion-recommendation";
 import {
-  applyDecisionToDraft,
-  createEmptyJessyDraft,
-  extractDeterministicDecision,
-  hasActiveJessyDraft,
-  isExplicitOrderIntentText,
-  parseJessyDraft,
+  applyDecisionToDraft, createEmptyJessyDraft, extractDeterministicDecision,
+  hasActiveJessyDraft, isExplicitOrderIntentText, parseJessyDraft,
 } from "@/domain/jessy-order-draft";
 import type { JessyAiDecision } from "@/schemas/jessy-order.schema";
 import { extractJessyOrderIntentWithGemini } from "./adapters/gemini-order-intent.adapter";
 import { buildSteakbossQuickReply } from "./adapters/line-flex";
-import {
-  confirmJessyOrderDraft,
-  loadSavedCustomerAddress,
-  quoteDraftSafe,
-  saveThreadDraft,
-} from "./jessy-order-draft-repo";
-import {
-  buildJessyBrowsingReply,
-  buildJessyProgressReply,
-  type JessyReplyResult,
-} from "./jessy-order-replies";
+import { confirmJessyOrderDraft, loadSavedCustomerAddress, quoteDraftSafe, saveThreadDraft } from "./jessy-order-draft-repo";
+import { buildJessyBrowsingReply, buildJessyProgressReply, type JessyReplyResult } from "./jessy-order-replies";
 import { resolvePublicHttpsBaseUrl } from "./line-payment-reply.service";
 import { listCatalogProducts } from "./product.service";
+import { listActivePromotions } from "./promotion.service";
 import { getStoreSettings } from "./settings.service";
 
 export { confirmJessyOrderDraft } from "./jessy-order-draft-repo";
@@ -49,7 +37,7 @@ export async function tryHandleJessyLineOrder(params: {
     return null;
   }
 
-  const [catalog, settings, customerCtx, recentMsgs] = await Promise.all([
+  const [catalog, settings, customerCtx, recentMsgs, activePromotions] = await Promise.all([
     listCatalogProducts(),
     getStoreSettings(),
     loadSavedCustomerAddress(params.userId, params.lineUserId),
@@ -59,6 +47,7 @@ export async function tryHandleJessyLineOrder(params: {
       take: 6,
       select: { sender: true, content: true },
     }),
+    listActivePromotions().catch(() => []),
   ]);
 
   const extractImpl = params.extractFn ?? extractJessyOrderIntentWithGemini;
@@ -66,16 +55,12 @@ export async function tryHandleJessyLineOrder(params: {
     text: params.text,
     draft: currentDraft,
     catalog: catalog.map((p) => ({
-      id: p.id,
-      name: p.name,
-      categoryName: p.categoryName,
-      weightGrams: p.weightGrams,
-      priceBaht: p.priceBaht,
-      wholesalePriceBaht: p.wholesalePriceBaht,
-      bulkPriceBaht: p.bulkPriceBaht,
-      bulkMinQty: p.bulkMinQty,
-      availableStock: p.availableStock,
+      id: p.id, name: p.name, categoryName: p.categoryName, weightGrams: p.weightGrams,
+      priceBaht: p.priceBaht, wholesalePriceBaht: p.wholesalePriceBaht,
+      bulkPriceBaht: p.bulkPriceBaht, bulkMinQty: p.bulkMinQty,
+      activePromoPriceBaht: p.activePromoPriceBaht, availableStock: p.availableStock,
     })),
+    activePromotionsSummary: buildPromotionPromptSummary(activePromotions),
     recentMessages: recentMsgs.reverse(),
     savedAddress: customerCtx.savedAddress,
     wholesaleMinPacks: settings.wholesaleMinPacks,
@@ -129,7 +114,8 @@ export async function tryHandleJessyLineOrder(params: {
   if (nextDraft.items.length === 0) {
     return buildJessyBrowsingReply({
       assistantMessage: decision.assistantMessage,
-      popularSamples: pickPopularCatalogSamples(catalog, 4).map((p) => ({ name: p.name, priceBaht: p.priceBaht })),
+      promoCampaignTitle: activePromotions[0]?.title,
+      popularSamples: pickPromotionFirstSamples(catalog, activePromotions, 4),
     });
   }
 

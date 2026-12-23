@@ -165,4 +165,53 @@ describe("connectJessyLiveSession protocol & caption safety", () => {
     vi.advanceTimersByTime(600);
     expect(onTurnComplete).toHaveBeenCalledTimes(1);
   });
+
+  it("prompts Jessy to open with the active promotion campaign first on fresh calls", async () => {
+    await connectJessyLiveSession({
+      meta: {
+        ...BASE_META,
+        activePromotions: [
+          {
+            id: "promo-1",
+            title: "โปรรับสิ้นปี",
+            badgeText: "โปรโมชันพิเศษ",
+            subtitle: "สั่งวันนี้ได้กินดีถึงปีใหม่",
+            description: "ลดหนัก",
+            dateRangeText: "21 ธ.ค. – 26 ธ.ค.",
+            items: [
+              {
+                productId: "p-1",
+                productName: "สเต็กหมู K แถม เกรวี่",
+                regularPriceBaht: 68,
+                promoPriceBaht: 49,
+              },
+            ],
+          },
+        ],
+      },
+      audio: createFakeAudio(),
+      callbacks: {
+        getOrderState: () => ({
+          items: [], deliveryMethod: null, customerName: "", customerPhone: "",
+          addressText: "", postalCode: "", couponCode: "", note: "",
+        }),
+        onSetupComplete: vi.fn(),
+        onSpeakingChange: vi.fn(),
+        onActivity: vi.fn(),
+        onTranscript: vi.fn(),
+        onTurnComplete: vi.fn(),
+        onStateChange: vi.fn(),
+        onOrderCreated: vi.fn(),
+        onError: vi.fn(),
+        onClosed: vi.fn(),
+      },
+    });
+
+    capturedConnectParams?.callbacks.onmessage({ setupComplete: {} } as LiveServerMessage);
+    expect(mockSendClientContent).toHaveBeenCalledTimes(1);
+    const sent = mockSendClientContent.mock.calls[0]?.[0] as {
+      turns: Array<{ parts: Array<{ text: string }> }>;
+    };
+    expect(sent.turns[0]?.parts[0]?.text).toContain("โปรโมชัน");
+  });
 });

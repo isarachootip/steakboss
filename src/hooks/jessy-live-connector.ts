@@ -20,6 +20,8 @@ export { fetchLiveVoiceSessionMeta, formatLiveCloseReason };
 export type { ConnectJessyLiveCallbacks, ConnectedJessyLiveHandle };
 
 const DEFAULT_GREETING_PROMPT = "เริ่มทักทายลูกค้าสั้นๆ เป็นภาษาไทยตอนนี้เลยค่ะ";
+const PROMO_FIRST_GREETING_PROMPT =
+  "เริ่มทักทายลูกค้าสั้นๆ เป็นภาษาไทย พร้อมแนะนำแคมเปญโปรโมชันปัจจุบันขึ้นก่อนเป็นลำดับแรกตอนนี้เลยค่ะ";
 
 export async function connectJessyLiveSession(params: {
   meta: LiveVoiceSessionResponse;
@@ -106,9 +108,13 @@ export async function connectJessyLiveSession(params: {
           const shouldSendPrompt =
             Boolean(initialUserPrompt) || (!suppressInitialGreeting && !sessionResumptionHandle);
           if (shouldSendPrompt) {
+            const greetingPrompt =
+              (meta.activePromotions?.length ?? 0) > 0
+                ? PROMO_FIRST_GREETING_PROMPT
+                : DEFAULT_GREETING_PROMPT;
             try {
               liveSession?.sendClientContent({
-                turns: [{ role: "user", parts: [{ text: initialUserPrompt ?? DEFAULT_GREETING_PROMPT }] }],
+                turns: [{ role: "user", parts: [{ text: initialUserPrompt ?? greetingPrompt }] }],
                 turnComplete: true,
               });
             } catch { /* ignore if closing */ }

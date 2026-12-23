@@ -68,6 +68,20 @@ export function buildLivePromotionSummaries(
   });
 }
 
+export function formatPromoCampaignMeta(
+  subtitle: string | null | undefined,
+  description: string | null | undefined,
+  maxLen = 100
+): string {
+  const parts: string[] = [];
+  const sub = subtitle?.trim();
+  const desc = description?.trim();
+  if (sub) parts.push(sub);
+  if (desc && desc !== sub) parts.push(desc);
+  if (parts.length === 0) return "";
+  return parts.join(" · ").slice(0, maxLen);
+}
+
 export function formatActivePromotionsForLivePrompt(
   promotions: readonly LivePromotionSummary[]
 ): string {
@@ -75,8 +89,8 @@ export function formatActivePromotionsForLivePrompt(
   const lines = promotions.slice(0, 6).map((promo) => {
     const badge = promo.badgeText ? ` [${promo.badgeText}]` : "";
     const dates = promo.dateRangeText ? ` (${promo.dateRangeText})` : "";
-    const desc = promo.subtitle || promo.description;
-    const descPart = desc ? ` — ${desc.slice(0, 80)}` : "";
+    const desc = formatPromoCampaignMeta(promo.subtitle, promo.description, 100);
+    const descPart = desc ? ` — ${desc}` : "";
     const itemSummary = promo.items
       .slice(0, 6)
       .map(
@@ -89,7 +103,7 @@ export function formatActivePromotionsForLivePrompt(
   });
 
   return [
-    "แคมเปญโปรโมชันที่กำลังใช้งานตอนนี้ (ใช้ตอบลูกค้าทันทีเมื่อถามโปรโมชันหรือสินค้าราคาพิเศษ):",
+    "แคมเปญโปรโมชันที่กำลังใช้งานตอนนี้ (ลำดับความสำคัญสูงสุด — แนะนำลูกค้าก่อนเป็นลำดับแรกตั้งแต่เปิดสาย และทุกครั้งที่ลูกค้าขอคำแนะนำเมนูหรือถามโปรโมชัน):",
     ...lines,
   ].join("\n");
 }
