@@ -95,9 +95,7 @@ describe("Jessy Gemini Live Voice domain config & order reducer", () => {
       "submit_confirmed_order",
     ]);
 
-    const submitTool = tools.find((t) => t.name === "submit_confirmed_order");
-    expect(submitTool?.behavior).toBe(Behavior.NON_BLOCKING);
-    for (const tool of tools.filter((t) => t.name !== "submit_confirmed_order")) {
+    for (const tool of tools) {
       expect(tool.behavior).not.toBe(Behavior.NON_BLOCKING);
     }
   });

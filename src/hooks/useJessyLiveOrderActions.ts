@@ -17,6 +17,7 @@ import {
 import { clearLiveVoiceSnapshot } from "@/domain/jessy-live-snapshot";
 import {
   announceOrderSubmittingFeedback,
+  playOrderCreatedSuccessChime,
   stopOrderSubmittingFeedback,
 } from "@/lib/audio/voice-order-feedback";
 import type { LiveDeliveryArgs, LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
@@ -103,13 +104,14 @@ export function useJessyLiveOrderActions(params: {
             return { status: "ERROR", error: res.error };
           }
           stopOrderSubmittingFeedback();
+          playOrderCreatedSuccessChime();
           clearLiveVoiceSnapshot();
           createdOrderRef.current = res.order;
           setCreatedOrder(res.order);
           setOrderProgress({ phase: "CREATED", missingFields: [], errorMessage: null });
           setStatus("ORDERED");
           pushTranscript("SYSTEM", `สร้างออเดอร์ ${res.order.orderNo} เรียบร้อยแล้วค่ะ`);
-          if (source === "MANUAL") {
+          if (source === "MANUAL" || source === "AUTO_GUARD") {
             endCall(`ยืนยันเปิดออเดอร์ ${res.order.orderNo} เรียบร้อยแล้วค่ะ`);
           }
           return { status: "CREATED", order: res.order };

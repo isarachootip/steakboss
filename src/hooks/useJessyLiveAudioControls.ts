@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useRef, useState, type MutableRefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
 import type { LiveTalkMode } from "@/schemas/live-voice.schema";
 import type { ConnectedJessyLiveHandle } from "./jessy-live-connector";
+import { createPttTailController } from "./jessy-live-ptt-tail";
 
 export type { LiveTalkMode };
 
@@ -31,6 +32,9 @@ export function useJessyLiveAudioControls(params: UseJessyLiveAudioControlsParam
 
   const talkModeRef = useRef<LiveTalkMode>("PTT");
   const isPttHoldingRef = useRef(false);
+  const pttTailRef = useRef(createPttTailController());
+
+  useEffect(() => () => pttTailRef.current.cancel(), []);
 
   const sendAutoAudioEndSignal = useCallback((armWatchdog: boolean) => {
     if (!setupReadyRef.current || !liveHandleRef.current) return;
@@ -42,6 +46,7 @@ export function useJessyLiveAudioControls(params: UseJessyLiveAudioControlsParam
   }, [lastActivityAtRef, liveHandleRef, onUserTurnSubmitted, setupReadyRef]);
 
   const resetAudioControls = useCallback(() => {
+    pttTailRef.current.cancel();
     setMicLevel(0);
     setIsMuted(false);
     isPttHoldingRef.current = false;
@@ -49,6 +54,7 @@ export function useJessyLiveAudioControls(params: UseJessyLiveAudioControlsParam
   }, [setMicLevel]);
 
   const forceReleasePtt = useCallback(() => {
+    pttTailRef.current.cancel();
     if (isPttHoldingRef.current) {
       isPttHoldingRef.current = false;
       setIsPttHolding(false);
@@ -69,6 +75,7 @@ export function useJessyLiveAudioControls(params: UseJessyLiveAudioControlsParam
 
   const setTalkMode = useCallback((mode: LiveTalkMode) => {
     if (talkModeRef.current === mode) return;
+    pttTailRef.current.cancel();
     talkModeRef.current = mode;
     setTalkModeState(mode);
     isPttHoldingRef.current = false;
@@ -93,12 +100,16 @@ export function useJessyLiveAudioControls(params: UseJessyLiveAudioControlsParam
     ) {
       return;
     }
+    const continuingTail = pttTailRef.current.hasPending();
+    pttTailRef.current.cancel();
     isPttHoldingRef.current = true;
     liveHandleRef.current.flushPendingCaptions();
     audioRef.current.interruptPlayback((playing) => { isSpeakingRef.current = playing; });
-    try {
-      liveHandleRef.current.session.sendRealtimeInput({ activityStart: {} });
-    } catch { /* socket closing */ }
+    if (!continuingTail) {
+      try {
+        liveHandleRef.current.session.sendRealtimeInput({ activityStart: {} });
+      } catch { /* socket closing */ }
+    }
     audioRef.current.setMuted(false);
     setIsMuted(false);
     setIsPttHolding(true);
@@ -109,15 +120,18 @@ export function useJessyLiveAudioControls(params: UseJessyLiveAudioControlsParam
     if (talkModeRef.current !== "PTT" || !audioRef.current || !isPttHoldingRef.current) return;
     isPttHoldingRef.current = false;
     setIsPttHolding(false);
-    audioRef.current.setMuted(true);
-    setIsMuted(true);
-    setMicLevel(0);
-    if (!setupReadyRef.current || !liveHandleRef.current) return;
-    try {
-      liveHandleRef.current.session.sendRealtimeInput({ activityEnd: {} });
-      lastActivityAtRef.current = Date.now();
-      onUserTurnSubmitted?.();
-    } catch { /* socket closing */ }
+    pttTailRef.current.scheduleRelease(() => {
+      if (talkModeRef.current !== "PTT" || isPttHoldingRef.current) return;
+      audioRef.current?.setMuted(true);
+      setIsMuted(true);
+      setMicLevel(0);
+      if (!setupReadyRef.current || !liveHandleRef.current) return;
+      try {
+        liveHandleRef.current.session.sendRealtimeInput({ activityEnd: {} });
+        lastActivityAtRef.current = Date.now();
+        onUserTurnSubmitted?.();
+      } catch { /* socket closing */ }
+    });
   }, [audioRef, lastActivityAtRef, liveHandleRef, onUserTurnSubmitted, setMicLevel, setupReadyRef]);
 
   const finishSpeaking = useCallback(() => {

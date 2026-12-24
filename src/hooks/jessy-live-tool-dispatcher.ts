@@ -1,11 +1,5 @@
-import {
-  FunctionResponseScheduling,
-  type FunctionCall,
-  type FunctionResponse,
-} from "@google/genai";
+import type { FunctionCall, FunctionResponse } from "@google/genai";
 import { LIVE_TOOL_TIMEOUT_MS, withTimeout } from "@/domain/gemini-resilience";
-
-const NON_BLOCKING_TOOL_NAMES = new Set(["submit_confirmed_order"]);
 
 export interface LiveToolDispatcherOptions {
   timeoutMs?: number;
@@ -70,11 +64,7 @@ export function createLiveToolDispatcher(options: LiveToolDispatcherOptions): Li
           cancelledIds.delete(callId);
           continue;
         }
-        const fnResp: FunctionResponse = { id: call.id, name: call.name, response };
-        if (call.name && NON_BLOCKING_TOOL_NAMES.has(call.name)) {
-          fnResp.scheduling = FunctionResponseScheduling.WHEN_IDLE;
-        }
-        activeResponses.push(fnResp);
+        activeResponses.push({ id: call.id, name: call.name, response });
       }
 
       if (options.isClosed()) return;

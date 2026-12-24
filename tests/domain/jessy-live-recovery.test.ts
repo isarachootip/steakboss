@@ -4,6 +4,7 @@ import {
   buildLiveResumeContext,
   hasResumableLiveSession,
   isFatalLiveCloseReason,
+  isPureForeignScriptNoise,
   PROACTIVE_ROLLOVER_AGE_MS,
   PROACTIVE_ROLLOVER_PROMPT_TOKENS,
   shouldTriggerProactiveRollover,
@@ -143,6 +144,7 @@ describe("Jessy live session recovery resume prompt", () => {
     const ctx = buildLiveResumeContext(state, CATALOG, [
       { id: "1", speaker: "USER", text: "เอาทีโบน 1 แพ็ค รับเองหน้าร้าน" },
       { id: "2", speaker: "USER", text: "那麼你看" },
+      { id: "3", speaker: "USER", text: "nhìn đi đánh" },
     ]);
 
     expect(ctx).toContain("สเต๊กเนื้อทีโบน");
@@ -151,6 +153,16 @@ describe("Jessy live session recovery resume prompt", () => {
     expect(ctx).toContain("เบอร์โทร");
     expect(ctx).toContain("ห้ามถามซ้ำ");
     expect(ctx).not.toContain("那麼你看");
+    expect(ctx).not.toContain("nhìn đi đánh");
+  });
+
+  it("flags Vietnamese and non-Thai Latin diacritic hallucinations as foreign noise while keeping Thai and plain ASCII English", () => {
+    expect(isPureForeignScriptNoise("nhìn đi đánh")).toBe(true);
+    expect(isPureForeignScriptNoise("cảm ơn bạn")).toBe(true);
+    expect(isPureForeignScriptNoise("那麼你看")).toBe(true);
+    expect(isPureForeignScriptNoise("ยืนยันครับ")).toBe(false);
+    expect(isPureForeignScriptNoise("ok confirm")).toBe(false);
+    expect(isPureForeignScriptNoise("สเต๊กเนื้อ สัน P 2 แพ็ค")).toBe(false);
   });
 
   it("embeds a pending user message when reconnecting from text input", () => {

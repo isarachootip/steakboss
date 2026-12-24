@@ -5,6 +5,7 @@ export type LiveDiagEvent =
   | "resumption_update"
   | "tool_call"
   | "confirmation_guard_trigger"
+  | "empty_turn"
   | "rollover"
   | "recovery"
   | "mode_switch"

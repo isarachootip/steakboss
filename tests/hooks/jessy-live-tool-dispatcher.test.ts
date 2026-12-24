@@ -116,7 +116,7 @@ describe("LiveToolDispatcher (anti-freeze tool execution)", () => {
     expect(sendResponses).toHaveBeenCalledTimes(1);
   });
 
-  it("attaches WHEN_IDLE scheduling for non-blocking submit_confirmed_order and notifies onToolResponseSent", async () => {
+  it("sends standard blocking tool response for submit_confirmed_order and notifies onToolResponseSent", async () => {
     const sendResponses = vi.fn();
     const onToolResponseSent = vi.fn();
     const dispatcher = createLiveToolDispatcher({
@@ -135,7 +135,6 @@ describe("LiveToolDispatcher (anti-freeze tool execution)", () => {
       {
         id: "c9",
         name: "submit_confirmed_order",
-        scheduling: "WHEN_IDLE",
         response: { ok: true, orderNo: "SB-001" },
       },
     ]);

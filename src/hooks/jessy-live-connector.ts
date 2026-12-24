@@ -1,10 +1,4 @@
-import { GoogleGenAI, Modality, type LiveServerMessage, type Session } from "@google/genai";
-import {
-  buildJessyContextWindowCompressionConfig,
-  buildJessyLiveToolDeclarations,
-  buildJessyRealtimeInputConfig,
-  buildJessySessionResumptionConfig,
-} from "@/domain/jessy-live-config";
+import { GoogleGenAI, type LiveServerMessage, type Session } from "@google/genai";
 import { isFatalLiveCloseReason, isPureForeignScriptNoise } from "@/domain/jessy-live-recovery";
 import { createOutputCollapseTracker, sanitizeLiveTranscriptChunk } from "@/domain/jessy-live-transcript";
 import type { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
@@ -12,16 +6,17 @@ import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
 import { createLiveCaptionScheduler } from "./jessy-live-caption-scheduler";
 import { logLiveDiag } from "./jessy-live-diagnostics";
 import type { ConnectJessyLiveCallbacks, ConnectedJessyLiveHandle } from "./jessy-live-runner-types";
-import { fetchLiveVoiceSessionMeta, formatLiveCloseReason } from "./jessy-live-session-meta";
+import {
+  buildLiveConnectConfig,
+  fetchLiveVoiceSessionMeta,
+  formatLiveCloseReason,
+  resolveLiveGreetingPrompt,
+} from "./jessy-live-session-meta";
 import { createLiveToolDispatcher } from "./jessy-live-tool-dispatcher";
 import { executeJessyLiveToolCall } from "./jessy-live-tools";
 
 export { fetchLiveVoiceSessionMeta, formatLiveCloseReason };
 export type { ConnectJessyLiveCallbacks, ConnectedJessyLiveHandle };
-
-const DEFAULT_GREETING_PROMPT = "เริ่มทักทายลูกค้าสั้นๆ เป็นภาษาไทยตอนนี้เลยค่ะ";
-const PROMO_FIRST_GREETING_PROMPT =
-  "เริ่มทักทายลูกค้าสั้นๆ เป็นภาษาไทย พร้อมแนะนำแคมเปญโปรโมชันปัจจุบันขึ้นก่อนเป็นลำดับแรกตอนนี้เลยค่ะ";
 
 export async function connectJessyLiveSession(params: {
   meta: LiveVoiceSessionResponse;
@@ -38,6 +33,7 @@ export async function connectJessyLiveSession(params: {
   let liveSession: Session | null = null;
   let greeted = false;
   let collapseTriggered = false;
+  let turnProducedOutput = false;
 
   const toolDispatcher = createLiveToolDispatcher({
     executeCall: (call) =>
@@ -68,18 +64,7 @@ export async function connectJessyLiveSession(params: {
 
   liveSession = await ai.live.connect({
     model: meta.model,
-    config: {
-      responseModalities: [Modality.AUDIO],
-      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: meta.voiceName } } },
-      systemInstruction: { parts: [{ text: meta.systemInstruction }] },
-      tools: [{ functionDeclarations: buildJessyLiveToolDeclarations() }],
-      inputAudioTranscription: {},
-      outputAudioTranscription: {},
-      realtimeInputConfig: buildJessyRealtimeInputConfig(meta.talkMode),
-      sessionResumption: buildJessySessionResumptionConfig(sessionResumptionHandle),
-      contextWindowCompression: buildJessyContextWindowCompressionConfig(),
-      temperature: 0.4,
-    },
+    config: buildLiveConnectConfig(meta, sessionResumptionHandle),
     callbacks: {
       onmessage: (msg: LiveServerMessage) => {
         if (msg.usageMetadata) callbacks.onUsageMetadata?.(msg.usageMetadata);
@@ -110,13 +95,10 @@ export async function connectJessyLiveSession(params: {
           const shouldSendPrompt =
             Boolean(initialUserPrompt) || (!suppressInitialGreeting && !sessionResumptionHandle);
           if (shouldSendPrompt) {
-            const greetingPrompt =
-              (meta.activePromotions?.length ?? 0) > 0
-                ? PROMO_FIRST_GREETING_PROMPT
-                : DEFAULT_GREETING_PROMPT;
+            const promptText = resolveLiveGreetingPrompt(meta, initialUserPrompt);
             try {
               liveSession?.sendClientContent({
-                turns: [{ role: "user", parts: [{ text: initialUserPrompt ?? greetingPrompt }] }],
+                turns: [{ role: "user", parts: [{ text: promptText }] }],
                 turnComplete: true,
               });
             } catch { /* ignore if closing */ }
@@ -124,6 +106,7 @@ export async function connectJessyLiveSession(params: {
         }
         const sc = msg.serverContent;
         if (sc?.interrupted) {
+          turnProducedOutput = false;
           collapseTracker.reset();
           scheduler.flushPendingCaptions();
           audio.interruptPlayback((playing) => callbacks.onSpeakingChange(playing));
@@ -131,6 +114,7 @@ export async function connectJessyLiveSession(params: {
         }
         for (const part of sc?.modelTurn?.parts ?? []) {
           if (part.inlineData?.data) {
+            turnProducedOutput = true;
             callbacks.onActivity();
             callbacks.onResponseProgress?.();
             audio.playPcm24kBase64(part.inlineData.data, (playing) => callbacks.onSpeakingChange(playing));
@@ -138,9 +122,10 @@ export async function connectJessyLiveSession(params: {
         }
         if (sc?.inputTranscription?.text) {
           const { cleanText } = sanitizeLiveTranscriptChunk(sc.inputTranscription.text);
-          if (cleanText && !isPureForeignScriptNoise(cleanText)) {
+          if (cleanText) {
             callbacks.onActivity();
-            callbacks.onTranscript("USER", cleanText);
+            if (isPureForeignScriptNoise(cleanText)) callbacks.onUnintelligibleInput?.();
+            else callbacks.onTranscript("USER", cleanText);
           }
         }
         if (sc?.outputTranscription?.text) {
@@ -153,6 +138,7 @@ export async function connectJessyLiveSession(params: {
             return;
           }
           if (inspected.cleanText) {
+            turnProducedOutput = true;
             callbacks.onActivity();
             callbacks.onResponseProgress?.();
             const chunk = inspected.cleanText;
@@ -161,12 +147,16 @@ export async function connectJessyLiveSession(params: {
           }
         }
         if (sc?.turnComplete) {
+          const producedOutput = turnProducedOutput;
+          turnProducedOutput = false;
           collapseTracker.reset();
-          callbacks.onResponseProgress?.();
+          if (producedOutput) callbacks.onResponseProgress?.();
+          else callbacks.onEmptyTurn?.();
           const endDelay = Math.max(0, audio.getQueuedPlaybackMs() - 120);
-          scheduler.scheduleTurnComplete(endDelay, () => callbacks.onTurnComplete());
+          scheduler.scheduleTurnComplete(endDelay, () => callbacks.onTurnComplete(producedOutput));
         }
         if (msg.toolCall?.functionCalls?.length) {
+          turnProducedOutput = true;
           logLiveDiag("tool_call", { names: msg.toolCall.functionCalls.map((c) => c.name) });
           callbacks.onActivity();
           callbacks.onResponseProgress?.();

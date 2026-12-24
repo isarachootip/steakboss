@@ -7,6 +7,7 @@ import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
 import { createLiveConfirmationGuard } from "./jessy-live-confirmation-guard";
 import { connectJessyLiveSession } from "./jessy-live-connector";
 import { logLiveDiag } from "./jessy-live-diagnostics";
+import { createRunnerEmptyTurnHandler } from "./jessy-live-empty-turn-handler";
 import type { LiveSessionRunnerDeps, ManagedSocketMode } from "./jessy-live-runner-types";
 import { createManagedSocketRecovery } from "./jessy-live-session-recovery";
 import type { LiveCreatedOrder } from "./jessy-live-tools";
@@ -41,12 +42,19 @@ export async function openManagedJessyLiveSocket(
     },
   });
 
+  let emptyTurnReset: () => void = () => {};
   const { failSession, triggerAutoRecovery, performSilentRollover } = createManagedSocketRecovery({
-    deps,
-    isCurrent,
-    onBeforeReset: confirmGuard.cancel,
-    openSocket: openManagedJessyLiveSocket,
+    deps, isCurrent, openSocket: openManagedJessyLiveSocket,
+    onBeforeReset: () => { confirmGuard.cancel(); emptyTurnReset(); },
   });
+
+  const emptyTurnHandler = createRunnerEmptyTurnHandler({
+    deps, isCurrent, isSubmitting,
+    hasCreatedOrder: () => Boolean(getCreated()),
+    cancelConfirmGuard: confirmGuard.cancel,
+    triggerReconnect: () => triggerAutoRecovery("watchdog"),
+  });
+  emptyTurnReset = emptyTurnHandler.reset;
 
   deps.manualRefreshRef.current = () => triggerAutoRecovery("manual");
   deps.switchTalkModeRef.current = (nextMode) => {
@@ -104,17 +112,24 @@ export async function openManagedJessyLiveSocket(
         if (speaker === "USER") confirmGuard.scheduleIfEligible();
         if (speaker === "JESSY") confirmGuard.cancel();
       },
-      onTurnComplete: () => {
+      onTurnComplete: (producedOutput = true) => {
         if (!isCurrent()) return;
-        deps.clearWatchdog();
         deps.startNewBubbleRef.current = true;
         deps.usageTrackerRef.current?.flushIncremental();
+        if (!producedOutput) return;
+        deps.clearWatchdog();
         deps.setStatus((cur) => (cur === "THINKING" ? "LISTENING" : cur));
         if (!isSubmitting() && shouldTriggerProactiveRollover({ socketAgeMs: Date.now() - socketOpenedAt, lastPromptTokens })) {
           performSilentRollover(socketOpenedAt, lastPromptTokens);
         }
       },
-      onResponseProgress: () => { confirmGuard.cancel(); deps.clearWatchdog(); },
+      onResponseProgress: () => { emptyTurnHandler.markRealOutput(); confirmGuard.cancel(); deps.clearWatchdog(); },
+      onEmptyTurn: () => {
+        if (!isCurrent()) return;
+        logLiveDiag("empty_turn", { itemCount: deps.orderStateRef.current.items.length });
+        emptyTurnHandler.handleEmptyTurn();
+      },
+      onUnintelligibleInput: () => { if (isCurrent()) emptyTurnHandler.handleUnintelligibleInput(); },
       onToolResponseSent: () => {
         if (!isCurrent() || isSubmitting() || getCreated()) return;
         deps.triggerWatchdogRef.current?.();

@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Loader2, MapPin, ShoppingBag } from "lucide-react";
+import { MapPin, ShoppingBag } from "lucide-react";
 import type { VoiceOrderProgressState } from "@/domain/jessy-live-confirmation";
 import { getMissingLiveOrderFields, type LiveVoiceOrderState } from "@/domain/jessy-live-config";
 import type { LiveCreatedOrder, LiveQuoteSnapshot } from "@/hooks/jessy-live-tools";
@@ -8,6 +8,7 @@ import { formatBaht } from "@/lib/format";
 import { DeliverySlaNotice } from "@/components/store/DeliverySlaNotice";
 import type { LiveCatalogItem, LiveDeliveryArgs, LiveSavedAddress } from "@/schemas/live-voice.schema";
 import { VoiceOrderStatusCard } from "./VoiceOrderStatusCard";
+import { VoiceReadyConfirmBanner } from "./VoiceReadyConfirmBanner";
 
 export function VoiceOrderSummaryCard(props: {
   orderState: LiveVoiceOrderState;
@@ -153,15 +154,12 @@ export function VoiceOrderSummaryCard(props: {
       </div>
 
       {canConfirm && (
-        <button
-          type="button"
-          onClick={props.onConfirmManual}
-          disabled={props.isSubmitting}
-          className={`w-full sb-btn justify-center py-3 text-sm font-bold disabled:opacity-80 ${props.isSubmitting ? "sb-order-submitting-card" : ""}`}
-        >
-          {props.isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-          <span>{props.isSubmitting ? "กำลังสร้างออเดอร์นะคะ กรุณารอสักครู่..." : "ยืนยันสั่งซื้อและรับ QR พร้อมเพย์"}</span>
-        </button>
+        <VoiceReadyConfirmBanner
+          orderState={props.orderState}
+          quote={props.quote}
+          isSubmitting={props.isSubmitting}
+          onConfirmManual={props.onConfirmManual}
+        />
       )}
     </section>
   );

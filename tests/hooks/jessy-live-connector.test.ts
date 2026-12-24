@@ -214,4 +214,74 @@ describe("connectJessyLiveSession protocol & caption safety", () => {
     };
     expect(sent.turns[0]?.parts[0]?.text).toContain("โปรโมชัน");
   });
+
+  it("triggers onEmptyTurn without calling onResponseProgress when turnComplete has no audio, text, or toolCall", async () => {
+    const onResponseProgress = vi.fn();
+    const onEmptyTurn = vi.fn();
+    const onTurnComplete = vi.fn();
+
+    await connectJessyLiveSession({
+      meta: BASE_META,
+      audio: createFakeAudio(0),
+      callbacks: {
+        getOrderState: () => ({
+          items: [], deliveryMethod: null, customerName: "", customerPhone: "",
+          addressText: "", postalCode: "", couponCode: "", note: "",
+        }),
+        onSetupComplete: vi.fn(),
+        onSpeakingChange: vi.fn(),
+        onActivity: vi.fn(),
+        onTranscript: vi.fn(),
+        onTurnComplete,
+        onResponseProgress,
+        onEmptyTurn,
+        onStateChange: vi.fn(),
+        onOrderCreated: vi.fn(),
+        onError: vi.fn(),
+        onClosed: vi.fn(),
+      },
+    });
+
+    capturedConnectParams?.callbacks.onmessage({
+      serverContent: { turnComplete: true },
+    } as LiveServerMessage);
+
+    expect(onResponseProgress).not.toHaveBeenCalled();
+    expect(onEmptyTurn).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(50);
+    expect(onTurnComplete).toHaveBeenCalledWith(false);
+  });
+
+  it("filters Vietnamese diacritic inputTranscription noise and fires onUnintelligibleInput instead of onTranscript", async () => {
+    const onTranscript = vi.fn();
+    const onUnintelligibleInput = vi.fn();
+
+    await connectJessyLiveSession({
+      meta: BASE_META,
+      audio: createFakeAudio(0),
+      callbacks: {
+        getOrderState: () => ({
+          items: [], deliveryMethod: null, customerName: "", customerPhone: "",
+          addressText: "", postalCode: "", couponCode: "", note: "",
+        }),
+        onSetupComplete: vi.fn(),
+        onSpeakingChange: vi.fn(),
+        onActivity: vi.fn(),
+        onTranscript,
+        onTurnComplete: vi.fn(),
+        onUnintelligibleInput,
+        onStateChange: vi.fn(),
+        onOrderCreated: vi.fn(),
+        onError: vi.fn(),
+        onClosed: vi.fn(),
+      },
+    });
+
+    capturedConnectParams?.callbacks.onmessage({
+      serverContent: { inputTranscription: { text: "nhìn đi đánh" } },
+    } as LiveServerMessage);
+
+    expect(onTranscript).not.toHaveBeenCalled();
+    expect(onUnintelligibleInput).toHaveBeenCalledTimes(1);
+  });
 });

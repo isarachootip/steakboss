@@ -26,8 +26,10 @@ export interface ConnectJessyLiveCallbacks {
   onSpeakingChange: (speaking: boolean) => void;
   onActivity: () => void;
   onTranscript: (speaker: "USER" | "JESSY" | "SYSTEM", text: string) => void;
-  onTurnComplete: () => void;
+  onTurnComplete: (producedOutput?: boolean) => void;
   onResponseProgress?: () => void;
+  onEmptyTurn?: () => void;
+  onUnintelligibleInput?: () => void;
   onToolResponseSent?: (toolNames: string[]) => void;
   onGoAway?: () => void;
   onResumptionUpdate?: (newHandle: string | null, resumable: boolean) => void;

@@ -14,6 +14,8 @@ const MAX_RESUME_TURN_CHARS = 280;
 
 const FOREIGN_ONLY_NOISE_RE =
   /[\u0400-\u04FF\u0590-\u06FF\u0900-\u097F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/;
+const LATIN_DIACRITIC_NOISE_RE = /[\u00C0-\u024F\u1E00-\u1EFF]/;
+const THAI_SCRIPT_RE = /[\u0E00-\u0E7F]/;
 const VALID_THAI_LATIN_DIGIT_RE = /[\u0E00-\u0E7FA-Za-z0-9]/;
 const FATAL_CLOSE_REASON_RE = /quota|exhausted|429|billing|api key|auth|token|permission|403|401/i;
 
@@ -29,6 +31,9 @@ const MISSING_FIELD_LABEL: Record<LiveMissingField, string> = {
 export function isPureForeignScriptNoise(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
+  if (LATIN_DIACRITIC_NOISE_RE.test(trimmed) && !THAI_SCRIPT_RE.test(trimmed)) {
+    return true;
+  }
   return FOREIGN_ONLY_NOISE_RE.test(trimmed) && !VALID_THAI_LATIN_DIGIT_RE.test(trimmed);
 }
 

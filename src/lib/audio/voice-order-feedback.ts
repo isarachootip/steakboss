@@ -1,11 +1,8 @@
 "use client";
 
-export const CREATING_ORDER_SPOKEN_TEXT =
-  "กำลังสร้างออเดอร์นะคะ กรุณารอสักครู่ค่ะ";
-
 let lastAnnouncedAt = 0;
 
-function playSoftConfirmationChime(): void {
+function playChimeNotes(notes: ReadonlyArray<number>, stepSec: number, peakGain: number): void {
   if (typeof window === "undefined") return;
   const AudioCtx = window.AudioContext;
   if (!AudioCtx) return;
@@ -13,69 +10,41 @@ function playSoftConfirmationChime(): void {
   try {
     const ctx = new AudioCtx();
     const now = ctx.currentTime;
-    const notes = [587.33, 880]; // D5 -> A5 gentle two-note chime
 
     notes.forEach((freq, idx) => {
+      const start = now + idx * stepSec;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, now + idx * 0.09);
-      gain.gain.setValueAtTime(0.0001, now + idx * 0.09);
-      gain.gain.exponentialRampToValueAtTime(0.07, now + idx * 0.09 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.09 + 0.14);
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(peakGain, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16);
       osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(now + idx * 0.09);
-      osc.stop(now + idx * 0.09 + 0.16);
+      osc.start(start);
+      osc.stop(start + 0.18);
     });
 
     window.setTimeout(() => {
       void ctx.close().catch(() => {});
-    }, 500);
+    }, Math.round((notes.length * stepSec + 0.35) * 1000));
   } catch {
     // Ignore autoplay/WebView audio restrictions
   }
 }
 
-function speakThaiPhrase(text: string): void {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  try {
-    const synth = window.speechSynthesis;
-    synth.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "th-TH";
-    utterance.rate = 1.05;
-    utterance.pitch = 1.05;
-
-    const voices = synth.getVoices();
-    const thaiVoice =
-      voices.find((v) => /th[-_]?th/i.test(v.lang) && /female|premwadee|niwat|kanya|google/i.test(v.name)) ??
-      voices.find((v) => /^th/i.test(v.lang));
-    if (thaiVoice) {
-      utterance.voice = thaiVoice;
-    }
-    synth.speak(utterance);
-  } catch {
-    // Ignore unsupported or blocked speechSynthesis
-  }
-}
-
-export function announceOrderSubmittingFeedback(
-  text: string = CREATING_ORDER_SPOKEN_TEXT
-): void {
+export function announceOrderSubmittingFeedback(): void {
   const now = Date.now();
   if (now - lastAnnouncedAt < 2_500) return;
   lastAnnouncedAt = now;
+  playChimeNotes([587.33, 880], 0.09, 0.07);
+}
 
-  playSoftConfirmationChime();
-  speakThaiPhrase(text);
+export function playOrderCreatedSuccessChime(): void {
+  playChimeNotes([659.25, 880, 1046.5], 0.08, 0.08);
 }
 
 export function stopOrderSubmittingFeedback(): void {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-  try {
-    window.speechSynthesis.cancel();
-  } catch {
-    // ignore
-  }
+  // Pure WebAudio chimes self-terminate; no browser TTS to cancel.
 }

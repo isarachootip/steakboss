@@ -28,13 +28,17 @@ describe("jessy-live-confirmation domain", () => {
   it("detects Thai/English affirmative user confirmation replies while rejecting negations or edits", () => {
     expect(isUserConfirmingOrder("ยืน ยัน ครับ")).toBe(true);
     expect(isUserConfirmingOrder("ยืนยันค่ะ")).toBe(true);
+    expect(isUserConfirmingOrder("ยืน หยัด ตระหง่าน")).toBe(true);
+    expect(isUserConfirmingOrder("ยืนหยัดครับ")).toBe(true);
     expect(isUserConfirmingOrder("สั่งเลยครับ")).toBe(true);
     expect(isUserConfirmingOrder("ตกลงครับ")).toBe(true);
     expect(isUserConfirmingOrder("โอเค เอาเลย")).toBe(true);
     expect(isUserConfirmingOrder("confirm")).toBe(true);
     expect(isUserConfirmingOrder("ครับ")).toBe(true);
 
-    // Must NOT treat edits, questions, or negations as confirmation
+    // Must NOT treat edits, questions, garbled foreign phrases, or negations as confirmation
+    expect(isUserConfirmingOrder("ยัง ไง ครับ")).toBe(false);
+    expect(isUserConfirmingOrder("nhìn đi đánh")).toBe(false);
     expect(isUserConfirmingOrder("ไม่ยืนยันครับ")).toBe(false);
     expect(isUserConfirmingOrder("ยังก่อน ขอเพิ่มอีก 1 แพ็ค")).toBe(false);
     expect(isUserConfirmingOrder("ยกเลิกครับ")).toBe(false);

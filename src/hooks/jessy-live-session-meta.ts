@@ -1,8 +1,47 @@
+import { Modality, type LiveConnectConfig } from "@google/genai";
+import {
+  buildJessyContextWindowCompressionConfig,
+  buildJessyLiveToolDeclarations,
+  buildJessyRealtimeInputConfig,
+  buildJessySessionResumptionConfig,
+} from "@/domain/jessy-live-config";
 import {
   liveVoiceSessionResponseSchema,
   type LiveTalkMode,
   type LiveVoiceSessionResponse,
 } from "@/schemas/live-voice.schema";
+
+const DEFAULT_GREETING_PROMPT = "เริ่มทักทายลูกค้าสั้นๆ เป็นภาษาไทยตอนนี้เลยค่ะ";
+const PROMO_FIRST_GREETING_PROMPT =
+  "เริ่มทักทายลูกค้าสั้นๆ เป็นภาษาไทย พร้อมแนะนำแคมเปญโปรโมชันปัจจุบันขึ้นก่อนเป็นลำดับแรกตอนนี้เลยค่ะ";
+
+export function resolveLiveGreetingPrompt(
+  meta: LiveVoiceSessionResponse,
+  initialUserPrompt?: string
+): string {
+  if (initialUserPrompt) return initialUserPrompt;
+  return (meta.activePromotions?.length ?? 0) > 0
+    ? PROMO_FIRST_GREETING_PROMPT
+    : DEFAULT_GREETING_PROMPT;
+}
+
+export function buildLiveConnectConfig(
+  meta: LiveVoiceSessionResponse,
+  sessionResumptionHandle?: string
+): LiveConnectConfig {
+  return {
+    responseModalities: [Modality.AUDIO],
+    speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: meta.voiceName } } },
+    systemInstruction: { parts: [{ text: meta.systemInstruction }] },
+    tools: [{ functionDeclarations: buildJessyLiveToolDeclarations() }],
+    inputAudioTranscription: {},
+    outputAudioTranscription: {},
+    realtimeInputConfig: buildJessyRealtimeInputConfig(meta.talkMode),
+    sessionResumption: buildJessySessionResumptionConfig(sessionResumptionHandle),
+    contextWindowCompression: buildJessyContextWindowCompressionConfig(),
+    temperature: 0.4,
+  };
+}
 
 export interface FetchLiveVoiceSessionOptions {
   talkMode?: LiveTalkMode;

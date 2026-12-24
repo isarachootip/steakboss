@@ -1,5 +1,4 @@
 import {
-  Behavior,
   EndSensitivity,
   StartSensitivity,
   Type,
@@ -175,7 +174,6 @@ export function buildJessyLiveToolDeclarations(): FunctionDeclaration[] {
     },
     {
       name: "submit_confirmed_order",
-      behavior: Behavior.NON_BLOCKING,
       description:
         'ยืนยันและสร้างออเดอร์จริงในระบบ SteakBoss ใช้เรียกเมื่อทวนรายการและยอดสุทธิครบแล้ว และลูกค้าพูดยืนยันสั่งซื้อชัดเจนเท่านั้น ทันทีที่เรียกต้องพูดบอกลูกค้าทันทีว่า "กำลังสร้างออเดอร์นะคะ กรุณารอสักครู่ค่ะ" ห้ามเงียบระหว่างรอผล',
       parameters: {
