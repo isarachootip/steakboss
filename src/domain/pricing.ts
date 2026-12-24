@@ -1,25 +1,15 @@
 import { fromSatang, multiplyBaht, roundBaht, toSatang } from "./money";
 
-export type CouponType = "FIXED" | "PERCENT" | "FREE_SHIP";
-export type PricingTier = "RETAIL" | "PROMO" | "WHOLESALE" | "BULK";
+export {
+  calculateGrossMargin,
+  evaluateCoupon,
+  type CouponEvaluation,
+  type CouponRecord,
+  type CouponType,
+  type MarginResult,
+} from "./pricing-coupon";
 
-export interface CouponRecord {
-  code: string;
-  type: CouponType;
-  value: number;
-  minSubtotal: number;
-  maxUses: number | null;
-  usedCount: number;
-  expiresAt: Date | null;
-  isActive: boolean;
-}
-
-export interface CouponEvaluation {
-  valid: boolean;
-  discountBaht: number;
-  freeShipping: boolean;
-  reason?: string;
-}
+export type PricingTier = "RETAIL" | "RETAIL_10" | "PROMO" | "WHOLESALE" | "BULK";
 
 export interface CartPriceLineInput {
   productId: string;
@@ -34,6 +24,8 @@ export interface CartPriceLineInput {
 export interface CartPricingContext {
   isWholesaleRole: boolean;
   wholesaleMinPacks: number;
+  retailTier10MinQty?: number;
+  retailTier10DiscountPct?: number;
 }
 
 export interface ResolvedCartPriceLine {
@@ -49,27 +41,48 @@ export interface ResolvedCartPriceLine {
 export interface CartPricingEvaluation {
   pricingTier: PricingTier;
   qualifiesWholesale: boolean;
+  qualifiesRetail10: boolean;
   totalPacks: number;
   packsToWholesale: number;
+  packsToTier10: number;
   subtotalBaht: number;
   retailSubtotalBaht: number;
   tierSavingsBaht: number;
   lines: ResolvedCartPriceLine[];
 }
 
+export const DEFAULT_RETAIL_TIER10_MIN_QTY = 10;
+export const DEFAULT_RETAIL_TIER10_DISCOUNT_PCT = 10;
+export const DEFAULT_WHOLESALE_DISCOUNT_PCT = 20;
+
 export function evaluateCartPricing(
   items: CartPriceLineInput[],
   ctx: CartPricingContext
 ): CartPricingEvaluation {
   const totalPacks = items.reduce((sum, i) => sum + Math.max(0, i.quantity), 0);
-  const minPacks = Math.max(0, ctx.wholesaleMinPacks);
-  const qualifiesWholesale = ctx.isWholesaleRole || (minPacks > 0 && totalPacks >= minPacks);
-  const packsToWholesale = qualifiesWholesale ? 0 : minPacks > 0 ? Math.max(0, minPacks - totalPacks) : 0;
+  const tier10Min = Math.max(
+    0,
+    ctx.retailTier10MinQty ?? ctx.wholesaleMinPacks ?? DEFAULT_RETAIL_TIER10_MIN_QTY
+  );
+  const tier10DiscountPct = Math.min(
+    90,
+    Math.max(0, ctx.retailTier10DiscountPct ?? DEFAULT_RETAIL_TIER10_DISCOUNT_PCT)
+  );
+
+  const qualifiesWholesale = ctx.isWholesaleRole;
+  const qualifiesRetail10 = !qualifiesWholesale && tier10Min > 0 && totalPacks >= tier10Min;
+  const packsToTier10 =
+    qualifiesWholesale || qualifiesRetail10
+      ? 0
+      : tier10Min > 0
+        ? Math.max(0, tier10Min - totalPacks)
+        : 0;
 
   let subtotalSatang = 0;
   let retailSubtotalSatang = 0;
   let hasBulkLine = false;
   let hasWholesaleLine = false;
+  let hasRetail10Line = false;
   let hasPromoLine = false;
 
   const lines: ResolvedCartPriceLine[] = items.map((item) => {
@@ -78,6 +91,13 @@ export function evaluateCartPricing(
     let bestUnit = retailUnit;
     let appliedTier: PricingTier = "RETAIL";
 
+    if (qualifiesRetail10 && tier10DiscountPct > 0) {
+      const tier10Unit = roundBaht(retailUnit * (1 - tier10DiscountPct / 100));
+      if (tier10Unit < bestUnit) {
+        bestUnit = tier10Unit;
+        appliedTier = "RETAIL_10";
+      }
+    }
     if (
       item.promoPriceBaht !== undefined &&
       item.promoPriceBaht !== null &&
@@ -87,9 +107,15 @@ export function evaluateCartPricing(
       bestUnit = roundBaht(item.promoPriceBaht);
       appliedTier = "PROMO";
     }
-    if (qualifiesWholesale && item.wholesalePriceBaht > 0 && item.wholesalePriceBaht < bestUnit) {
-      bestUnit = roundBaht(item.wholesalePriceBaht);
-      appliedTier = "WHOLESALE";
+    if (qualifiesWholesale) {
+      const wholesaleUnit =
+        item.wholesalePriceBaht > 0
+          ? roundBaht(item.wholesalePriceBaht)
+          : roundBaht(retailUnit * (1 - DEFAULT_WHOLESALE_DISCOUNT_PCT / 100));
+      if (wholesaleUnit > 0 && wholesaleUnit < bestUnit) {
+        bestUnit = wholesaleUnit;
+        appliedTier = "WHOLESALE";
+      }
     }
     if (
       item.bulkPriceBaht !== null &&
@@ -104,6 +130,7 @@ export function evaluateCartPricing(
 
     if (appliedTier === "BULK") hasBulkLine = true;
     if (appliedTier === "WHOLESALE") hasWholesaleLine = true;
+    if (appliedTier === "RETAIL_10") hasRetail10Line = true;
     if (appliedTier === "PROMO") hasPromoLine = true;
 
     const lineTotalBaht = multiplyBaht(bestUnit, qty);
@@ -127,55 +154,22 @@ export function evaluateCartPricing(
       ? "WHOLESALE"
       : hasBulkLine
         ? "BULK"
-        : hasPromoLine
-          ? "PROMO"
-          : "RETAIL";
+        : hasRetail10Line
+          ? "RETAIL_10"
+          : hasPromoLine
+            ? "PROMO"
+            : "RETAIL";
 
   return {
     pricingTier,
     qualifiesWholesale,
+    qualifiesRetail10,
     totalPacks,
-    packsToWholesale,
+    packsToWholesale: packsToTier10,
+    packsToTier10,
     subtotalBaht: fromSatang(subtotalSatang),
     retailSubtotalBaht: fromSatang(retailSubtotalSatang),
     tierSavingsBaht: fromSatang(Math.max(0, retailSubtotalSatang - subtotalSatang)),
     lines,
   };
-}
-
-export function evaluateCoupon(
-  coupon: CouponRecord | null,
-  subtotalBaht: number,
-  now: Date = new Date()
-): CouponEvaluation {
-  if (!coupon || !coupon.isActive) {
-    return { valid: false, discountBaht: 0, freeShipping: false, reason: "ไม่พบโค้ดส่วนลดหรือโค้ดถูกปิดใช้งาน" };
-  }
-  if (coupon.expiresAt && coupon.expiresAt.getTime() < now.getTime()) {
-    return { valid: false, discountBaht: 0, freeShipping: false, reason: "โค้ดส่วนลดหมดอายุแล้ว" };
-  }
-  if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses) {
-    return { valid: false, discountBaht: 0, freeShipping: false, reason: "โค้ดส่วนลดถูกใช้ครบสิทธิ์แล้ว" };
-  }
-  if (toSatang(subtotalBaht) < toSatang(coupon.minSubtotal)) {
-    return { valid: false, discountBaht: 0, freeShipping: false, reason: `ยอดสินค้าขั้นต่ำ ${coupon.minSubtotal.toLocaleString("th-TH")} บาท` };
-  }
-  if (coupon.type === "FREE_SHIP") return { valid: true, discountBaht: 0, freeShipping: true };
-  if (coupon.type === "PERCENT") {
-    const pct = Math.min(100, Math.max(0, coupon.value));
-    const rawSatang = Math.round((toSatang(subtotalBaht) * pct) / 100);
-    return { valid: true, discountBaht: fromSatang(Math.min(toSatang(subtotalBaht), rawSatang)), freeShipping: false };
-  }
-  return { valid: true, discountBaht: roundBaht(Math.min(subtotalBaht, Math.max(0, coupon.value))), freeShipping: false };
-}
-
-export interface MarginResult {
-  grossProfitBaht: number;
-  marginPercent: number;
-}
-
-export function calculateGrossMargin(revenueBaht: number, costBaht: number): MarginResult {
-  const grossProfitBaht = roundBaht(revenueBaht - costBaht);
-  const marginPercent = revenueBaht > 0 ? Math.round((grossProfitBaht / revenueBaht) * 1000) / 10 : 0;
-  return { grossProfitBaht, marginPercent };
 }

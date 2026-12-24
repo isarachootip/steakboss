@@ -8,21 +8,172 @@ datasource db {
 }
 
 model User {
-  id           String       @id @default(cuid())
-  role         String       @default("CUSTOMER") // CUSTOMER | WHOLESALE | OWNER | ADMIN | PACKER
-  isActive     Boolean      @default(true)
-  name         String
-  phone        String?      @unique
-  email          String?      @unique
-  lineUserId     String?      @unique
-  linePictureUrl String?
-  passwordHash   String?
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
-  addresses    Address[]
-  orders       Order[]
-  chatThreads  ChatThread[]
-  aiUsageSessions AiUsageSession[]
+  id                String              @id @default(cuid())
+  role              String              @default("CUSTOMER") // CUSTOMER | WHOLESALE | SALES_AGENT | FACTORY | OWNER | ADMIN | PACKER
+  isActive          Boolean             @default(true)
+  canBuyWholesale   Boolean             @default(false)
+  name              String
+  phone             String?             @unique
+  email             String?             @unique
+  lineUserId        String?             @unique
+  linePictureUrl    String?
+  passwordHash      String?
+  dcId              String?
+  factoryId         String?
+  referredByAgentId String?
+  referredAt        DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  dc                DistributionCenter? @relation("DcStaff", fields: [dcId], references: [id], onDelete: SetNull)
+  factory           Factory?            @relation("FactoryStaff", fields: [factoryId], references: [id], onDelete: SetNull)
+  referredByAgent   SalesAgent?         @relation("CustomerReferredByAgent", fields: [referredByAgentId], references: [id], onDelete: SetNull)
+  salesAgentProfile SalesAgent?         @relation("UserSalesAgentProfile")
+  addresses         Address[]
+  orders            Order[]
+  chatThreads       ChatThread[]
+  aiUsageSessions   AiUsageSession[]
+
+  @@index([dcId, role])
+  @@index([factoryId, role])
+  @@index([referredByAgentId])
+}
+
+model Factory {
+  id             String          @id @default(cuid())
+  code           String          @unique
+  name           String
+  contactName    String          @default("")
+  phone          String          @default("")
+  address        String          @default("")
+  isActive       Boolean         @default(true)
+  isDefault      Boolean         @default(false)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  staff          User[]          @relation("FactoryStaff")
+  purchaseOrders PurchaseOrder[]
+
+  @@index([isActive, isDefault])
+}
+
+model DistributionCenter {
+  id                String             @id @default(cuid())
+  code              String             @unique
+  name              String
+  phone             String             @default("")
+  address           String             @default("")
+  lineOaUrl         String             @default("")
+  isActive          Boolean            @default(true)
+  isDefault         Boolean            @default(false)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  staff             User[]             @relation("DcStaff")
+  productStocks     DcProductStock[]
+  paymentAccounts   PaymentAccount[]
+  salesAgents       SalesAgent[]
+  orders            Order[]
+  purchaseOrders    PurchaseOrder[]
+  stockMovements    StockMovement[]
+  commissionEntries CommissionEntry[]
+  commissionPayouts CommissionPayout[]
+  operatingExpenses OperatingExpense[]
+  operatingIncomes  OperatingIncome[]
+
+  @@index([isActive, isDefault])
+}
+
+model DcProductStock {
+  id                String             @id @default(cuid())
+  dcId              String
+  productId         String
+  stockQty          Int                @default(0)
+  lowStockThreshold Int                @default(10)
+  updatedAt         DateTime           @updatedAt
+  dc                DistributionCenter @relation(fields: [dcId], references: [id], onDelete: Cascade)
+  product           Product            @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([dcId, productId])
+  @@index([productId])
+}
+
+model SalesAgent {
+  id                String             @id @default(cuid())
+  userId            String             @unique
+  dcId              String
+  agentCode         String             @unique
+  status            String             @default("PENDING") // PENDING | ACTIVE | SUSPENDED | EXPIRED
+  bankName          String             @default("")
+  bankAccountNo     String             @default("")
+  bankAccountName   String             @default("")
+  promptpayId       String             @default("")
+  annualQuotaBaht   Float              @default(2000)
+  cycleStartsAt     DateTime           @default(now())
+  cycleEndsAt       DateTime
+  lastReminderAt    DateTime?
+  expiredAt         DateTime?
+  approvedById      String?
+  approvedAt        DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  user              User               @relation("UserSalesAgentProfile", fields: [userId], references: [id], onDelete: Cascade)
+  dc                DistributionCenter @relation(fields: [dcId], references: [id])
+  referredCustomers User[]             @relation("CustomerReferredByAgent")
+  attributedOrders  Order[]            @relation("OrderAttributedAgent")
+  placedOrders      Order[]            @relation("OrderPlacedByAgent")
+  commissionEntries CommissionEntry[]
+  commissionPayouts CommissionPayout[]
+
+  @@index([dcId, status])
+  @@index([status, cycleEndsAt])
+}
+
+model CommissionPayout {
+  id              String             @id @default(cuid())
+  payoutNo        String             @unique
+  dcId            String
+  agentId         String
+  periodLabel     String
+  entryCount      Int                @default(0)
+  totalAmountBaht Float              @default(0)
+  status          String             @default("DRAFT") // DRAFT | PAID | CANCELLED
+  slipUrl         String?
+  transferRef     String             @default("")
+  note            String             @default("")
+  paidById        String?
+  paidAt          DateTime?
+  expenseId       String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  dc              DistributionCenter @relation(fields: [dcId], references: [id])
+  agent           SalesAgent         @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  entries         CommissionEntry[]
+
+  @@index([dcId, status, createdAt])
+  @@index([agentId, status])
+}
+
+model CommissionEntry {
+  id             String             @id @default(cuid())
+  orderId        String             @unique
+  dcId           String
+  agentId        String
+  payoutId       String?
+  sourceType     String             // SA_PLACED | CUSTOMER_SELF
+  ratePct        Float
+  baseAmountBaht Float
+  commissionBaht Float
+  status         String             @default("PENDING") // PENDING | ELIGIBLE | PAID | VOIDED
+  deliveredAt    DateTime?
+  voidReason     String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  order          Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  dc             DistributionCenter @relation(fields: [dcId], references: [id])
+  agent          SalesAgent         @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  payout         CommissionPayout?  @relation(fields: [payoutId], references: [id], onDelete: SetNull)
+
+  @@index([dcId, status, createdAt])
+  @@index([agentId, status, deliveredAt])
+  @@index([payoutId])
 }
 
 model Address {
@@ -83,6 +234,7 @@ model Product {
   purchaseOrderItems PurchaseOrderItem[]
   goodsReceiptItems  GoodsReceiptItem[]
   promotionItems     PromotionItem[]
+  dcStocks           DcProductStock[]
   voiceMask          VoiceMenuMask?
 }
 
@@ -98,25 +250,32 @@ model BundleItem {
 }
 
 model StockMovement {
-  id              String   @id @default(cuid())
+  id              String              @id @default(cuid())
   productId       String
+  dcId            String?
   deltaQty        Int
-  type            String   // RESTOCK | RESERVE | DEDUCT | RELEASE | ADJUST
-  reason          String   @default("")
+  type            String              // RESTOCK | RESERVE | DEDUCT | RELEASE | ADJUST
+  reason          String              @default("")
   orderNo         String?
   purchaseOrderNo String?
   goodsReceiptNo  String?
   actorId         String?
-  createdAt       DateTime @default(now())
-  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt       DateTime            @default(now())
+  product         Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  dc              DistributionCenter? @relation(fields: [dcId], references: [id], onDelete: SetNull)
 
   @@index([productId, createdAt])
+  @@index([dcId, productId, createdAt])
 }
 
 model PurchaseOrder {
   id                        String              @id @default(cuid())
   poNo                      String              @unique
   poMode                    String              @default("STANDARD") // STANDARD | QUICK_QUOTE
+  dcId                      String?
+  factoryId                 String?
+  factoryStatus             String              @default("PENDING") // PENDING | ACCEPTED | PRODUCING | DISPATCHED
+  factoryPromisedDate       DateTime?
   supplierName              String              @default("โรงงานอ่างทอง")
   status                    String              @default("OPEN") // WAITING_SUPPLIER_PRICE | PRICE_SUBMITTED | WAITING_CUSTOMER_PAYMENT | PENDING_APPROVAL | OPEN | PARTIAL | RECEIVED | SHORT_CLOSED | CANCELLED
   expectedDate              DateTime
@@ -161,10 +320,14 @@ model PurchaseOrder {
   createdAt                 DateTime            @default(now())
   updatedAt                 DateTime            @updatedAt
   sourceOrder               Order?              @relation(fields: [sourceOrderId], references: [id], onDelete: SetNull)
+  dc                        DistributionCenter? @relation(fields: [dcId], references: [id], onDelete: SetNull)
+  factory                   Factory?            @relation(fields: [factoryId], references: [id], onDelete: SetNull)
   items                     PurchaseOrderItem[]
   receipts                  GoodsReceipt[]
 
   @@index([status, expectedDate])
+  @@index([dcId, createdAt])
+  @@index([factoryId, status])
   @@index([createdAt])
 }
 
@@ -237,48 +400,60 @@ model Coupon {
 }
 
 model StoreSetting {
-  id                String   @id @default("default")
-  bkkShipBaht       Int      @default(60)
-  upcShipBaht       Int      @default(120)
-  freeShipThreshold Int      @default(990)
-  codFeeBaht        Int      @default(20)
-  wholesaleMinPacks Int      @default(10)
-  phone             String   @default("081-234-5678")
-  lineId            String   @default("@steakboss")
-  lineOaUrl         String   @default("https://line.me/R/ti/p/@steakboss")
-  promptpayId       String   @default("0636395619")
-  promptpayName     String   @default("อิศระ ชูทิพย์")
-  facebookPage      String   @default("steakbossoriginal")
-  unpaidExpireHours Int      @default(24)
-  slipVerifyMode    String   @default("AUTO") // AUTO | MANUAL
-  updatedAt         DateTime @updatedAt
+  id                       String   @id @default("default")
+  bkkShipBaht              Int      @default(60)
+  upcShipBaht              Int      @default(120)
+  freeShipThreshold        Int      @default(990)
+  codFeeBaht               Int      @default(20)
+  wholesaleMinPacks        Int      @default(10)
+  retailTier10MinQty       Int      @default(10)
+  retailTier10DiscountPct  Float    @default(10)
+  saOrderCommissionPct     Float    @default(6)
+  saSelfOrderCommissionPct Float    @default(3)
+  saAnnualQuotaBaht        Float    @default(2000)
+  phone                    String   @default("081-234-5678")
+  lineId                   String   @default("@steakboss")
+  lineOaUrl                String   @default("https://line.me/R/ti/p/@steakboss")
+  promptpayId              String   @default("0636395619")
+  promptpayName            String   @default("อิศระ ชูทิพย์")
+  facebookPage             String   @default("steakbossoriginal")
+  unpaidExpireHours        Int      @default(24)
+  slipVerifyMode           String   @default("AUTO") // AUTO | MANUAL
+  updatedAt                DateTime @updatedAt
 }
 
 model PaymentAccount {
-  id            String   @id @default(cuid())
-  type          String   @default("PROMPTPAY") // PROMPTPAY | BANK
-  label         String   @default("")
+  id            String              @id @default(cuid())
+  dcId          String?
+  type          String              @default("PROMPTPAY") // PROMPTPAY | BANK
+  label         String              @default("")
   accountNumber String
   accountName   String
-  bankName      String   @default("")
-  qrImageUrl    String   @default("")
-  isActive      Boolean  @default(false)
-  isEnabled     Boolean  @default(true)
-  sortOrder     Int      @default(0)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  bankName      String              @default("")
+  qrImageUrl    String              @default("")
+  isActive      Boolean             @default(false)
+  isEnabled     Boolean             @default(true)
+  sortOrder     Int                 @default(0)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  dc            DistributionCenter? @relation(fields: [dcId], references: [id], onDelete: SetNull)
 
+  @@index([dcId, isActive, sortOrder])
   @@index([isActive, sortOrder])
   @@index([isEnabled, sortOrder])
 }
 
 model Order {
-  id             String       @id @default(cuid())
-  orderNo        String       @unique
-  userId         String?
-  channel        String       @default("WEB") // WEB | LINE
-  status         String       @default("PENDING_PAYMENT")
-  pricingTier    String       @default("RETAIL") // RETAIL | WHOLESALE | BULK
+  id                String              @id @default(cuid())
+  orderNo           String              @unique
+  userId            String?
+  dcId              String?
+  attributedAgentId String?
+  orderedByAgentId  String?
+  commissionRatePct Float               @default(0)
+  channel           String              @default("WEB") // WEB | LINE
+  status            String              @default("PENDING_PAYMENT")
+  pricingTier       String              @default("RETAIL") // RETAIL | RETAIL_10 | PROMO | WHOLESALE | BULK
   customerName   String
   customerPhone  String
   customerEmail  String       @default("")
@@ -301,13 +476,19 @@ model Order {
   expiresAt      DateTime?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
-  user              User?          @relation(fields: [userId], references: [id])
+  user              User?               @relation(fields: [userId], references: [id])
+  dc                DistributionCenter? @relation(fields: [dcId], references: [id], onDelete: SetNull)
+  attributedAgent   SalesAgent?         @relation("OrderAttributedAgent", fields: [attributedAgentId], references: [id], onDelete: SetNull)
+  orderedByAgent    SalesAgent?         @relation("OrderPlacedByAgent", fields: [orderedByAgentId], references: [id], onDelete: SetNull)
   items             OrderItem[]
   events            OrderEvent[]
   payments          Payment[]
   autoPurchaseOrder PurchaseOrder?
+  commissionEntry   CommissionEntry?
 
   @@index([status, createdAt])
+  @@index([dcId, createdAt])
+  @@index([attributedAgentId, status])
   @@index([customerPhone])
 }
 
@@ -554,38 +735,44 @@ model PromotionItem {
 }
 
 model OperatingExpense {
-  id            String   @id @default(cuid())
+  id            String              @id @default(cuid())
+  dcId          String?
   expenseDate   DateTime
-  category      String   // SHIPPING | PACKAGING | MARKETING | UTILITIES | PAYROLL | OTHER
+  category      String              // SHIPPING | PACKAGING | MARKETING | UTILITIES | PAYROLL | COMMISSION | OTHER
   title         String
-  vendorName    String   @default("")
+  vendorName    String              @default("")
   amountBaht    Float
-  receiptNo     String   @default("")
-  note          String   @default("")
+  receiptNo     String              @default("")
+  note          String              @default("")
   createdById   String
-  createdByName String   @default("")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdByName String              @default("")
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  dc            DistributionCenter? @relation(fields: [dcId], references: [id], onDelete: SetNull)
 
   @@index([expenseDate])
+  @@index([dcId, expenseDate])
   @@index([category, expenseDate])
 }
 
 model OperatingIncome {
-  id            String   @id @default(cuid())
+  id            String              @id @default(cuid())
+  dcId          String?
   incomeDate    DateTime
-  category      String   // OFFLINE_SALE | WHOLESALE | SHIPPING_EXTRA | REFUND_IN | OTHER
+  category      String              // OFFLINE_SALE | WHOLESALE | SHIPPING_EXTRA | REFUND_IN | OTHER
   title         String
-  payerName     String   @default("")
+  payerName     String              @default("")
   amountBaht    Float
-  referenceNo   String   @default("")
-  note          String   @default("")
+  referenceNo   String              @default("")
+  note          String              @default("")
   createdById   String
-  createdByName String   @default("")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdByName String              @default("")
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  dc            DistributionCenter? @relation(fields: [dcId], references: [id], onDelete: SetNull)
 
   @@index([incomeDate])
+  @@index([dcId, incomeDate])
   @@index([category, incomeDate])
 }
 

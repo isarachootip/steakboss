@@ -12,6 +12,10 @@ import {
   releaseOrderStock,
 } from "./order-lifecycle.service";
 import { finalizePaidOrderInTx } from "./payment-paid.service";
+import {
+  markOrderCommissionEligibleInTx,
+  voidOrderCommissionInTx,
+} from "./commission.service";
 import { syncAutoPoOnOrderCancelInTx } from "./purchase-order-approval.service";
 import type { z } from "zod";
 import type { adminUpdateOrderSchema } from "@/schemas/order.schema";
@@ -144,11 +148,19 @@ export async function updateOrderByAdmin(
         reasonPrefix: "ตัดสต็อกก่อนแพ็คสินค้า",
       });
     }
+    if (input.status === "DELIVERED" && currentStatus !== "DELIVERED") {
+      await markOrderCommissionEligibleInTx(tx, existing.id);
+    }
     if (input.status === "CANCELLED" && currentStatus !== "CANCELLED") {
       const sync = await syncAutoPoOnOrderCancelInTx(
         tx,
         existing.id,
         existing.orderNo,
+        input.note || "ยกเลิกออเดอร์โดยแอดมิน"
+      );
+      await voidOrderCommissionInTx(
+        tx,
+        existing.id,
         input.note || "ยกเลิกออเดอร์โดยแอดมิน"
       );
       warning = sync.warning;

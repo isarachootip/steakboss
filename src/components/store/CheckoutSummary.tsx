@@ -51,7 +51,13 @@ export function CheckoutSummary({
         <h2 className="font-display font-bold text-xl">สรุปคำสั่งซื้อ</h2>
         {quote?.pricingTier && quote.pricingTier !== "RETAIL" && (
           <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-sb-ok/20 text-sb-ok border border-sb-ok/40">
-            {quote.pricingTier === "BULK" ? "เรตโปรยกลัง" : "เรตราคาส่ง"}
+            {quote.pricingTier === "BULK"
+              ? "เรตโปรยกลัง"
+              : quote.pricingTier === "RETAIL_10"
+                ? "ปลีก 10+ ชิ้น (-10%)"
+                : quote.pricingTier === "PROMO"
+                  ? "ราคาโปรโมชัน"
+                  : "เรตราคาส่ง (-20%)"}
           </span>
         )}
       </div>

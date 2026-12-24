@@ -99,10 +99,27 @@ describe("campaign-pricing & best-price-wins cart pricing", () => {
           bulkMinQty: 0,
         },
       ],
-      { isWholesaleRole: false, wholesaleMinPacks: 10 }
+      { isWholesaleRole: true, wholesaleMinPacks: 10 }
     );
     expect(wholesaleWins.lines[0]?.appliedTier).toBe("WHOLESALE");
     expect(wholesaleWins.lines[0]?.unitPriceBaht).toBe(55);
+
+    const promoBeatsRetail10 = evaluateCartPricing(
+      [
+        {
+          productId: "p1",
+          quantity: 10,
+          priceBaht: 79,
+          promoPriceBaht: 65,
+          wholesalePriceBaht: 55,
+          bulkPriceBaht: null,
+          bulkMinQty: 0,
+        },
+      ],
+      { isWholesaleRole: false, wholesaleMinPacks: 10 }
+    );
+    expect(promoBeatsRetail10.lines[0]?.appliedTier).toBe("PROMO");
+    expect(promoBeatsRetail10.lines[0]?.unitPriceBaht).toBe(65);
   });
 
   it("builds campaign product URLs using slug and preserves existing params", () => {

@@ -22,30 +22,40 @@ import {
 export { ensureDefaultPaymentAccounts } from "./payment-account-store";
 
 export async function listPaymentAccounts(
-  client: PrismaClient = db
+  client: PrismaClient = db,
+  dcId?: string | null
 ): Promise<PaymentAccountInfo[]> {
   await ensureDefaultPaymentAccounts(client);
   const rows = await client.paymentAccount.findMany({
+    where: dcId ? { dcId } : undefined,
     orderBy: [{ isActive: "desc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
   });
+  if (dcId && rows.length === 0) {
+    const fallback = await client.paymentAccount.findMany({
+      orderBy: [{ isActive: "desc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
+    });
+    return fallback.map(mapPaymentAccountRow);
+  }
   return rows.map(mapPaymentAccountRow);
 }
 
 export async function getActivePaymentAccount(
-  client: PrismaClient = db
+  client: PrismaClient = db,
+  dcId?: string | null
 ): Promise<PaymentAccountInfo> {
   const [accounts, setting] = await Promise.all([
-    listPaymentAccounts(client),
+    listPaymentAccounts(client, dcId),
     client.storeSetting.findUnique({ where: { id: "default" } }),
   ]);
   return resolveActivePaymentAccount(accounts, setting ?? undefined);
 }
 
 export async function getSlipVerificationReceivers(
-  client: PrismaClient = db
+  client: PrismaClient = db,
+  dcId?: string | null
 ): Promise<ExpectedPromptPayReceiver[]> {
   const [accounts, setting] = await Promise.all([
-    listPaymentAccounts(client),
+    listPaymentAccounts(client, dcId),
     client.storeSetting.findUnique({ where: { id: "default" } }),
   ]);
   return toSlipReceivers(accounts, setting ?? undefined);

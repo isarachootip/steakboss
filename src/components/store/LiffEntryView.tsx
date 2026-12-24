@@ -34,9 +34,11 @@ function loadLiffSdk(): Promise<void> {
 export function LiffEntryView({
   liffId,
   nextPath,
+  refCode = "",
 }: {
   liffId: string;
   nextPath: string;
+  refCode?: string;
 }) {
   const router = useRouter();
   const [statusText, setStatusText] = useState("กำลังเชื่อมต่อบัญชี LINE ของคุณ...");
@@ -45,8 +47,31 @@ export function LiffEntryView({
     let cancelled = false;
     try {
       localStorage.setItem("sb_order_channel", "LINE");
+      if (refCode) localStorage.setItem("sb_sa_ref", refCode);
     } catch {
       // ignore private browsing storage error
+    }
+
+    async function bindStoredReferral() {
+      let code = refCode;
+      if (!code) {
+        try {
+          code = localStorage.getItem("sb_sa_ref") ?? "";
+        } catch {
+          code = "";
+        }
+      }
+      if (!code) return;
+      await fetch("/api/store/referral", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agentCode: code }),
+      }).catch(() => null);
+      try {
+        localStorage.removeItem("sb_sa_ref");
+      } catch {
+        // ignore
+      }
     }
 
     async function bootstrap() {
@@ -54,6 +79,7 @@ export function LiffEntryView({
       if (meRes?.ok) {
         const me = (await meRes.json()) as { user?: { id: string } | null };
         if (me.user && !cancelled) {
+          await bindStoredReferral();
           router.replace(nextPath);
           return;
         }
@@ -73,6 +99,7 @@ export function LiffEntryView({
                 body: JSON.stringify({ idToken }),
               });
               if (authRes.ok && !cancelled) {
+                await bindStoredReferral();
                 router.replace(nextPath);
                 return;
               }
@@ -84,7 +111,10 @@ export function LiffEntryView({
       }
 
       if (!cancelled) {
-        window.location.href = `/api/auth/line?next=${encodeURIComponent(nextPath)}`;
+        const nextWithRef = refCode
+          ? `/liff?ref=${encodeURIComponent(refCode)}&next=${encodeURIComponent(nextPath)}`
+          : nextPath;
+        window.location.href = `/api/auth/line?next=${encodeURIComponent(nextWithRef)}`;
       }
     }
 
@@ -92,7 +122,7 @@ export function LiffEntryView({
     return () => {
       cancelled = true;
     };
-  }, [liffId, nextPath, router]);
+  }, [liffId, nextPath, refCode, router]);
 
   return (
     <div className="max-w-md mx-auto px-4 py-20 text-center">

@@ -85,6 +85,8 @@ export async function quoteCart(
   const cartPricing = evaluateCartPricing(pricingInputs, {
     isWholesaleRole: Boolean(options?.isWholesaleRole),
     wholesaleMinPacks: settings.wholesaleMinPacks,
+    retailTier10MinQty: settings.retailTier10MinQty,
+    retailTier10DiscountPct: settings.retailTier10DiscountPct,
   });
 
   const resolvedLines = cartPricing.lines.map((priced) => {
@@ -168,8 +170,10 @@ export async function quoteCart(
     backorderProductIds,
     pricingTier: cartPricing.pricingTier,
     qualifiesWholesale: cartPricing.qualifiesWholesale,
+    qualifiesRetail10: cartPricing.qualifiesRetail10,
     totalPacks: cartPricing.totalPacks,
     packsToWholesale: cartPricing.packsToWholesale,
+    packsToTier10: cartPricing.packsToTier10,
     retailSubtotalBaht: cartPricing.retailSubtotalBaht,
     tierSavingsBaht: cartPricing.tierSavingsBaht,
     subtotalBaht: cartPricing.subtotalBaht,

@@ -17,6 +17,10 @@ import {
   Shield,
   LogOut,
   ExternalLink,
+  Award,
+  Wallet,
+  Building2,
+  Factory,
 } from "lucide-react";
 
 interface NavItem {
@@ -51,6 +55,30 @@ const NAV_ITEMS: readonly NavItem[] = [
   { href: "/admin/orders", label: "คำสั่งซื้อ & จัดส่ง", icon: ShoppingCart },
   { href: "/admin/inbox", label: "แชท LINE & Web", icon: MessageSquare },
   { href: "/admin/customers", label: "ลูกค้า CRM", icon: Users },
+  {
+    href: "/admin/agents",
+    label: "ตัวแทนขาย (SA)",
+    icon: Award,
+    roles: ["OWNER", "ADMIN"],
+  },
+  {
+    href: "/admin/commissions",
+    label: "ค่าคอมมิชชัน (Payout)",
+    icon: Wallet,
+    roles: ["OWNER", "ADMIN"],
+  },
+  {
+    href: "/admin/dcs",
+    label: "ศูนย์กระจายสินค้า (DC)",
+    icon: Building2,
+    roles: ["OWNER"],
+  },
+  {
+    href: "/admin/factories",
+    label: "โรงงาน (Factory)",
+    icon: Factory,
+    roles: ["OWNER"],
+  },
   { href: "/admin/reports", label: "รายงาน & การเงิน", icon: BarChart3 },
   {
     href: "/admin/staff",

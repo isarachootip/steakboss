@@ -85,7 +85,13 @@ export function CartDrawer({ freeShipThreshold }: { freeShipThreshold: number })
                       )}
                       {tier !== "RETAIL" && (
                         <span className="px-1.5 py-0.2 rounded bg-sb-pink/20 text-sb-pink2 text-[10px] font-bold">
-                          {tier === "BULK" ? "โปรยกลัง" : tier === "PROMO" ? "โปรโมชัน" : "ราคาส่ง"}
+                          {tier === "BULK"
+                            ? "โปรยกลัง"
+                            : tier === "PROMO"
+                              ? "โปรโมชัน"
+                              : tier === "RETAIL_10"
+                                ? "ลด 10%"
+                                : "ราคาส่ง"}
                         </span>
                       )}
                       <span>· {item.weightGrams}g</span>
@@ -127,11 +133,13 @@ export function CartDrawer({ freeShipThreshold }: { freeShipThreshold: number })
               <div className="rounded-xl bg-sb-panel2 border border-sb-line px-3.5 py-2 text-xs">
                 {packsToWholesale > 0 ? (
                   <span>
-                    หยิบเพิ่มอีก <b className="text-sb-pink2">{packsToWholesale} แพ็ค</b> (คละได้) รับ <b>ราคาส่ง</b> ทั้งตะกร้า!
+                    หยิบเพิ่มอีก <b className="text-sb-pink2">{packsToWholesale} ชิ้น</b> (คละได้) รับ <b>ส่วนลด 10%</b> ทั้งตะกร้า!
                   </span>
                 ) : (
                   <span className="text-sb-ok font-semibold">
-                    ปลดล็อกเรตราคาส่งทั้งตะกร้าแล้ว · ประหยัด {formatBaht(tierSavingsBaht)}
+                    {qualifiesWholesale
+                      ? `ใช้สิทธิ์ราคาส่งทั้งตะกร้าแล้ว · ประหยัด ${formatBaht(tierSavingsBaht)}`
+                      : `ปลดล็อกส่วนลด 10% (10+ ชิ้น) แล้ว · ประหยัด ${formatBaht(tierSavingsBaht)}`}
                   </span>
                 )}
               </div>

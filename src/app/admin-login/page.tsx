@@ -22,13 +22,19 @@ export default function AdminLoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode: "staff", email, password }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as { error?: string; user?: { role?: string } };
       if (!res.ok) {
         setError(data.error || "เข้าสู่ระบบไม่สำเร็จ");
         setBusy(false);
         return;
       }
-      router.push("/admin");
+      const nextUrl =
+        data.user?.role === "FACTORY"
+          ? "/factory"
+          : data.user?.role === "SALES_AGENT"
+            ? "/sa"
+            : "/admin";
+      router.push(nextUrl);
       router.refresh();
     } catch {
       setError("การเชื่อมต่อขัดข้อง");

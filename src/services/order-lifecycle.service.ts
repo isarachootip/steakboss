@@ -5,6 +5,7 @@ import {
   expandStockDeductions,
   type SkuShortage,
 } from "@/domain/inventory";
+import { voidOrderCommissionInTx } from "./commission.service";
 import { syncAutoPoOnOrderCancelInTx } from "./purchase-order-approval.service";
 
 export { notifyOrderStatus } from "./order-notify.service";
@@ -131,8 +132,20 @@ export async function deductOrderStockInTx(
     if (actualDeduct > 0) {
       deductedAny = true;
       await tx.product.update({ where: { id: prod.id }, data: { stockQty: { decrement: actualDeduct } } });
+      if (order.dcId) {
+        const dcRow = await tx.dcProductStock.findUnique({
+          where: { dcId_productId: { dcId: order.dcId, productId: prod.id } },
+          select: { id: true, stockQty: true },
+        });
+        if (dcRow) {
+          await tx.dcProductStock.update({
+            where: { id: dcRow.id },
+            data: { stockQty: Math.max(0, dcRow.stockQty - actualDeduct) },
+          });
+        }
+      }
       await tx.stockMovement.create({
-        data: { productId: prod.id, deltaQty: -actualDeduct, type: "DEDUCT", reason: reasonText, orderNo, actorId: actorId ?? null },
+        data: { productId: prod.id, dcId: order.dcId ?? null, deltaQty: -actualDeduct, type: "DEDUCT", reason: reasonText, orderNo, actorId: actorId ?? null },
       });
     }
   }
@@ -184,6 +197,7 @@ export async function cancelExpiredUnpaidOrders(): Promise<number> {
         },
       });
       await syncAutoPoOnOrderCancelInTx(tx, order.id, order.orderNo, "เกินกำหนดชำระเงิน");
+      await voidOrderCommissionInTx(tx, order.id, "เกินกำหนดชำระเงิน");
     });
     await releaseOrderStock(order.id, order.orderNo, "คืนสต็อกอัตโนมัติ (เกินกำหนดโอน)");
   }

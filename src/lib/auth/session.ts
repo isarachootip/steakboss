@@ -1,12 +1,21 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
 
-export type UserRole = "CUSTOMER" | "WHOLESALE" | "OWNER" | "ADMIN" | "PACKER";
+export type UserRole =
+  | "CUSTOMER"
+  | "WHOLESALE"
+  | "SALES_AGENT"
+  | "FACTORY"
+  | "OWNER"
+  | "ADMIN"
+  | "PACKER";
 
 export interface SessionPayload {
   userId: string;
   role: UserRole;
   name: string;
+  dcId?: string | null;
+  factoryId?: string | null;
   exp: number;
 }
 

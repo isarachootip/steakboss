@@ -6,7 +6,7 @@ import {
 } from "@/domain/pricing";
 import { multiplyBaht, roundBaht } from "@/domain/money";
 
-describe("money & multi-tier pricing domain", () => {
+describe("money & 3-tier pricing domain (Retail / Retail 10+ -10% / Wholesale -20%)", () => {
   const fixedCoupon = {
     code: "BOSS50",
     type: "FIXED" as const,
@@ -20,18 +20,18 @@ describe("money & multi-tier pricing domain", () => {
 
   it("handles satang decimal arithmetic without floating-point drift", () => {
     expect(multiplyBaht(56.25, 3)).toBe(168.75);
-    expect(multiplyBaht(31.25, 4)).toBe(125);
+    expect(multiplyBaht(112.5, 10)).toBe(1125);
     expect(roundBaht(0.1 + 0.2)).toBe(0.3);
   });
 
-  it("applies retail price for small retail cart", () => {
+  it("applies full retail price (125) for retail cart under 10 pieces", () => {
     const res = evaluateCartPricing(
       [
         {
           productId: "p1",
           quantity: 3,
-          priceBaht: 56.25,
-          wholesalePriceBaht: 45,
+          priceBaht: 125,
+          wholesalePriceBaht: 100,
           bulkPriceBaht: null,
           bulkMinQty: 0,
         },
@@ -39,43 +39,62 @@ describe("money & multi-tier pricing domain", () => {
       { isWholesaleRole: false, wholesaleMinPacks: 10 }
     );
     expect(res.pricingTier).toBe("RETAIL");
-    expect(res.subtotalBaht).toBe(168.75);
+    expect(res.qualifiesRetail10).toBe(false);
+    expect(res.qualifiesWholesale).toBe(false);
+    expect(res.subtotalBaht).toBe(375);
     expect(res.tierSavingsBaht).toBe(0);
-    expect(res.packsToWholesale).toBe(7);
+    expect(res.packsToTier10).toBe(7);
   });
 
-  it("unlocks wholesale tier automatically when total mixed packs reach wholesaleMinPacks", () => {
+  it("applies RETAIL_10 (-10% = 112.5) when non-wholesale cart reaches 10+ mixed pieces", () => {
     const res = evaluateCartPricing(
       [
         {
           productId: "p1",
           quantity: 6,
-          priceBaht: 67.5,
-          wholesalePriceBaht: 54,
-          bulkPriceBaht: 49,
-          bulkMinQty: 10,
+          priceBaht: 125,
+          wholesalePriceBaht: 100,
+          bulkPriceBaht: null,
+          bulkMinQty: 0,
         },
         {
           productId: "p2",
           quantity: 4,
-          priceBaht: 56.25,
-          wholesalePriceBaht: 45,
+          priceBaht: 125,
+          wholesalePriceBaht: 100,
           bulkPriceBaht: null,
           bulkMinQty: 0,
         },
       ],
-      { isWholesaleRole: false, wholesaleMinPacks: 10 }
+      {
+        isWholesaleRole: false,
+        wholesaleMinPacks: 10,
+        retailTier10MinQty: 10,
+        retailTier10DiscountPct: 10,
+      }
     );
-    expect(res.pricingTier).toBe("WHOLESALE");
-    expect(res.subtotalBaht).toBe(6 * 54 + 4 * 45);
-    expect(res.retailSubtotalBaht).toBe(6 * 67.5 + 4 * 56.25);
-    expect(res.tierSavingsBaht).toBe(126);
-    expect(res.packsToWholesale).toBe(0);
+    expect(res.pricingTier).toBe("RETAIL_10");
+    expect(res.qualifiesRetail10).toBe(true);
+    expect(res.qualifiesWholesale).toBe(false);
+    expect(res.lines[0]?.unitPriceBaht).toBe(112.5);
+    expect(res.lines[0]?.appliedTier).toBe("RETAIL_10");
+    expect(res.subtotalBaht).toBe(1125);
+    expect(res.retailSubtotalBaht).toBe(1250);
+    expect(res.tierSavingsBaht).toBe(125);
+    expect(res.packsToTier10).toBe(0);
   });
 
-  it("applies wholesale immediately for WHOLESALE role and bulk price when SKU hits bulkMinQty", () => {
+  it("applies WHOLESALE (-20% = 100) for DC-approved wholesale accounts even under 10 pieces", () => {
     const res = evaluateCartPricing(
       [
+        {
+          productId: "p1",
+          quantity: 2,
+          priceBaht: 125,
+          wholesalePriceBaht: 0, // falls back to 20% off retail = 100
+          bulkPriceBaht: null,
+          bulkMinQty: 0,
+        },
         {
           productId: "tbone-pm",
           quantity: 5,
@@ -84,22 +103,16 @@ describe("money & multi-tier pricing domain", () => {
           bulkPriceBaht: 235,
           bulkMinQty: 5,
         },
-        {
-          productId: "saba",
-          quantity: 1,
-          priceBaht: 95,
-          wholesalePriceBaht: 76,
-          bulkPriceBaht: null,
-          bulkMinQty: 0,
-        },
       ],
       { isWholesaleRole: true, wholesaleMinPacks: 10 }
     );
-    expect(res.lines[0]?.appliedTier).toBe("BULK");
-    expect(res.lines[0]?.unitPriceBaht).toBe(235);
-    expect(res.lines[1]?.appliedTier).toBe("WHOLESALE");
-    expect(res.lines[1]?.unitPriceBaht).toBe(76);
-    expect(res.subtotalBaht).toBe(5 * 235 + 76);
+    expect(res.pricingTier).toBe("WHOLESALE");
+    expect(res.qualifiesWholesale).toBe(true);
+    expect(res.lines[0]?.appliedTier).toBe("WHOLESALE");
+    expect(res.lines[0]?.unitPriceBaht).toBe(100);
+    expect(res.lines[1]?.appliedTier).toBe("BULK");
+    expect(res.lines[1]?.unitPriceBaht).toBe(235);
+    expect(res.subtotalBaht).toBe(2 * 100 + 5 * 235);
   });
 
   it("evaluates coupons and gross margins cleanly with decimals", () => {

@@ -134,9 +134,17 @@ export async function receivePurchaseOrderInTx(
           ...(poItem.unitCostBaht > 0 ? { costBaht: poItem.unitCostBaht } : {}),
         },
       });
+      if (po.dcId) {
+        await tx.dcProductStock.upsert({
+          where: { dcId_productId: { dcId: po.dcId, productId: poItem.productId } },
+          update: { stockQty: { increment: stockDelta } },
+          create: { dcId: po.dcId, productId: poItem.productId, stockQty: stockDelta },
+        });
+      }
       await tx.stockMovement.create({
         data: {
           productId: poItem.productId,
+          dcId: po.dcId ?? null,
           deltaQty: stockDelta,
           type: "RESTOCK",
           reason: `${reasonText}${unitDetail}`,

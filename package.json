@@ -17,7 +17,8 @@
     "db:setup": "prisma db push && tsx prisma/seed.ts",
     "db:reset-transactions": "tsx scripts/reset-transactions.ts",
     "db:clear-orders": "tsx scripts/clear-orders.ts",
-    "db:migrate-sqlite": "tsx scripts/migrate-sqlite-to-postgres.ts"
+    "db:migrate-sqlite": "tsx scripts/migrate-sqlite-to-postgres.ts",
+    "db:backfill-dc": "tsx scripts/backfill-dc-factory.ts"
   },
   "dependencies": {
     "@fontsource/kanit": "^5.3.1",

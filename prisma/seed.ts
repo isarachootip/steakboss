@@ -10,6 +10,7 @@ import {
   SEED_RETAIL_ROUNDING_TARGETS,
 } from "./seed-catalog";
 import { planWholeBahtRetailPriceUpdates } from "../src/domain/price-sheet-sync";
+import { backfillDcAndFactory } from "../scripts/backfill-dc-factory";
 
 const prisma = new PrismaClient();
 
@@ -428,8 +429,9 @@ async function main() {
     }
   }
 
+  const backfill = await backfillDcAndFactory(prisma);
   console.log(
-    `Seed completed: ${SEED_PRODUCTS.length} products across ${SEED_CATEGORIES.length} categories.`
+    `Seed completed: ${SEED_PRODUCTS.length} products across ${SEED_CATEGORIES.length} categories. Default DC=${backfill.defaultDcId}, Factory=${backfill.defaultFactoryId}.`
   );
 }
 

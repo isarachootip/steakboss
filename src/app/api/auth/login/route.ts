@@ -51,9 +51,18 @@ export async function POST(req: Request) {
       userId: user.id,
       role: user.role as UserRole,
       name: user.name,
+      dcId: user.dcId,
+      factoryId: user.factoryId,
     });
     return NextResponse.json({
-      user: { id: user.id, name: user.name, role: user.role, email: user.email },
+      user: {
+        id: user.id,
+        name: user.name,
+        role: user.role,
+        email: user.email,
+        dcId: user.dcId,
+        factoryId: user.factoryId,
+      },
     });
   } catch (err) {
     console.error("POST /api/auth/login error", err);

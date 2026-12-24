@@ -6,6 +6,7 @@ export const EXPENSE_CATEGORIES = [
   "MARKETING",
   "UTILITIES",
   "PAYROLL",
+  "COMMISSION",
   "OTHER",
 ] as const;
 
@@ -17,6 +18,7 @@ export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   MARKETING: "ค่าการตลาด / โฆษณา",
   UTILITIES: "ค่าน้ำ-ไฟ / ค่าเช่า / คลัง",
   PAYROLL: "ค่าแรง / เงินเดือน",
+  COMMISSION: "ค่าคอมมิชชันตัวแทน (SA)",
   OTHER: "ค่าใช้จ่ายอื่นๆ",
 };
 

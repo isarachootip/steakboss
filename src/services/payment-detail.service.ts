@@ -5,19 +5,20 @@ import { getStoreSettings } from "./settings.service";
 import { getActivePaymentAccount } from "./payment-account.service";
 
 export async function getOrderPaymentDetail(orderNo: string) {
-  const [order, settings, paymentAccount] = await Promise.all([
+  const [order, settings] = await Promise.all([
     db.order.findUnique({
       where: { orderNo },
       include: {
         items: true,
         payments: { orderBy: { createdAt: "desc" } },
         user: { select: { lineUserId: true } },
+        dc: { select: { id: true, code: true, name: true } },
       },
     }),
     getStoreSettings(),
-    getActivePaymentAccount(),
   ]);
   if (!order) return null;
+  const paymentAccount = await getActivePaymentAccount(db, order.dcId);
 
   let qrDataUrl: string | null = null;
   const allowQr = order.status !== "PENDING_APPROVAL" && order.status !== "CANCELLED";

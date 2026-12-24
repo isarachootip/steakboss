@@ -18,13 +18,13 @@ export async function submitOrderSlip(
   orderNo: string,
   input: z.infer<typeof submitSlipSchema>
 ) {
-  const [order, activeAccount, receivers, settings] = await Promise.all([
-    db.order.findUnique({ where: { orderNo } }),
-    getActivePaymentAccount(),
-    getSlipVerificationReceivers(),
+  const order = await db.order.findUnique({ where: { orderNo } });
+  if (!order) throw new Error("ไม่พบคำสั่งซื้อนี้");
+  const [activeAccount, receivers, settings] = await Promise.all([
+    getActivePaymentAccount(db, order.dcId),
+    getSlipVerificationReceivers(db, order.dcId),
     getStoreSettings(),
   ]);
-  if (!order) throw new Error("ไม่พบคำสั่งซื้อนี้");
   if (order.paymentMethod !== "PROMPTPAY") {
     throw new Error("คำสั่งซื้อนี้เป็นแบบเก็บเงินปลายทาง ไม่ต้องแนบสลิป");
   }
