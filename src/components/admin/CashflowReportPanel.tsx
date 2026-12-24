@@ -15,7 +15,7 @@ import { IncomeFormModal } from "./IncomeFormModal";
 import { fetchCashflowReport, requestDeleteOperatingIncome } from "./cashflow-api";
 import { requestDeleteOperatingExpense } from "./expense-report-api";
 
-export function CashflowReportPanel() {
+export function CashflowReportPanel({ dcId }: { dcId?: string }) {
   const [range, setRange] = useState<ReportRange>("30d");
   const [view, setView] = useState<"all" | "income" | "expense">("all");
   const [report, setReport] = useState<CashflowReportDto | null>(null);
@@ -26,14 +26,17 @@ export function CashflowReportPanel() {
   const [deletingIncomeId, setDeletingIncomeId] = useState<string | null>(null);
   const [deletingExpenseId, setDeletingExpenseId] = useState<string | null>(null);
 
-  const load = useCallback(async (targetRange: ReportRange) => {
-    setLoading(true);
-    setErr(null);
-    const res = await fetchCashflowReport(targetRange);
-    setLoading(false);
-    if (!res.ok) return setErr(res.error);
-    setReport(res.report);
-  }, []);
+  const load = useCallback(
+    async (targetRange: ReportRange) => {
+      setLoading(true);
+      setErr(null);
+      const res = await fetchCashflowReport(targetRange, dcId);
+      setLoading(false);
+      if (!res.ok) return setErr(res.error);
+      setReport(res.report);
+    },
+    [dcId]
+  );
 
   useEffect(() => {
     void load(range);
@@ -87,7 +90,7 @@ export function CashflowReportPanel() {
             <Plus className="w-4 h-4" /> บันทึกรายจ่าย
           </button>
           <a
-            href={`/api/admin/reports/cashflow/export?range=${range}`}
+            href={`/api/admin/reports/cashflow/export?range=${range}${dcId ? `&dcId=${encodeURIComponent(dcId)}` : ""}`}
             className="sb-btn-dark min-h-[38px] px-4 text-xs inline-flex items-center gap-1.5"
           >
             <Download className="w-4 h-4" /> Export CSV

@@ -25,6 +25,8 @@ export interface AdminOrderRow {
   items: Array<{ productName: string; quantity: number; lineTotalBaht: number }>;
   payments: OrderPaymentRow[];
   autoPurchaseOrder?: { id: string; poNo: string; status: string } | null;
+  dc?: { id: string; code: string; name: string } | null;
+  attributedAgent?: { id: string; agentCode: string } | null;
 }
 
 const SLIP_GATED_STATUSES: readonly OrderStatus[] = ["PAID", "CONFIRMED", "PACKING", "SHIPPED", "DELIVERED"];
@@ -47,10 +49,22 @@ export function OrderDetailCard({
     <details className="sb-panel">
       <summary className="cursor-pointer list-none flex flex-wrap items-center justify-between gap-3">
         <div>
-          <span className="font-display font-bold text-lg text-sb-pink2">{o.orderNo}</span>
-          <span className="text-xs text-sb-mute ml-2">
-            {formatDateTimeTH(o.createdAt)} · {o.channel}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-display font-bold text-lg text-sb-pink2">{o.orderNo}</span>
+            {o.dc && (
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 font-semibold">
+                {o.dc.code}
+              </span>
+            )}
+            {o.attributedAgent && (
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-semibold">
+                {o.attributedAgent.agentCode}
+              </span>
+            )}
+            <span className="text-xs text-sb-mute">
+              {formatDateTimeTH(o.createdAt)} · {o.channel}
+            </span>
+          </div>
           <p className="text-sm">
             {o.customerName} ({o.customerPhone})
           </p>

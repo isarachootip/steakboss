@@ -5,6 +5,7 @@ import { Download } from "lucide-react";
 import { formatBaht } from "@/lib/format";
 import { AiUsageReportPanel } from "./AiUsageReportPanel";
 import { CashflowReportPanel } from "./CashflowReportPanel";
+import { DcFilterSelect } from "./DcFilterSelect";
 
 interface ReportPayload {
   summary: {
@@ -36,17 +37,20 @@ export function ReportsDashboard() {
   const [activeTab, setActiveTab] = useState<"sales" | "expenses" | "ai-tokens">("sales");
   const [canViewAiUsage, setCanViewAiUsage] = useState(false);
   const [range, setRange] = useState<"7d" | "30d" | "90d" | "all">("30d");
+  const [dcId, setDcId] = useState("");
   const [report, setReport] = useState<ReportPayload | null>(null);
 
   useEffect(() => {
-    fetch(`/api/admin/reports/overview?range=${range}`)
+    const qs = new URLSearchParams({ range });
+    if (dcId) qs.set("dcId", dcId);
+    fetch(`/api/admin/reports/overview?${qs.toString()}`)
       .then((r) => r.json())
       .then((d: { report?: ReportPayload; includeCost?: boolean }) => {
         if (d.report) setReport(d.report);
         if (typeof d.includeCost === "boolean") setCanViewAiUsage(d.includeCost);
       })
       .catch(() => {});
-  }, [range]);
+  }, [range, dcId]);
 
   const maxProductRev = Math.max(1, ...(report?.topProducts.map((p) => p.revenueBaht) ?? [1]));
 
@@ -83,38 +87,41 @@ export function ReportsDashboard() {
                 {r === "all" ? "ทั้งหมด" : `${r}`}
               </button>
             ))}
-            <a href="/api/admin/reports/export" className="sb-btn min-h-[38px] px-4 text-xs">
+            <a href={`/api/admin/reports/export${dcId ? `?dcId=${encodeURIComponent(dcId)}` : ""}`} className="sb-btn min-h-[38px] px-4 text-xs">
               <Download className="w-4 h-4" /> Export CSV (Excel)
             </a>
           </div>
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-sb-line pb-2">
-        {(
-          [
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sb-line pb-2">
+        <div className="flex flex-wrap gap-2">
+          {([
             { key: "sales", label: "ยอดขาย & กำไร", show: true },
             { key: "expenses", label: "บัญชีรายรับ–รายจ่าย", show: true },
             { key: "ai-tokens", label: "รายงาน AI Token", show: canViewAiUsage },
-          ] as const
-        )
-          .filter((t) => t.show)
-          .map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setActiveTab(t.key)}
-              className={`px-4 py-2 rounded-lg text-sm font-bold ${
-                activeTab === t.key ? "bg-sb-ink text-sb-bg" : "text-sb-mute hover:bg-sb-panel2"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+          ] as const)
+            .filter((t) => t.show)
+            .map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setActiveTab(t.key)}
+                className={`px-4 py-2 rounded-lg text-sm font-bold ${
+                  activeTab === t.key ? "bg-sb-ink text-sb-bg" : "text-sb-mute hover:bg-sb-panel2"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+        </div>
+        {activeTab !== "ai-tokens" && (
+          <DcFilterSelect enabled={canViewAiUsage} value={dcId} onChange={setDcId} className="sb-input text-xs py-1.5 max-w-[220px]" />
+        )}
       </div>
 
       {activeTab === "expenses" ? (
-        <CashflowReportPanel />
+        <CashflowReportPanel dcId={dcId || undefined} />
       ) : activeTab === "ai-tokens" && canViewAiUsage ? (
         <AiUsageReportPanel />
       ) : !report ? (
@@ -139,9 +146,7 @@ export function ReportsDashboard() {
             {report.summary.grossProfitBaht !== undefined ? (
               <div className="sb-panel border-emerald-700/40 bg-emerald-950/25">
                 <p className="text-xs text-emerald-300">กำไรขั้นต้น (COGS)</p>
-                <p className="font-display font-extrabold text-2xl text-emerald-200 mt-1">
-                  {formatBaht(report.summary.grossProfitBaht)}
-                </p>
+                <p className="font-display font-extrabold text-2xl text-emerald-200 mt-1">{formatBaht(report.summary.grossProfitBaht)}</p>
                 <p className="text-xs text-emerald-300/80 mt-0.5">Margin {report.summary.marginPercent}%</p>
               </div>
             ) : (
@@ -179,10 +184,7 @@ export function ReportsDashboard() {
                         <span className="font-bold">{formatBaht(p.revenueBaht)}</span>
                       </div>
                       <div className="h-2.5 rounded-full bg-sb-panel2 overflow-hidden">
-                        <div
-                          className="h-full bg-sb-pink rounded-full"
-                          style={{ width: `${Math.round((p.revenueBaht / maxProductRev) * 100)}%` }}
-                        />
+                        <div className="h-full bg-sb-pink rounded-full" style={{ width: `${Math.round((p.revenueBaht / maxProductRev) * 100)}%` }} />
                       </div>
                     </div>
                   ))}

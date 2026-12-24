@@ -3,10 +3,13 @@ import type { OperatingIncomeDto } from "@/services/income.service";
 import type { ReportRange } from "@/services/report.service";
 
 export async function fetchCashflowReport(
-  range: ReportRange
+  range: ReportRange,
+  dcId?: string
 ): Promise<{ ok: true; report: CashflowReportDto } | { ok: false; error: string }> {
   try {
-    const res = await fetch(`/api/admin/reports/cashflow?range=${range}`);
+    const qs = new URLSearchParams({ range });
+    if (dcId) qs.set("dcId", dcId);
+    const res = await fetch(`/api/admin/reports/cashflow?${qs.toString()}`);
     const data = (await res.json()) as { report?: CashflowReportDto; error?: string };
     if (!res.ok || !data.report) {
       return { ok: false, error: data.error || "โหลดบัญชีรายรับ–รายจ่ายไม่สำเร็จ" };

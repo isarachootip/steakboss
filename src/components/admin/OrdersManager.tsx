@@ -5,11 +5,13 @@ import { Upload, Clock, Trash2 } from "lucide-react";
 import { ORDER_STATUSES, ORDER_STATUS_LABELS } from "@/domain/order";
 import { BulkTrackingForm } from "./BulkTrackingForm";
 import { ClearOrdersModal } from "./ClearOrdersModal";
+import { DcFilterSelect } from "./DcFilterSelect";
 import { OrderDetailCard, type AdminOrderRow } from "./OrderDetailCard";
 
 export function OrdersManager({ userRole }: { userRole: string }) {
   const [orders, setOrders] = useState<AdminOrderRow[]>([]);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [dcId, setDcId] = useState("");
   const [q, setQ] = useState(() => {
     if (typeof window === "undefined") return "";
     return new URLSearchParams(window.location.search).get("q") || "";
@@ -20,12 +22,13 @@ export function OrdersManager({ userRole }: { userRole: string }) {
 
   const loadOrders = useCallback(async () => {
     const params = new URLSearchParams({ status: statusFilter, q });
+    if (dcId) params.set("dcId", dcId);
     const res = await fetch(`/api/admin/orders?${params.toString()}`);
     if (res.ok) {
       const data = (await res.json()) as { orders: AdminOrderRow[] };
       setOrders(data.orders);
     }
-  }, [statusFilter, q]);
+  }, [statusFilter, q, dcId]);
 
   useEffect(() => {
     loadOrders();
@@ -142,6 +145,7 @@ export function OrdersManager({ userRole }: { userRole: string }) {
             </option>
           ))}
         </select>
+        <DcFilterSelect enabled={userRole === "OWNER"} value={dcId} onChange={setDcId} />
       </div>
 
       <div className="space-y-3">
