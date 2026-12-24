@@ -36,6 +36,11 @@ export function StaffMemberRowCard({
           >
             {meta.label}
           </span>
+          {member.dc && (
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 font-semibold">
+              {member.dc.code} · {member.dc.name}
+            </span>
+          )}
           <span
             className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${
               member.isActive

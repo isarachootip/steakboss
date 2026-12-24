@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
-import { requireRole, MANAGER_ROLES, STAFF_ROLES } from "@/lib/auth/rbac";
+import { db } from "@/lib/db";
+import {
+  assertDcAccess,
+  MANAGER_ROLES,
+  requireRole,
+  STAFF_ROLES,
+} from "@/lib/auth/rbac";
 import { adminUpdateOrderSchema, reviewSlipSchema } from "@/schemas/order.schema";
 import { updateOrderByAdmin } from "@/services/order.service";
 import { reviewOrderSlip } from "@/services/payment.service";
@@ -13,6 +19,17 @@ export async function PATCH(
 
   try {
     const { orderNo } = await context.params;
+    const existing = await db.order.findUnique({
+      where: { orderNo },
+      select: { dcId: true },
+    });
+    if (existing && !assertDcAccess(guard.session, existing.dcId)) {
+      return NextResponse.json(
+        { error: "ไม่มีสิทธิ์จัดการออเดอร์ของศูนย์กระจายสินค้าอื่น" },
+        { status: 403 }
+      );
+    }
+
     const body = await req.json();
     const parsed = adminUpdateOrderSchema.safeParse(body);
     if (!parsed.success) {
@@ -50,6 +67,17 @@ export async function POST(
 
   try {
     const { orderNo } = await context.params;
+    const existing = await db.order.findUnique({
+      where: { orderNo },
+      select: { dcId: true },
+    });
+    if (existing && !assertDcAccess(guard.session, existing.dcId)) {
+      return NextResponse.json(
+        { error: "ไม่มีสิทธิ์ตรวจสลิปออเดอร์ของศูนย์กระจายสินค้าอื่น" },
+        { status: 403 }
+      );
+    }
+
     const body = await req.json();
     const parsed = reviewSlipSchema.safeParse(body);
     if (!parsed.success) {

@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
-import { MANAGER_ROLES, requireRole, STAFF_ROLES } from "@/lib/auth/rbac";
+import { db } from "@/lib/db";
+import {
+  assertDcAccess,
+  MANAGER_ROLES,
+  requireRole,
+  STAFF_ROLES,
+} from "@/lib/auth/rbac";
 import { patchPurchaseOrderSchema } from "@/schemas/purchase-order.schema";
 import {
   approvePurchaseOrder,
@@ -18,11 +24,22 @@ export async function GET(
   if (!guard.ok) return guard.response;
 
   const { id } = await context.params;
-  const includeCost = guard.session.role !== "PACKER";
-  const purchaseOrder = await getPurchaseOrderById(id, includeCost);
-  if (!purchaseOrder) {
+  const poMeta = await db.purchaseOrder.findUnique({
+    where: { id },
+    select: { dcId: true },
+  });
+  if (!poMeta) {
     return NextResponse.json({ error: "ไม่พบใบสั่งซื้อนี้" }, { status: 404 });
   }
+  if (!assertDcAccess(guard.session, poMeta.dcId)) {
+    return NextResponse.json(
+      { error: "ไม่มีสิทธิ์เข้าถึงใบสั่งซื้อของศูนย์กระจายสินค้าอื่น" },
+      { status: 403 }
+    );
+  }
+
+  const includeCost = guard.session.role !== "PACKER";
+  const purchaseOrder = await getPurchaseOrderById(id, includeCost);
   return NextResponse.json({ purchaseOrder });
 }
 
@@ -35,6 +52,17 @@ export async function PATCH(
 
   try {
     const { id } = await context.params;
+    const poMeta = await db.purchaseOrder.findUnique({
+      where: { id },
+      select: { dcId: true },
+    });
+    if (poMeta && !assertDcAccess(guard.session, poMeta.dcId)) {
+      return NextResponse.json(
+        { error: "ไม่มีสิทธิ์แก้ไขใบสั่งซื้อของศูนย์กระจายสินค้าอื่น" },
+        { status: 403 }
+      );
+    }
+
     const body: unknown = await req.json();
     const parsed = patchPurchaseOrderSchema.safeParse(body);
     if (!parsed.success) {
@@ -48,6 +76,7 @@ export async function PATCH(
     const purchaseOrder =
       data.action === "UPDATE"
         ? await updatePurchaseOrder(id, {
+            factoryId: data.factoryId,
             supplierName: data.supplierName,
             expectedDate: data.expectedDate,
             note: data.note,

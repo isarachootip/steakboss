@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireRole, STAFF_ROLES } from "@/lib/auth/rbac";
+import { requireRole, resolveEffectiveDcId, STAFF_ROLES } from "@/lib/auth/rbac";
 
 export async function GET(req: Request) {
   const guard = await requireRole(STAFF_ROLES);
@@ -9,9 +9,11 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const status = searchParams.get("status") || "all";
   const q = (searchParams.get("q") || "").trim();
+  const dcId = resolveEffectiveDcId(guard.session, searchParams.get("dcId"));
 
   const orders = await db.order.findMany({
     where: {
+      ...(dcId ? { dcId } : {}),
       ...(status !== "all" ? { status } : {}),
       ...(q
         ? {
@@ -28,6 +30,8 @@ export async function GET(req: Request) {
       events: { orderBy: { createdAt: "asc" } },
       payments: { orderBy: { createdAt: "desc" } },
       autoPurchaseOrder: { select: { id: true, poNo: true, status: true } },
+      dc: { select: { id: true, code: true, name: true } },
+      attributedAgent: { select: { id: true, agentCode: true } },
     },
     orderBy: { createdAt: "desc" },
     take: 200,
@@ -41,5 +45,5 @@ export async function GET(req: Request) {
       }))
     : orders;
 
-  return NextResponse.json({ orders: safeOrders, role: guard.session.role });
+  return NextResponse.json({ orders: safeOrders, role: guard.session.role, dcId: dcId ?? null });
 }

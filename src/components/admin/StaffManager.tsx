@@ -19,9 +19,11 @@ function sortByRole(list: StaffMemberDto[]): StaffMemberDto[] {
 
 export function StaffManager({
   initialStaff,
+  dcs,
   currentUserId,
 }: {
   initialStaff: StaffMemberDto[];
+  dcs: Array<{ id: string; code: string; name: string }>;
   currentUserId: string;
 }) {
   const [staff, setStaff] = useState<StaffMemberDto[]>(initialStaff);
@@ -134,6 +136,7 @@ export function StaffManager({
       {(creating || editing) && (
         <StaffFormModal
           member={editing}
+          dcs={dcs}
           isSelf={editing?.id === currentUserId}
           onClose={() => {
             setCreating(false);

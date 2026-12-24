@@ -40,7 +40,10 @@ function getStartDate(range: ReportRange): Date | undefined {
   return new Date(Date.now() - days * 86_400_000);
 }
 
-export async function getCashflowReport(range: ReportRange): Promise<CashflowReportDto> {
+export async function getCashflowReport(
+  range: ReportRange,
+  dcId?: string
+): Promise<CashflowReportDto> {
   const since = getStartDate(range);
 
   const [orders, quickPos, manualRows, expenseReport] = await Promise.all([
@@ -48,6 +51,7 @@ export async function getCashflowReport(range: ReportRange): Promise<CashflowRep
       where: {
         status: { notIn: ["CANCELLED", "PENDING_APPROVAL"] },
         ...(since ? { createdAt: { gte: since } } : {}),
+        ...(dcId ? { dcId } : {}),
       },
       select: {
         id: true,
@@ -69,6 +73,7 @@ export async function getCashflowReport(range: ReportRange): Promise<CashflowRep
         status: { not: "CANCELLED" },
         customerTotalBaht: { gt: 0 },
         ...(since ? { createdAt: { gte: since } } : {}),
+        ...(dcId ? { dcId } : {}),
       },
       select: {
         id: true,
@@ -84,10 +89,13 @@ export async function getCashflowReport(range: ReportRange): Promise<CashflowRep
       orderBy: { createdAt: "desc" },
     }),
     db.operatingIncome.findMany({
-      where: since ? { incomeDate: { gte: since } } : undefined,
+      where: {
+        ...(since ? { incomeDate: { gte: since } } : {}),
+        ...(dcId ? { dcId } : {}),
+      },
       orderBy: [{ incomeDate: "desc" }, { createdAt: "desc" }],
     }),
-    getExpenseReport(range),
+    getExpenseReport(range, dcId),
   ]);
 
   const realizedOrders = orders.filter(isOrderRevenueRealized);
@@ -145,8 +153,8 @@ function csvCell(v: unknown): string {
   return `"${String(v ?? "").replace(/"/g, '""')}"`;
 }
 
-export async function exportCashflowCsv(range: ReportRange): Promise<string> {
-  const report = await getCashflowReport(range);
+export async function exportCashflowCsv(range: ReportRange, dcId?: string): Promise<string> {
+  const report = await getCashflowReport(range, dcId);
   const header = [
     "ประเภท", "แหล่งที่มา", "วันที่", "หมวดหมู่", "รายการ",
     "ลูกค้า/คู่ค้า", "เลขที่อ้างอิง", "รายรับ (บาท)", "รายจ่าย (บาท)", "หมายเหตุ",

@@ -8,6 +8,7 @@ import type {
   CreatePurchaseOrderInput,
   UpdatePurchaseOrderInput,
 } from "@/schemas/purchase-order.schema";
+import { getOrEnsureDefaultDc, getOrEnsureDefaultFactory } from "./dc-defaults.service";
 import {
   mapPurchaseOrderDetail,
   mapPurchaseOrderSummary,
@@ -33,9 +34,13 @@ export async function listPurchaseOrders(params: {
   includeCost: boolean;
   status?: string;
   search?: string;
+  dcId?: string;
 }): Promise<PurchaseOrderSummaryDto[]> {
   const rows = await db.purchaseOrder.findMany({
-    where: params.status && params.status !== "ALL" ? { status: params.status } : undefined,
+    where: {
+      ...(params.dcId ? { dcId: params.dcId } : {}),
+      ...(params.status && params.status !== "ALL" ? { status: params.status } : {}),
+    },
     include: PO_LIST_INCLUDE,
     orderBy: [{ createdAt: "desc" }],
   });
@@ -66,24 +71,23 @@ export async function createPurchaseOrder(
   actorId: string
 ): Promise<PurchaseOrderDetailDto> {
   return db.$transaction(async (tx) => {
-    const productMap = await resolveValidatedPoProducts(
-      tx,
-      input.items.map((i) => i.productId)
-    );
+    const productMap = await resolveValidatedPoProducts(tx, input.items.map((i) => i.productId));
     const poNo = input.poNo ?? (await generateNextPoNo(tx));
-    const dup = await tx.purchaseOrder.findUnique({
-      where: { poNo },
-      select: { id: true },
-    });
-    if (dup) {
-      throw new PurchaseOrderConflictError(`เลขที่ใบสั่งซื้อ ${poNo} มีอยู่ในระบบแล้ว`);
-    }
+    const dup = await tx.purchaseOrder.findUnique({ where: { poNo }, select: { id: true } });
+    if (dup) throw new PurchaseOrderConflictError(`เลขที่ใบสั่งซื้อ ${poNo} มีอยู่ในระบบแล้ว`);
 
     const { lineTotals, totalCostBaht } = calculatePoTotals(input.items);
+    const resolvedDcId = input.dcId ?? (await getOrEnsureDefaultDc(tx)).id;
+    const factory = input.factoryId
+      ? await tx.factory.findUnique({ where: { id: input.factoryId }, select: { id: true, name: true } })
+      : await getOrEnsureDefaultFactory(tx);
     const created = await tx.purchaseOrder.create({
       data: {
         poNo,
-        supplierName: input.supplierName,
+        dcId: resolvedDcId,
+        factoryId: factory?.id ?? null,
+        factoryStatus: "PENDING",
+        supplierName: input.supplierName || factory?.name || "โรงงานอ่างทอง",
         status: "OPEN",
         expectedDate: input.expectedDate,
         note: input.note,
@@ -111,16 +115,14 @@ export async function updatePurchaseOrder(
       throw new Error("แก้ไขได้เฉพาะใบสั่งซื้อสถานะรออนุมัติหรือรอรับที่ยังไม่เคยบันทึกรับสินค้า");
     }
 
-    const productMap = await resolveValidatedPoProducts(
-      tx,
-      input.items.map((i) => i.productId)
-    );
+    const productMap = await resolveValidatedPoProducts(tx, input.items.map((i) => i.productId));
     const { lineTotals, totalCostBaht } = calculatePoTotals(input.items);
 
     await tx.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: id } });
     const updated = await tx.purchaseOrder.update({
       where: { id },
       data: {
+        ...(input.factoryId !== undefined ? { factoryId: input.factoryId } : {}),
         supplierName: input.supplierName,
         expectedDate: input.expectedDate,
         note: input.note,

@@ -4,6 +4,14 @@ import { roundBaht } from "@/domain/money";
 import { evaluateAnnualQuota } from "@/domain/sales-agent";
 import { computeAgentDeliveredCycleVolume } from "./sales-agent.service";
 
+export function buildSaReferralUrl(agentCode: string): string {
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/$/, "");
+  const liffId = process.env.NEXT_PUBLIC_LINE_LIFF_ID?.trim() || "";
+  return liffId
+    ? `https://liff.line.me/${liffId}?next=${encodeURIComponent(`/?ref=${agentCode}`)}`
+    : `${appUrl}/liff?ref=${encodeURIComponent(agentCode)}`;
+}
+
 export async function getSaDashboardForUser(
   userId: string,
   client: PrismaClient = db
@@ -53,11 +61,7 @@ export async function getSaDashboardForUser(
       }),
     ]);
 
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/$/, "");
-  const liffId = process.env.NEXT_PUBLIC_LINE_LIFF_ID?.trim() || "";
-  const referralUrl = liffId
-    ? `https://liff.line.me/${liffId}?next=${encodeURIComponent(`/?ref=${agent.agentCode}`)}`
-    : `${appUrl}/liff?ref=${encodeURIComponent(agent.agentCode)}`;
+  const referralUrl = buildSaReferralUrl(agent.agentCode);
 
   const quota = evaluateAnnualQuota({
     deliveredVolumeBaht: deliveredVolume,

@@ -10,6 +10,10 @@ import {
   buildPoItemsCreateData,
   generateNextPoNo,
 } from "./purchase-order-helpers";
+import {
+  getOrEnsureDefaultDc,
+  getOrEnsureDefaultFactory,
+} from "./dc-defaults.service";
 
 export async function createAutoPurchaseOrderInTx(
   tx: Prisma.TransactionClient,
@@ -19,6 +23,8 @@ export async function createAutoPurchaseOrderInTx(
     customerName: string;
     customerPhone: string;
     actorId?: string | null;
+    dcId?: string | null;
+    factoryId?: string | null;
     shortages: readonly SkuShortage[];
     initialStatus?: "PENDING_APPROVAL" | "OPEN";
   }
@@ -47,10 +53,20 @@ export async function createAutoPurchaseOrderInTx(
   const baseNote = buildAutoPoNote(params.orderNo, params.customerName, params.customerPhone);
   const note = status === "OPEN" ? `${baseNote} (ชำระเงินแล้ว)` : baseNote;
 
+  const sourceOrder = params.dcId
+    ? null
+    : await tx.order.findUnique({ where: { id: params.orderId }, select: { dcId: true } });
+  const resolvedDcId =
+    params.dcId ?? sourceOrder?.dcId ?? (await getOrEnsureDefaultDc(tx)).id;
+  const defaultFactory = params.factoryId ? null : await getOrEnsureDefaultFactory(tx);
+
   return tx.purchaseOrder.create({
     data: {
       poNo,
-      supplierName: DEFAULT_AUTO_PO_SUPPLIER,
+      dcId: resolvedDcId,
+      factoryId: params.factoryId ?? defaultFactory?.id ?? null,
+      factoryStatus: "PENDING",
+      supplierName: defaultFactory?.name || DEFAULT_AUTO_PO_SUPPLIER,
       status,
       expectedDate: computeDefaultAutoPoExpectedDate(),
       note,

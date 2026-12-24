@@ -44,6 +44,9 @@ export function StoreHeader() {
           <Link href="/account" className="px-3 py-2 rounded-full hover:bg-sb-panel2 inline-flex items-center gap-1">
             <User className="w-4 h-4" /> บัญชีฉัน
           </Link>
+          <Link href="/sa" className="px-3 py-2 rounded-full text-emerald-300 hover:bg-sb-panel2">
+            ตัวแทน SA
+          </Link>
           <Link href="/admin" className="px-3 py-2 rounded-full text-sb-pink2 hover:bg-sb-panel2">
             หลังบ้าน
           </Link>
@@ -71,6 +74,7 @@ export function StoreHeader() {
         <Link href="/#ship" className="shrink-0 px-3 py-1.5 rounded-full bg-sb-panel2">ค่าส่ง</Link>
         <Link href="/track" className="shrink-0 px-3 py-1.5 rounded-full bg-sb-panel2">ติดตามพัสดุ</Link>
         <Link href="/account" className="shrink-0 px-3 py-1.5 rounded-full bg-sb-panel2">บัญชีฉัน</Link>
+        <Link href="/sa" className="shrink-0 px-3 py-1.5 rounded-full bg-emerald-500/15 text-emerald-300">ตัวแทน SA</Link>
         <Link href="/admin" className="shrink-0 px-3 py-1.5 rounded-full bg-sb-panel2 text-sb-pink2">หลังบ้าน</Link>
       </div>
     </header>

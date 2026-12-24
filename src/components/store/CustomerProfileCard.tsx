@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, LogOut, Save } from "lucide-react";
+import Link from "next/link";
+import { Award, CheckCircle2, LogOut, Save, Sparkles } from "lucide-react";
 
 export interface AccountAddress {
   id: string;
@@ -18,8 +19,19 @@ export interface AccountUser {
   phone: string | null;
   email: string | null;
   role: string;
+  canBuyWholesale?: boolean;
   lineUserId: string | null;
   linePictureUrl: string | null;
+  salesAgentProfile?: {
+    agentCode: string;
+    status: string;
+    dc: { name: string };
+  } | null;
+  referredByAgent?: {
+    agentCode: string;
+    user: { name: string };
+    dc: { name: string };
+  } | null;
   addresses: AccountAddress[];
 }
 
@@ -92,7 +104,17 @@ export function CustomerProfileCard({
             <div className="flex flex-wrap items-center gap-2 text-xs text-sb-mute mt-0.5">
               {user.lineUserId && (
                 <span className="inline-flex items-center gap-1 text-[#06C755] font-semibold">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> เชื่อมต่อ LINE แล้ว (รับแจ้งเตือนพัสดุอัตโนมัติ)
+                  <CheckCircle2 className="w-3.5 h-3.5" /> เชื่อมต่อ LINE แล้ว
+                </span>
+              )}
+              {(user.canBuyWholesale || user.role === "WHOLESALE") && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sb-pink/20 text-sb-pink2 font-bold">
+                  <Sparkles className="w-3 h-3" /> สิทธิ์ราคาส่ง -20%
+                </span>
+              )}
+              {user.referredByAgent && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 font-semibold">
+                  ดูแลโดย {user.referredByAgent.agentCode} ({user.referredByAgent.dc.name})
                 </span>
               )}
               {user.phone && <span>· โทร {user.phone}</span>}
@@ -100,7 +122,13 @@ export function CustomerProfileCard({
           </div>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {(user.role === "SALES_AGENT" || user.salesAgentProfile) && (
+            <Link href="/sa" className="sb-btn-pink text-xs">
+              <Award className="w-3.5 h-3.5" /> พอร์ทัล SA
+              {user.salesAgentProfile ? ` (${user.salesAgentProfile.agentCode})` : ""}
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setEditing((v) => !v)}

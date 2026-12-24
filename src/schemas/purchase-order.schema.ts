@@ -44,6 +44,8 @@ const uniquePoItemsSchema = z
 
 export const createPurchaseOrderSchema = z.object({
   poNo: optionalPoNoSchema,
+  dcId: z.string().trim().min(1).nullable().optional(),
+  factoryId: z.string().trim().min(1).nullable().optional(),
   supplierName: z
     .string()
     .trim()
@@ -56,6 +58,7 @@ export const createPurchaseOrderSchema = z.object({
 });
 
 export const updatePurchaseOrderSchema = z.object({
+  factoryId: z.string().trim().min(1).nullable().optional(),
   supplierName: z.string().trim().min(1, "กรุณาระบุชื่อผู้ขายหรือโรงงาน").max(120),
   expectedDate: expectedDateSchema,
   note: z.string().trim().max(500).default(""),
@@ -79,6 +82,7 @@ export const approveAutoPoPricingSchema = z.object({
 export const patchPurchaseOrderSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("UPDATE"),
+    factoryId: z.string().trim().min(1).nullable().optional(),
     supplierName: z.string().trim().min(1, "กรุณาระบุชื่อผู้ขายหรือโรงงาน").max(120),
     expectedDate: expectedDateSchema,
     note: z.string().trim().max(500).default(""),

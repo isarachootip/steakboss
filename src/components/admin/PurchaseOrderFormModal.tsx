@@ -7,21 +7,30 @@ import { formatBaht } from "@/lib/format";
 import type { PurchaseOrderDetailDto } from "@/services/purchase-order-mapper";
 import { toDateInputValue, type PoProductOption } from "./po-ui-helpers";
 import { PoLineItemsEditor, type PoDraftLine } from "./PoLineItemsEditor";
+import { PoFormMetaFields, type PoSelectOption } from "./PoFormMetaFields";
 
 export function PurchaseOrderFormModal({
   target,
   productOptions,
+  factories = [],
+  dcs = [],
   onClose,
   onSaved,
 }: {
   target: PurchaseOrderDetailDto | null;
   productOptions: PoProductOption[];
+  factories?: PoSelectOption[];
+  dcs?: PoSelectOption[];
   onClose: () => void;
   onSaved: (poId: string, poNo: string) => Promise<void>;
 }) {
   const isEdit = Boolean(target);
   const [poNo, setPoNo] = useState(target?.poNo ?? "");
-  const [supplierName, setSupplierName] = useState(target?.supplierName ?? "โรงงานอ่างทอง");
+  const [factoryId, setFactoryId] = useState(factories[0]?.id ?? "");
+  const [dcId, setDcId] = useState(dcs[0]?.id ?? "");
+  const [supplierName, setSupplierName] = useState(
+    target?.supplierName ?? factories[0]?.name ?? "โรงงานอ่างทอง"
+  );
   const [expectedDate, setExpectedDate] = useState(toDateInputValue(target?.expectedDate));
   const [note, setNote] = useState(target?.note ?? "");
   const [lines, setLines] = useState<PoDraftLine[]>(
@@ -62,19 +71,23 @@ export function PurchaseOrderFormModal({
       unitCostBaht: Number(l.unitCostBaht),
     }));
     const url = isEdit ? `/api/admin/purchase-orders/${target!.id}` : "/api/admin/purchase-orders";
+    const body = isEdit
+      ? { action: "UPDATE", factoryId: factoryId || null, supplierName, expectedDate, note, items }
+      : {
+          poNo: poNo.trim() || undefined,
+          dcId: dcId || undefined,
+          factoryId: factoryId || undefined,
+          supplierName,
+          expectedDate,
+          note,
+          items,
+        };
     const res = await fetch(url, {
       method: isEdit ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(
-        isEdit
-          ? { action: "UPDATE", supplierName, expectedDate, note, items }
-          : { poNo: poNo.trim() || undefined, supplierName, expectedDate, note, items }
-      ),
+      body: JSON.stringify(body),
     });
-    const data = (await res.json()) as {
-      purchaseOrder?: PurchaseOrderDetailDto;
-      error?: string;
-    };
+    const data = (await res.json()) as { purchaseOrder?: PurchaseOrderDetailDto; error?: string };
     setSaving(false);
     if (!res.ok || !data.purchaseOrder) {
       setErr(data.error || "บันทึกใบสั่งซื้อไม่สำเร็จ");
@@ -102,43 +115,26 @@ export function PurchaseOrderFormModal({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <label className="space-y-1 font-semibold">
-            <span>เลขที่ PO {isEdit ? "" : "(เว้นว่างให้ระบบรันอัตโนมัติ)"}</span>
-            <input
-              disabled={isEdit}
-              value={poNo}
-              onChange={(e) => setPoNo(e.target.value)}
-              placeholder="เช่น PO-202611-0001"
-              className="sb-input text-sm font-mono uppercase disabled:opacity-60"
-            />
-          </label>
-          <label className="space-y-1 font-semibold">
-            <span>ผู้ขาย / โรงงาน *</span>
-            <input
-              required
-              value={supplierName}
-              onChange={(e) => setSupplierName(e.target.value)}
-              className="sb-input text-sm"
-            />
-          </label>
-          <label className="space-y-1 font-semibold">
-            <span>กำหนดส่งสินค้า *</span>
-            <input
-              required
-              type="date"
-              value={expectedDate}
-              onChange={(e) => setExpectedDate(e.target.value)}
-              className="sb-input text-sm"
-            />
-          </label>
-        </div>
-
-        <PoLineItemsEditor
-          productOptions={productOptions}
-          lines={lines}
-          onChange={setLines}
+        <PoFormMetaFields
+          isEdit={isEdit}
+          poNo={poNo}
+          onPoNoChange={setPoNo}
+          factoryId={factoryId}
+          onFactoryChange={(id, name) => {
+            setFactoryId(id);
+            if (name) setSupplierName(name);
+          }}
+          dcId={dcId}
+          onDcChange={setDcId}
+          supplierName={supplierName}
+          onSupplierNameChange={setSupplierName}
+          expectedDate={expectedDate}
+          onExpectedDateChange={setExpectedDate}
+          factories={factories}
+          dcs={dcs}
         />
+
+        <PoLineItemsEditor productOptions={productOptions} lines={lines} onChange={setLines} />
 
         <label className="block space-y-1 text-xs font-semibold">
           <span>หมายเหตุใบสั่งซื้อ</span>

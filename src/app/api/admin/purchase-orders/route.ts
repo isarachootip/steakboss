@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { MANAGER_ROLES, requireRole, STAFF_ROLES } from "@/lib/auth/rbac";
+import {
+  MANAGER_ROLES,
+  requireRole,
+  resolveEffectiveDcId,
+  STAFF_ROLES,
+} from "@/lib/auth/rbac";
 import { createPurchaseOrderSchema } from "@/schemas/purchase-order.schema";
 import {
   createPurchaseOrder,
@@ -14,14 +19,16 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const status = searchParams.get("status") ?? undefined;
   const search = searchParams.get("search") ?? undefined;
+  const dcId = resolveEffectiveDcId(guard.session, searchParams.get("dcId"));
   const includeCost = guard.session.role !== "PACKER";
 
   const purchaseOrders = await listPurchaseOrders({
     includeCost,
     status,
     search,
+    dcId,
   });
-  return NextResponse.json({ purchaseOrders });
+  return NextResponse.json({ purchaseOrders, dcId: dcId ?? null });
 }
 
 export async function POST(req: Request) {
@@ -38,8 +45,9 @@ export async function POST(req: Request) {
       );
     }
 
+    const dcId = resolveEffectiveDcId(guard.session, parsed.data.dcId);
     const purchaseOrder = await createPurchaseOrder(
-      parsed.data,
+      { ...parsed.data, dcId: dcId ?? null },
       guard.session.userId
     );
     return NextResponse.json({ purchaseOrder }, { status: 201 });

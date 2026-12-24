@@ -53,10 +53,11 @@ export function mapOperatingIncome(row: {
 
 export async function createOperatingIncome(
   input: CreateOperatingIncomeInput,
-  actor: { userId: string; name: string }
+  actor: { userId: string; name: string; dcId?: string | null }
 ): Promise<OperatingIncomeDto> {
   const created = await db.operatingIncome.create({
     data: {
+      dcId: actor.dcId ?? null,
       incomeDate: input.incomeDate,
       category: input.category,
       title: input.title,
@@ -71,8 +72,11 @@ export async function createOperatingIncome(
   return mapOperatingIncome(created);
 }
 
-export async function deleteOperatingIncome(id: string): Promise<void> {
+export async function deleteOperatingIncome(id: string, dcScope?: string): Promise<void> {
   const existing = await db.operatingIncome.findUnique({ where: { id } });
   if (!existing) throw new Error("ไม่พบรายการรายรับนี้");
+  if (dcScope && existing.dcId !== dcScope) {
+    throw new Error("ไม่มีสิทธิ์ลบรายการรายรับของศูนย์กระจายสินค้าอื่น");
+  }
   await db.operatingIncome.delete({ where: { id } });
 }

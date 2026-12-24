@@ -2,10 +2,26 @@ import type { PrismaClient } from "@prisma/client";
 import { db } from "@/lib/db";
 import { normalizePhone } from "@/domain/order";
 
+export {
+  updateCrmCustomer,
+  updateCrmCustomerSchema,
+  type UpdateCrmCustomerInput,
+} from "./customer-crm-update.service";
+
+export interface CrmCustomerAgentInfo {
+  id: string;
+  agentCode: string;
+  name: string;
+  dcCode: string;
+}
+
 export interface CrmCustomerRow {
   key: string;
   userId: string | null;
   role: string;
+  canBuyWholesale: boolean;
+  referredByAgentId: string | null;
+  referredByAgent: CrmCustomerAgentInfo | null;
   phone: string;
   name: string;
   email: string;
@@ -20,20 +36,37 @@ export interface CrmCustomerRow {
 const CUSTOMER_ROLES = ["CUSTOMER", "WHOLESALE"];
 
 export async function listCrmCustomers(
-  client: PrismaClient = db
+  client: PrismaClient = db,
+  dcId?: string
 ): Promise<CrmCustomerRow[]> {
   const [users, orders] = await Promise.all([
     client.user.findMany({
-      where: { role: { in: CUSTOMER_ROLES } },
+      where: {
+        role: { in: CUSTOMER_ROLES },
+        ...(dcId
+          ? {
+              OR: [
+                { referredByAgent: { dcId } },
+                { orders: { some: { dcId } } },
+              ],
+            }
+          : {}),
+      },
       include: {
-        addresses: {
-          orderBy: [{ isDefault: "desc" }, { id: "desc" }],
-          take: 1,
+        addresses: { orderBy: [{ isDefault: "desc" }, { id: "desc" }], take: 1 },
+        referredByAgent: {
+          select: {
+            id: true,
+            agentCode: true,
+            user: { select: { name: true } },
+            dc: { select: { code: true } },
+          },
         },
       },
       orderBy: { createdAt: "desc" },
     }),
     client.order.findMany({
+      where: dcId ? { dcId } : undefined,
       include: { user: { select: { lineUserId: true } } },
       orderBy: { createdAt: "desc" },
     }),
@@ -49,6 +82,16 @@ export async function listCrmCustomers(
       key,
       userId: u.id,
       role: u.role,
+      canBuyWholesale: u.canBuyWholesale || u.role === "WHOLESALE",
+      referredByAgentId: u.referredByAgentId ?? null,
+      referredByAgent: u.referredByAgent
+        ? {
+            id: u.referredByAgent.id,
+            agentCode: u.referredByAgent.agentCode,
+            name: u.referredByAgent.user.name,
+            dcCode: u.referredByAgent.dc.code,
+          }
+        : null,
       phone,
       name: u.name,
       email: u.email ?? "",
@@ -75,6 +118,9 @@ export async function listCrmCustomers(
         key,
         userId: o.userId,
         role: "CUSTOMER",
+        canBuyWholesale: false,
+        referredByAgentId: null,
+        referredByAgent: null,
         phone,
         name: o.customerName,
         email: o.customerEmail,

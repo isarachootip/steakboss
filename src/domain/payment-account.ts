@@ -5,6 +5,7 @@ export type PaymentAccountType = (typeof PAYMENT_ACCOUNT_TYPES)[number];
 
 export interface PaymentAccountInfo {
   id: string;
+  dcId?: string | null;
   type: PaymentAccountType;
   label: string;
   accountNumber: string;

@@ -82,7 +82,10 @@ function mapOperatingExpense(row: {
   };
 }
 
-export async function getExpenseReport(range: ReportRange): Promise<ExpenseReportDto> {
+export async function getExpenseReport(
+  range: ReportRange,
+  dcId?: string
+): Promise<ExpenseReportDto> {
   const since = getStartDate(range);
 
   const [poRows, opRows] = await Promise.all([
@@ -91,6 +94,7 @@ export async function getExpenseReport(range: ReportRange): Promise<ExpenseRepor
         status: { not: "CANCELLED" },
         supplierShippingBaht: { gt: 0 },
         ...(since ? { createdAt: { gte: since } } : {}),
+        ...(dcId ? { dcId } : {}),
       },
       select: {
         id: true,
@@ -106,7 +110,10 @@ export async function getExpenseReport(range: ReportRange): Promise<ExpenseRepor
       orderBy: { createdAt: "desc" },
     }),
     db.operatingExpense.findMany({
-      where: since ? { expenseDate: { gte: since } } : undefined,
+      where: {
+        ...(since ? { expenseDate: { gte: since } } : {}),
+        ...(dcId ? { dcId } : {}),
+      },
       orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }],
     }),
   ]);
@@ -140,10 +147,11 @@ export async function getExpenseReport(range: ReportRange): Promise<ExpenseRepor
 
 export async function createOperatingExpense(
   input: CreateOperatingExpenseInput,
-  actor: { userId: string; name: string }
+  actor: { userId: string; name: string; dcId?: string | null }
 ): Promise<OperatingExpenseDto> {
   const created = await db.operatingExpense.create({
     data: {
+      dcId: actor.dcId ?? null,
       expenseDate: input.expenseDate,
       category: input.category,
       title: input.title,
@@ -158,9 +166,12 @@ export async function createOperatingExpense(
   return mapOperatingExpense(created);
 }
 
-export async function deleteOperatingExpense(id: string): Promise<void> {
+export async function deleteOperatingExpense(id: string, dcScope?: string): Promise<void> {
   const existing = await db.operatingExpense.findUnique({ where: { id } });
   if (!existing) throw new Error("ไม่พบรายการค่าใช้จ่ายนี้");
+  if (dcScope && existing.dcId !== dcScope) {
+    throw new Error("ไม่มีสิทธิ์ลบรายการค่าใช้จ่ายของศูนย์กระจายสินค้าอื่น");
+  }
   await db.operatingExpense.delete({ where: { id } });
 }
 
@@ -168,8 +179,8 @@ function csvCell(v: unknown): string {
   return `"${String(v ?? "").replace(/"/g, '""')}"`;
 }
 
-export async function exportExpensesCsv(range: ReportRange): Promise<string> {
-  const report = await getExpenseReport(range);
+export async function exportExpensesCsv(range: ReportRange, dcId?: string): Promise<string> {
+  const report = await getExpenseReport(range, dcId);
   const header = [
     "แหล่งที่มา", "วันที่", "หมวดหมู่", "รายการ", "คู่ค้า/ขนส่ง",
     "เลขที่บิล/PO", "ค่าใช้จ่าย (บาท)", "เก็บคืนจากลูกค้า (บาท)", "สุทธิร้านรับภาระ (บาท)", "หมายเหตุ",

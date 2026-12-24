@@ -21,7 +21,13 @@ const ROLE_ORDER: Record<StaffRole, number> = {
   PACKER: 2,
 };
 
-function mapStaffRow(row: User): StaffMemberDto {
+type StaffRowWithDc = User & {
+  dc?: { id: string; code: string; name: string } | null;
+};
+
+const DC_SELECT = { dc: { select: { id: true, code: true, name: true } } } as const;
+
+function mapStaffRow(row: StaffRowWithDc): StaffMemberDto {
   const parsedRole = staffRoleSchema.safeParse(row.role);
   return {
     id: row.id,
@@ -29,6 +35,8 @@ function mapStaffRow(row: User): StaffMemberDto {
     email: row.email ?? "",
     phone: row.phone,
     role: parsedRole.success ? parsedRole.data : "PACKER",
+    dcId: row.dcId ?? null,
+    dc: row.dc ?? null,
     isActive: row.isActive,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -38,6 +46,7 @@ function mapStaffRow(row: User): StaffMemberDto {
 export async function listStaffMembers(): Promise<StaffMemberDto[]> {
   const rows = await db.user.findMany({
     where: { role: { in: STAFF_ROLES_LIST } },
+    include: DC_SELECT,
     orderBy: [{ createdAt: "asc" }],
   });
   return rows
@@ -65,9 +74,11 @@ export async function createStaffMember(
       email: input.email,
       phone: input.phone,
       role: input.role,
+      dcId: input.role === "OWNER" ? null : (input.dcId ?? null),
       isActive: input.isActive,
       passwordHash: hashPassword(input.password),
     },
+    include: DC_SELECT,
   });
   return mapStaffRow(row);
 }
@@ -118,9 +129,15 @@ export async function updateStaffMember(
       ...(input.email !== undefined ? { email: input.email } : {}),
       ...(input.phone !== undefined ? { phone: input.phone } : {}),
       ...(input.role !== undefined ? { role: input.role } : {}),
+      ...(nextRole === "OWNER"
+        ? { dcId: null }
+        : input.dcId !== undefined
+          ? { dcId: input.dcId }
+          : {}),
       ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
       ...(input.password ? { passwordHash: hashPassword(input.password) } : {}),
     },
+    include: DC_SELECT,
   });
   return mapStaffRow(row);
 }

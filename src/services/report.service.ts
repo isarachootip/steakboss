@@ -1,7 +1,8 @@
 import { db } from "@/lib/db";
 import { roundBaht } from "@/domain/money";
 import { calculateGrossMargin } from "@/domain/pricing";
-import { ORDER_STATUS_LABELS, isOrderStatus } from "@/domain/order";
+
+export { exportOrdersCsv } from "./report-export.service";
 
 export type ReportRange = "7d" | "30d" | "90d" | "all";
 
@@ -13,19 +14,43 @@ function getStartDate(range: ReportRange): Date | undefined {
 
 export async function buildExecutiveReport(
   range: ReportRange,
-  includeCost: boolean
+  includeCost: boolean,
+  dcId?: string
 ) {
   const since = getStartDate(range);
+  const orderWhere = {
+    ...(since ? { createdAt: { gte: since } } : {}),
+    ...(dcId ? { dcId } : {}),
+  };
   const [orders, lowStockProducts] = await Promise.all([
     db.order.findMany({
-      where: since ? { createdAt: { gte: since } } : undefined,
+      where: Object.keys(orderWhere).length > 0 ? orderWhere : undefined,
       include: { items: true },
       orderBy: { createdAt: "asc" },
     }),
-    db.product.findMany({
-      where: { isActive: true, isBundle: false },
-      select: { id: true, name: true, sku: true, stockQty: true, lowStockThreshold: true },
-    }),
+    dcId
+      ? db.dcProductStock
+          .findMany({
+            where: { dcId, product: { isActive: true, isBundle: false } },
+            select: {
+              stockQty: true,
+              lowStockThreshold: true,
+              product: { select: { id: true, name: true, sku: true } },
+            },
+          })
+          .then((rows) =>
+            rows.map((r) => ({
+              id: r.product.id,
+              name: r.product.name,
+              sku: r.product.sku,
+              stockQty: r.stockQty,
+              lowStockThreshold: r.lowStockThreshold,
+            }))
+          )
+      : db.product.findMany({
+          where: { isActive: true, isBundle: false },
+          select: { id: true, name: true, sku: true, stockQty: true, lowStockThreshold: true },
+        }),
   ]);
 
   const liveOrders = orders.filter(
@@ -134,58 +159,4 @@ export async function buildExecutiveReport(
     topProducts: Array.from(skuMap.values()).sort((a, b) => b.revenueBaht - a.revenueBaht),
     lowStockAlerts: lowStockProducts.filter((p) => p.stockQty <= p.lowStockThreshold),
   };
-}
-
-function csvCell(v: unknown): string {
-  return `"${String(v ?? "").replace(/"/g, '""')}"`;
-}
-
-export async function exportOrdersCsv(): Promise<string> {
-  const orders = await db.order.findMany({
-    include: { items: true },
-    orderBy: { createdAt: "desc" },
-  });
-  const header = [
-    "เลขคำสั่งซื้อ",
-    "วันที่",
-    "ช่องทาง",
-    "ลูกค้า",
-    "เบอร์โทร",
-    "วิธีจัดส่ง",
-    "ที่อยู่",
-    "รหัสไปรษณีย์",
-    "รายการสินค้า",
-    "ยอดสินค้า",
-    "ส่วนลด",
-    "ค่าส่ง",
-    "ค่าCOD",
-    "ยอดสุทธิ",
-    "ชำระเงิน",
-    "สถานะ",
-    "ขนส่ง",
-    "เลขพัสดุ",
-  ];
-
-  const rows = orders.map((o) => [
-    o.orderNo,
-    o.createdAt.toISOString(),
-    o.channel,
-    o.customerName,
-    o.customerPhone,
-    o.deliveryMethod,
-    o.addressText,
-    o.postalCode,
-    o.items.map((i) => `${i.productName} x${i.quantity}`).join("; "),
-    o.subtotalBaht,
-    o.discountBaht,
-    o.shippingBaht,
-    o.codFeeBaht,
-    o.totalBaht,
-    o.paymentMethod,
-    isOrderStatus(o.status) ? ORDER_STATUS_LABELS[o.status] : o.status,
-    o.carrier,
-    o.trackingNo,
-  ]);
-
-  return "\uFEFF" + [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\n");
 }

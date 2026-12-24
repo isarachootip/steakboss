@@ -6,6 +6,7 @@ import {
 } from "@/domain/payment-account";
 
 const paymentAccountBaseSchema = z.object({
+  dcId: z.string().trim().min(1).nullable().optional(),
   type: z.enum(PAYMENT_ACCOUNT_TYPES).default("PROMPTPAY"),
   label: z.string().trim().max(80).default(""),
   accountNumber: z.string().trim().min(6, "กรุณากรอกเลขพร้อมเพย์หรือเลขบัญชี").max(40),
@@ -53,6 +54,7 @@ export const createPaymentAccountSchema = paymentAccountBaseSchema.superRefine(
 
 export const updatePaymentAccountSchema = z
   .object({
+    dcId: z.string().trim().min(1).nullable().optional(),
     type: z.enum(PAYMENT_ACCOUNT_TYPES).optional(),
     label: z.string().trim().max(80).optional(),
     accountNumber: z.string().trim().min(6).max(40).optional(),

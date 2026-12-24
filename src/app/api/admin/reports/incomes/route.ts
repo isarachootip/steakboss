@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { MANAGER_ROLES, requireRole } from "@/lib/auth/rbac";
+import { MANAGER_ROLES, requireRole, resolveEffectiveDcId } from "@/lib/auth/rbac";
 import { createOperatingIncomeSchema } from "@/schemas/income.schema";
 import { createOperatingIncome } from "@/services/income.service";
 
@@ -8,7 +8,7 @@ export async function POST(req: Request) {
   if (!guard.ok) return guard.response;
 
   try {
-    const body: unknown = await req.json();
+    const body = (await req.json()) as Record<string, unknown>;
     const parsed = createOperatingIncomeSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -17,9 +17,13 @@ export async function POST(req: Request) {
       );
     }
 
+    const reqDcId = typeof body?.dcId === "string" ? body.dcId : null;
+    const dcId = resolveEffectiveDcId(guard.session, reqDcId) ?? null;
+
     const income = await createOperatingIncome(parsed.data, {
       userId: guard.session.userId,
       name: guard.session.name,
+      dcId,
     });
     return NextResponse.json({ income }, { status: 201 });
   } catch (err) {

@@ -3,11 +3,8 @@ import { db } from "@/lib/db";
 import {
   isPaymentAccountType,
   normalizeAccountNumber,
-  resolveActivePaymentAccount,
-  toSlipReceivers,
   type PaymentAccountInfo,
 } from "@/domain/payment-account";
-import type { ExpectedPromptPayReceiver } from "@/domain/slip-verifier";
 import {
   createPaymentAccountSchema,
   type CreatePaymentAccountInput,
@@ -19,47 +16,12 @@ import {
   syncActiveToStoreSetting,
 } from "./payment-account-store";
 
-export { ensureDefaultPaymentAccounts } from "./payment-account-store";
-
-export async function listPaymentAccounts(
-  client: PrismaClient = db,
-  dcId?: string | null
-): Promise<PaymentAccountInfo[]> {
-  await ensureDefaultPaymentAccounts(client);
-  const rows = await client.paymentAccount.findMany({
-    where: dcId ? { dcId } : undefined,
-    orderBy: [{ isActive: "desc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
-  });
-  if (dcId && rows.length === 0) {
-    const fallback = await client.paymentAccount.findMany({
-      orderBy: [{ isActive: "desc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
-    });
-    return fallback.map(mapPaymentAccountRow);
-  }
-  return rows.map(mapPaymentAccountRow);
-}
-
-export async function getActivePaymentAccount(
-  client: PrismaClient = db,
-  dcId?: string | null
-): Promise<PaymentAccountInfo> {
-  const [accounts, setting] = await Promise.all([
-    listPaymentAccounts(client, dcId),
-    client.storeSetting.findUnique({ where: { id: "default" } }),
-  ]);
-  return resolveActivePaymentAccount(accounts, setting ?? undefined);
-}
-
-export async function getSlipVerificationReceivers(
-  client: PrismaClient = db,
-  dcId?: string | null
-): Promise<ExpectedPromptPayReceiver[]> {
-  const [accounts, setting] = await Promise.all([
-    listPaymentAccounts(client, dcId),
-    client.storeSetting.findUnique({ where: { id: "default" } }),
-  ]);
-  return toSlipReceivers(accounts, setting ?? undefined);
-}
+export {
+  ensureDefaultPaymentAccounts,
+  getActivePaymentAccount,
+  getSlipVerificationReceivers,
+  listPaymentAccounts,
+} from "./payment-account-store";
 
 export async function createPaymentAccount(
   input: CreatePaymentAccountInput,
@@ -67,23 +29,27 @@ export async function createPaymentAccount(
 ): Promise<PaymentAccountInfo> {
   await ensureDefaultPaymentAccounts(client);
   const normalizedNumber =
-    input.type === "PROMPTPAY"
-      ? normalizeAccountNumber(input.accountNumber)
-      : input.accountNumber.trim();
+    input.type === "PROMPTPAY" ? normalizeAccountNumber(input.accountNumber) : input.accountNumber.trim();
   const label =
     input.label.trim() ||
     (input.type === "BANK"
       ? `${input.bankName.trim()} · ${input.accountName.trim()}`
       : `พร้อมเพย์ ${input.accountName.trim()}`);
+  const targetDcId = input.dcId ?? null;
 
   const created = await client.$transaction(async (tx) => {
-    const existingCount = await tx.paymentAccount.count();
+    const scopeWhere = targetDcId ? { dcId: targetDcId } : undefined;
+    const existingCount = await tx.paymentAccount.count({ where: scopeWhere });
     const shouldActivate = input.isActive || existingCount === 0;
     if (shouldActivate) {
-      await tx.paymentAccount.updateMany({ where: { isActive: true }, data: { isActive: false } });
+      await tx.paymentAccount.updateMany({
+        where: { isActive: true, ...(targetDcId ? { dcId: targetDcId } : {}) },
+        data: { isActive: false },
+      });
     }
     const row = await tx.paymentAccount.create({
       data: {
+        dcId: targetDcId,
         type: input.type,
         label,
         accountNumber: normalizedNumber,
@@ -95,7 +61,7 @@ export async function createPaymentAccount(
         sortOrder: input.sortOrder ?? existingCount,
       },
     });
-    if (shouldActivate) await syncActiveToStoreSetting(tx, row);
+    if (shouldActivate && !targetDcId) await syncActiveToStoreSetting(tx, row);
     return row;
   });
 
@@ -114,8 +80,10 @@ export async function updatePaymentAccount(
   const nextNumberRaw = input.accountNumber ?? existing.accountNumber;
   const nextBankName = nextType === "BANK" ? (input.bankName ?? existing.bankName).trim() : "";
   const nextName = (input.accountName ?? existing.accountName).trim();
+  const nextDcId = input.dcId !== undefined ? input.dcId : existing.dcId;
 
   const validated = createPaymentAccountSchema.safeParse({
+    dcId: nextDcId,
     type: nextType,
     label: input.label ?? existing.label,
     accountNumber: nextNumberRaw,
@@ -130,7 +98,7 @@ export async function updatePaymentAccount(
     throw new Error(validated.error.issues[0]?.message ?? "ข้อมูลบัญชีรับเงินไม่ถูกต้อง");
   }
 
-  const willBeActive = input.isActive === true ? true : input.isActive === false ? false : existing.isActive;
+  const willBeActive = input.isActive ?? existing.isActive;
   if (existing.isActive && input.isActive === false) {
     throw new Error("กรุณาเลือกบัญชีอื่นเป็นบัญชีหลักแทนการปิดบัญชีหลักปัจจุบัน");
   }
@@ -144,13 +112,14 @@ export async function updatePaymentAccount(
   const updated = await client.$transaction(async (tx) => {
     if (input.isActive === true) {
       await tx.paymentAccount.updateMany({
-        where: { isActive: true, id: { not: id } },
+        where: { isActive: true, id: { not: id }, ...(nextDcId ? { dcId: nextDcId } : {}) },
         data: { isActive: false },
       });
     }
     const row = await tx.paymentAccount.update({
       where: { id },
       data: {
+        dcId: nextDcId,
         type: nextType,
         label: (input.label ?? existing.label).trim(),
         accountNumber: normalizedNumber,
@@ -162,7 +131,7 @@ export async function updatePaymentAccount(
         sortOrder: input.sortOrder ?? existing.sortOrder,
       },
     });
-    if (row.isActive) await syncActiveToStoreSetting(tx, row);
+    if (row.isActive && !row.dcId) await syncActiveToStoreSetting(tx, row);
     return row;
   });
 
@@ -185,13 +154,13 @@ export async function deletePaymentAccount(
 
     let nextActiveId: string | null = null;
     if (target.isActive) {
-      const replacement = all.find((acc) => acc.id !== id);
+      const replacement = all.find((acc) => acc.id !== id && acc.dcId === target.dcId) ?? all.find((acc) => acc.id !== id);
       if (replacement) {
         const promoted = await tx.paymentAccount.update({
           where: { id: replacement.id },
           data: { isActive: true, isEnabled: true },
         });
-        await syncActiveToStoreSetting(tx, promoted);
+        if (!promoted.dcId) await syncActiveToStoreSetting(tx, promoted);
         nextActiveId = promoted.id;
       }
     }

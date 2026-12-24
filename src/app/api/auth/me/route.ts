@@ -16,10 +16,25 @@ export async function GET() {
       id: true,
       name: true,
       role: true,
+      canBuyWholesale: true,
       phone: true,
       email: true,
       lineUserId: true,
       linePictureUrl: true,
+      salesAgentProfile: {
+        select: {
+          agentCode: true,
+          status: true,
+          dc: { select: { name: true } },
+        },
+      },
+      referredByAgent: {
+        select: {
+          agentCode: true,
+          user: { select: { name: true } },
+          dc: { select: { name: true } },
+        },
+      },
       addresses: {
         orderBy: { isDefault: "desc" },
       },

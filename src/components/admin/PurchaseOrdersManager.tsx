@@ -27,11 +27,15 @@ const STATUS_OPTIONS: readonly (PurchaseOrderStatus | "ALL")[] = [
 export function PurchaseOrdersManager({
   initialOrders,
   productOptions,
+  factories = [],
+  dcs = [],
   includeCost,
   canManage,
 }: {
   initialOrders: PurchaseOrderSummaryDto[];
   productOptions: PoProductOption[];
+  factories?: Array<{ id: string; code: string; name: string }>;
+  dcs?: Array<{ id: string; code: string; name: string }>;
   includeCost: boolean;
   canManage: boolean;
 }) {
@@ -169,6 +173,8 @@ export function PurchaseOrdersManager({
         <PurchaseOrderFormModal
           target={null}
           productOptions={productOptions}
+          factories={factories}
+          dcs={dcs}
           onClose={() => setShowCreate(false)}
           onSaved={async (poId, poNo) => {
             setShowCreate(false);

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { MANAGER_ROLES, requireRole } from "@/lib/auth/rbac";
+import { MANAGER_ROLES, requireRole, resolveEffectiveDcId } from "@/lib/auth/rbac";
 import { deleteOperatingExpense } from "@/services/expense.service";
 
 export async function DELETE(
@@ -11,7 +11,8 @@ export async function DELETE(
 
   try {
     const { id } = await context.params;
-    await deleteOperatingExpense(id);
+    const dcScope = resolveEffectiveDcId(guard.session, null);
+    await deleteOperatingExpense(id, dcScope);
     return NextResponse.json({ ok: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : "ลบรายการค่าใช้จ่ายไม่สำเร็จ";

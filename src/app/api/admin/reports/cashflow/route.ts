@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { MANAGER_ROLES, requireRole } from "@/lib/auth/rbac";
+import { MANAGER_ROLES, requireRole, resolveEffectiveDcId } from "@/lib/auth/rbac";
 import { getCashflowReport } from "@/services/cashflow.service";
 import type { ReportRange } from "@/services/report.service";
 
@@ -12,7 +12,8 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const rawRange = (searchParams.get("range") || "30d") as ReportRange;
   const range: ReportRange = VALID_RANGES.has(rawRange) ? rawRange : "30d";
+  const dcId = resolveEffectiveDcId(guard.session, searchParams.get("dcId"));
 
-  const report = await getCashflowReport(range);
-  return NextResponse.json({ report });
+  const report = await getCashflowReport(range, dcId);
+  return NextResponse.json({ report, dcId: dcId ?? null });
 }

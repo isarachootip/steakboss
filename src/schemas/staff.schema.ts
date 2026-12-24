@@ -24,6 +24,7 @@ export const createStaffSchema = z.object({
     .transform((v) => v.toLowerCase()),
   phone: optionalPhoneSchema,
   role: staffRoleSchema,
+  dcId: z.string().trim().min(1).nullable().optional(),
   password: z
     .string()
     .min(6, "รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร")
@@ -51,6 +52,7 @@ export const updateStaffSchema = z.object({
       return val;
     }, z.string().min(9, "เบอร์โทรต้องมีอย่างน้อย 9 หลัก").max(15).nullable().optional()),
   role: staffRoleSchema.optional(),
+  dcId: z.string().trim().min(1).nullable().optional(),
   password: z
     .preprocess(
       (val) => (typeof val === "string" && val.trim().length === 0 ? undefined : val),
@@ -68,6 +70,8 @@ export interface StaffMemberDto {
   email: string;
   phone: string | null;
   role: StaffRole;
+  dcId: string | null;
+  dc: { id: string; code: string; name: string } | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
