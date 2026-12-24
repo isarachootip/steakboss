@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ExternalLink, RefreshCw } from "lucide-react";
+import { ExternalLink, Loader2, RefreshCw } from "lucide-react";
+import { isVoiceCallConversing } from "@/domain/assistant-widget-policy";
 import type { LiveTalkMode, LiveVoiceStatus } from "@/hooks/useJessyLiveVoice";
 import { VoiceMicOrb } from "./VoiceMicOrb";
 
@@ -23,6 +24,10 @@ const STATUS_META: Record<LiveVoiceStatus, { label: string; sub: string }> = {
   LISTENING: {
     label: "น้อง Jessy กำลังฟังอยู่ค่ะ...",
     sub: "พูดจบเงียบ 0.5 วิ น้อง Jessy จะตอบทันที หรือพิมพ์ข้อความส่งเข้าสายก็ได้ค่ะ",
+  },
+  THINKING: {
+    label: "น้อง Jessy กำลังตรวจสอบ...",
+    sub: "กำลังประมวลผลคำสั่งและเตรียมตอบกลับให้ค่ะ",
   },
   SPEAKING: {
     label: "น้อง Jessy กำลังพูด...",
@@ -63,7 +68,8 @@ export function VoiceOrbPanel(props: {
     setExternalUrl(url.toString());
   }, []);
 
-  const isActive = props.status === "LISTENING" || props.status === "SPEAKING";
+  const isActive = isVoiceCallConversing(props.status);
+  const isBusySpinner = props.status === "THINKING" || props.status === "SUBMITTING";
   const isLowTime = isActive && props.remainingSec <= 30;
   const scale =
     props.status === "SPEAKING"
@@ -95,8 +101,9 @@ export function VoiceOrbPanel(props: {
 
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display font-bold text-sm sm:text-base text-sb-ink truncate">
-              {meta.label}
+            <h2 className="font-display font-bold text-sm sm:text-base text-sb-ink truncate inline-flex items-center gap-1.5">
+              {isBusySpinner && <Loader2 className="w-4 h-4 animate-spin text-sb-gold2 shrink-0" />}
+              <span className="truncate">{meta.label}</span>
             </h2>
             {isActive && (
               <div className="flex items-center gap-1.5 shrink-0">

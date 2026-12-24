@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { isVoiceCallConversing } from "@/domain/assistant-widget-policy";
 import { JESSY_LIVE_MAX_DURATION_SEC, JESSY_LIVE_SILENCE_TIMEOUT_SEC } from "@/domain/jessy-live-config";
 import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
 import type { LiveVoiceStatus } from "./useJessyLiveVoice";
@@ -29,7 +30,7 @@ export function useJessyLiveTimers(params: {
   }, []);
 
   useEffect(() => {
-    if (status !== "LISTENING" && status !== "SPEAKING") return;
+    if (!isVoiceCallConversing(status)) return;
     const silenceMs = (sessionMetaRef.current?.silenceTimeoutSec ?? JESSY_LIVE_SILENCE_TIMEOUT_SEC) * 1000;
     const timer = window.setInterval(() => {
       setRemainingSec((prev) => {

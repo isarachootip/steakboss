@@ -1,12 +1,13 @@
 "use client";
 
-import Link from "next/link";
-import { CheckCircle2, Loader2, MapPin, QrCode, ShoppingBag } from "lucide-react";
+import { CheckCircle2, Loader2, MapPin, ShoppingBag } from "lucide-react";
+import type { VoiceOrderProgressState } from "@/domain/jessy-live-confirmation";
 import { getMissingLiveOrderFields, type LiveVoiceOrderState } from "@/domain/jessy-live-config";
 import type { LiveCreatedOrder, LiveQuoteSnapshot } from "@/hooks/jessy-live-tools";
 import { formatBaht } from "@/lib/format";
 import { DeliverySlaNotice } from "@/components/store/DeliverySlaNotice";
-import type { LiveCatalogItem, LiveSavedAddress } from "@/schemas/live-voice.schema";
+import type { LiveCatalogItem, LiveDeliveryArgs, LiveSavedAddress } from "@/schemas/live-voice.schema";
+import { VoiceOrderStatusCard } from "./VoiceOrderStatusCard";
 
 export function VoiceOrderSummaryCard(props: {
   orderState: LiveVoiceOrderState;
@@ -14,63 +15,31 @@ export function VoiceOrderSummaryCard(props: {
   catalog: LiveCatalogItem[];
   savedAddress: LiveSavedAddress | null;
   createdOrder: LiveCreatedOrder | null;
+  orderProgress: VoiceOrderProgressState;
   isSubmitting: boolean;
   onUseSavedAddress: () => void;
   onConfirmManual: () => void;
+  onSubmitMissingInfo: (patch: LiveDeliveryArgs) => Promise<void>;
 }) {
   const nameMap = new Map(props.catalog.map((c) => [c.id, c.name]));
   const missing = getMissingLiveOrderFields(props.orderState);
   const canConfirm = missing.length === 0 && !props.createdOrder;
 
-  if (props.createdOrder) {
-    const isApproval = props.createdOrder.status === "PENDING_APPROVAL";
+  if (props.createdOrder || props.orderProgress.phase !== "IDLE" || props.isSubmitting) {
+    const effectiveProgress: VoiceOrderProgressState =
+      props.isSubmitting && props.orderProgress.phase === "IDLE"
+        ? { phase: "CREATING_ORDER", missingFields: [], errorMessage: null }
+        : props.orderProgress;
     return (
-      <section
-        key={props.createdOrder.orderNo}
-        className="sb-panel p-5 space-y-4 border border-emerald-400/60 bg-emerald-950/40 sb-order-success-card"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-emerald-300 font-bold">
-            <span className="relative flex h-2.5 w-2.5 shrink-0">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-85" />
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400" />
-            </span>
-            <CheckCircle2 className="w-5 h-5 shrink-0" />
-            <span>เปิดออเดอร์ {props.createdOrder.orderNo} สำเร็จแล้ว!</span>
-          </div>
-          {!isApproval && (
-            <span className="shrink-0 px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 text-xs font-bold animate-pulse">
-              พร้อมชำระเงิน
-            </span>
-          )}
-        </div>
-        <p className="text-sm text-sb-mute">
-          {isApproval
-            ? "สินค้าบางรายการต้องรอสั่งผลิต แอดมินกำลังอนุมัติและจะส่ง QR พร้อมเพย์ให้ในแชท LINE ค่ะ"
-            : `ยอดชำระสุทธิ ${formatBaht(props.createdOrder.totalBaht)} — กดเปิด QR พร้อมเพย์ด้านล่าง หรือสแกนจากการ์ดในแชท LINE ได้เลยค่ะ`}
-        </p>
-        {!isApproval && (
-          <DeliverySlaNotice
-            deliveryMethod={props.orderState.deliveryMethod ?? "COLD_CHAIN"}
-            compact
-          />
-        )}
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href={`/orders/${encodeURIComponent(props.createdOrder.orderNo)}/pay`}
-            className="sb-btn sb-qr-cta-flash px-4 py-2.5 text-sm font-bold"
-          >
-            <QrCode className="w-4 h-4" />
-            <span>เปิดหน้า QR พร้อมเพย์ / แนบสลิป</span>
-          </Link>
-          <Link
-            href={`/track?orderNo=${encodeURIComponent(props.createdOrder.orderNo)}`}
-            className="px-4 py-2.5 rounded-full bg-sb-panel2 hover:bg-sb-line text-sm font-semibold"
-          >
-            ติดตามสถานะ
-          </Link>
-        </div>
-      </section>
+      <VoiceOrderStatusCard
+        orderProgress={effectiveProgress}
+        createdOrder={props.createdOrder}
+        orderState={props.orderState}
+        quote={props.quote}
+        catalog={props.catalog}
+        onRetryOrder={props.onConfirmManual}
+        onSubmitMissingInfo={props.onSubmitMissingInfo}
+      />
     );
   }
 

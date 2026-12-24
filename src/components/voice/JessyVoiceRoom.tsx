@@ -74,9 +74,11 @@ export function JessyVoiceRoom() {
             catalog={voice.sessionMeta?.catalog ?? []}
             savedAddress={voice.sessionMeta?.savedAddress ?? null}
             createdOrder={voice.createdOrder}
+            orderProgress={voice.orderProgress}
             isSubmitting={voice.status === "SUBMITTING"}
             onUseSavedAddress={() => void voice.applySavedAddressManual()}
             onConfirmManual={() => void voice.submitOrderManual()}
+            onSubmitMissingInfo={voice.submitMissingInfoAndOrder}
           />
         </div>
       </div>

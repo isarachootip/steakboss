@@ -3,6 +3,7 @@ import {
   ASSISTANT_VOICE_ROUTE,
   buildExternalVoiceBrowserUrl,
   isVoiceCallActive,
+  isVoiceCallConversing,
   mapVoiceItemsToCartInputs,
   resolveAssistantAutoOpenTab,
   resolvePanelCloseAction,
@@ -43,8 +44,15 @@ describe("assistant-widget-policy", () => {
   it("classifies active vs non-active voice call statuses accurately", () => {
     expect(isVoiceCallActive("CONNECTING")).toBe(true);
     expect(isVoiceCallActive("LISTENING")).toBe(true);
+    expect(isVoiceCallActive("THINKING")).toBe(true);
     expect(isVoiceCallActive("SPEAKING")).toBe(true);
     expect(isVoiceCallActive("SUBMITTING")).toBe(true);
+
+    expect(isVoiceCallConversing("LISTENING")).toBe(true);
+    expect(isVoiceCallConversing("THINKING")).toBe(true);
+    expect(isVoiceCallConversing("SPEAKING")).toBe(true);
+    expect(isVoiceCallConversing("CONNECTING")).toBe(false);
+    expect(isVoiceCallConversing("SUBMITTING")).toBe(false);
 
     expect(isVoiceCallActive("IDLE")).toBe(false);
     expect(isVoiceCallActive("ORDERED")).toBe(false);
@@ -198,6 +206,8 @@ describe("assistant-widget-policy", () => {
     expect(resolveVoiceMicOrbState("ERROR", false)).toBe("DISCONNECTED");
 
     expect(resolveVoiceMicOrbState("CONNECTING", false)).toBe("BUSY");
+    expect(resolveVoiceMicOrbState("THINKING", false)).toBe("BUSY");
+    expect(resolveVoiceMicOrbState("THINKING", true)).toBe("BUSY");
     expect(resolveVoiceMicOrbState("SUBMITTING", false)).toBe("BUSY");
 
     expect(resolveVoiceMicOrbState("SPEAKING", false)).toBe("SPEAKING");

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { SendHorizontal } from "lucide-react";
+import { isVoiceCallConversing } from "@/domain/assistant-widget-policy";
 import type { LiveVoiceStatus } from "@/hooks/useJessyLiveVoice";
 
 export function VoiceTextInputBar({
@@ -15,7 +16,7 @@ export function VoiceTextInputBar({
 }) {
   const [text, setText] = useState("");
   const isBusy = status === "CONNECTING" || status === "SUBMITTING";
-  const isActive = status === "LISTENING" || status === "SPEAKING";
+  const isActive = isVoiceCallConversing(status);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

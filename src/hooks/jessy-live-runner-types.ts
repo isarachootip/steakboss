@@ -1,6 +1,9 @@
 import type { Session } from "@google/genai";
 import type { MutableRefObject } from "react";
-import type { LiveVoiceOrderState } from "@/domain/jessy-live-config";
+import type {
+  VoiceOrderSubmitSource,
+} from "@/domain/jessy-live-confirmation";
+import type { LiveMissingField, LiveVoiceOrderState } from "@/domain/jessy-live-config";
 import type { LiveTranscriptItem } from "@/domain/jessy-live-transcript";
 import type { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
 import type { LiveTalkMode, LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
@@ -8,16 +11,24 @@ import type { LiveCreatedOrder, LiveQuoteSnapshot } from "./jessy-live-tools";
 import type { JessyLiveUsageTracker } from "./jessy-live-usage-tracker";
 import type { LiveVoiceStatus } from "./useJessyLiveVoice";
 
+export type SubmitOrderUnifiedResult =
+  | { status: "CREATED"; order: LiveCreatedOrder }
+  | { status: "IN_PROGRESS" }
+  | { status: "NEEDS_INFO"; missingFields: LiveMissingField[]; error: string }
+  | { status: "ERROR"; error: string };
+
 export interface ConnectJessyLiveCallbacks {
   getOrderState: () => LiveVoiceOrderState;
   isOrderSubmitting?: () => boolean;
   getCreatedOrder?: () => LiveCreatedOrder | null;
+  submitOrderUnified?: (source: VoiceOrderSubmitSource) => Promise<SubmitOrderUnifiedResult>;
   onSetupComplete: () => void;
   onSpeakingChange: (speaking: boolean) => void;
   onActivity: () => void;
   onTranscript: (speaker: "USER" | "JESSY" | "SYSTEM", text: string) => void;
   onTurnComplete: () => void;
   onResponseProgress?: () => void;
+  onToolResponseSent?: (toolNames: string[]) => void;
   onGoAway?: () => void;
   onResumptionUpdate?: (newHandle: string | null, resumable: boolean) => void;
   onUsageMetadata?: (usage: unknown) => void;
@@ -70,6 +81,11 @@ export interface LiveSessionRunnerDeps {
   triggerWatchdogRef: MutableRefObject<(() => void) | null>;
   manualRefreshRef: MutableRefObject<(() => void) | null>;
   switchTalkModeRef: MutableRefObject<((nextMode: LiveTalkMode) => void) | null>;
+  submitOrderUnifiedRef?: MutableRefObject<
+    ((source: VoiceOrderSubmitSource) => Promise<SubmitOrderUnifiedResult>) | null
+  >;
+  getIsOrderSubmittingRef?: MutableRefObject<boolean>;
+  getCreatedOrderRef?: MutableRefObject<LiveCreatedOrder | null>;
   forceReleasePtt: () => void;
   clearWatchdog: () => void;
   closeSocketOnly: () => void;

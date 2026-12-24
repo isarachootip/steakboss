@@ -1,6 +1,7 @@
 "use client";
 
 import { PhoneOff, RotateCcw, SendHorizontal } from "lucide-react";
+import { isVoiceCallConversing } from "@/domain/assistant-widget-policy";
 import type { LiveTalkMode, LiveVoiceStatus } from "@/hooks/useJessyLiveVoice";
 import { VoiceTalkModeSelect } from "./VoiceTalkModeSelect";
 
@@ -14,7 +15,7 @@ export function VoiceFabCallControls(props: {
   onSetTalkMode: (mode: LiveTalkMode) => void;
   onFinishSpeaking: () => void;
 }) {
-  const isActive = props.status === "LISTENING" || props.status === "SPEAKING";
+  const isActive = isVoiceCallConversing(props.status);
   const isBusy = props.status === "CONNECTING" || props.status === "SUBMITTING";
 
   return (

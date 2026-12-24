@@ -115,4 +115,30 @@ describe("LiveToolDispatcher (anti-freeze tool execution)", () => {
     expect(sharedState).toEqual({ items: 2, delivery: "COLD_CHAIN:2" });
     expect(sendResponses).toHaveBeenCalledTimes(1);
   });
+
+  it("attaches WHEN_IDLE scheduling for non-blocking submit_confirmed_order and notifies onToolResponseSent", async () => {
+    const sendResponses = vi.fn();
+    const onToolResponseSent = vi.fn();
+    const dispatcher = createLiveToolDispatcher({
+      timeoutMs: 200,
+      executeCall: async () => ({ ok: true, orderNo: "SB-001" }),
+      sendToolResponse: sendResponses,
+      onToolResponseSent,
+      isClosed: () => false,
+    });
+
+    await dispatcher.dispatch([
+      { id: "c9", name: "submit_confirmed_order", args: { confirmedByCustomer: true } },
+    ]);
+
+    expect(sendResponses).toHaveBeenCalledWith([
+      {
+        id: "c9",
+        name: "submit_confirmed_order",
+        scheduling: "WHEN_IDLE",
+        response: { ok: true, orderNo: "SB-001" },
+      },
+    ]);
+    expect(onToolResponseSent).toHaveBeenCalledWith(["submit_confirmed_order"]);
+  });
 });

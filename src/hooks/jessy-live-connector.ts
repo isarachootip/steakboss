@@ -47,11 +47,13 @@ export async function connectJessyLiveSession(params: {
         currentState: callbacks.getOrderState(),
         isOrderSubmitting: callbacks.isOrderSubmitting,
         getCreatedOrder: callbacks.getCreatedOrder,
+        submitOrderUnified: callbacks.submitOrderUnified,
         onStateChange: callbacks.onStateChange,
         onOrderSubmittingChange: callbacks.onOrderSubmittingChange,
         onOrderCreated: callbacks.onOrderCreated,
       }),
     sendToolResponse: (functionResponses) => liveSession?.sendToolResponse({ functionResponses }),
+    onToolResponseSent: (names) => callbacks.onToolResponseSent?.(names),
     isClosed: () => collapseTriggered,
   });
 

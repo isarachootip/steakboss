@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Keyboard, Mic, PhoneOff } from "lucide-react";
 import { VoiceCallControls } from "@/components/voice/VoiceCallControls";
 import { VoiceTextInputBar } from "@/components/voice/VoiceTextInputBar";
+import { isVoiceCallConversing } from "@/domain/assistant-widget-policy";
 import type { LiveTalkMode, LiveVoiceStatus } from "@/hooks/useJessyLiveVoice";
 
 export function AssistantVoiceDock(props: {
@@ -23,7 +24,7 @@ export function AssistantVoiceDock(props: {
   onSendText: (text: string) => void;
 }) {
   const [inputMode, setInputMode] = useState<"VOICE" | "TEXT">("VOICE");
-  const isActive = props.status === "LISTENING" || props.status === "SPEAKING";
+  const isActive = isVoiceCallConversing(props.status);
 
   return (
     <div className="px-3 pb-3 pt-2 border-t border-sb-line bg-sb-panel2/40 space-y-2">

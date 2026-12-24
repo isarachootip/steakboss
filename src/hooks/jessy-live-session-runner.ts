@@ -1,21 +1,14 @@
 import { extractGeminiUsageMetadata } from "@/domain/ai-token-pricing";
 import { LIVE_RESPONSE_WATCHDOG_MS } from "@/domain/gemini-resilience";
-import {
-  MAX_LIVE_AUTO_RECOVERY_ATTEMPTS,
-  shouldTriggerProactiveRollover,
-} from "@/domain/jessy-live-recovery";
+import { shouldTriggerProactiveRollover } from "@/domain/jessy-live-recovery";
 import { clearLiveVoiceSnapshot } from "@/domain/jessy-live-snapshot";
 import type { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
 import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
+import { createLiveConfirmationGuard } from "./jessy-live-confirmation-guard";
 import { connectJessyLiveSession } from "./jessy-live-connector";
 import { logLiveDiag } from "./jessy-live-diagnostics";
-import { reconnectManagedJessyLiveSocket } from "./jessy-live-reconnect";
-import {
-  RECOVERY_NOTICE,
-  type LiveRecoveryReason,
-  type LiveSessionRunnerDeps,
-  type ManagedSocketMode,
-} from "./jessy-live-runner-types";
+import type { LiveSessionRunnerDeps, ManagedSocketMode } from "./jessy-live-runner-types";
+import { createManagedSocketRecovery } from "./jessy-live-session-recovery";
 import type { LiveCreatedOrder } from "./jessy-live-tools";
 
 export type { LiveSessionRunnerDeps, ManagedSocketMode } from "./jessy-live-runner-types";
@@ -29,56 +22,31 @@ export async function openManagedJessyLiveSocket(
   const mySeq = ++deps.sessionSeqRef.current;
   const socketOpenedAt = Date.now();
   let lastPromptTokens = 0;
-  let rolloverPending = false;
-  let isSubmittingOrder = false;
-  let submittedOrder: LiveCreatedOrder | null = null;
+  let localSubmitting = false;
+  let localCreatedOrder: LiveCreatedOrder | null = null;
 
   const isCurrent = () => mySeq === deps.sessionSeqRef.current;
-  const failSession = (msg: string) => {
-    deps.stopResources();
-    deps.setError(msg);
-    deps.setStatus("ERROR");
-  };
+  const isSubmitting = () => Boolean(deps.getIsOrderSubmittingRef?.current || localSubmitting);
+  const getCreated = () => deps.getCreatedOrderRef?.current ?? localCreatedOrder;
 
-  const startReconnect = (silent: boolean, useResumptionHandle: boolean) => {
-    deps.sessionSeqRef.current += 1;
-    deps.forceReleasePtt();
-    deps.closeSocketOnly();
-    deps.setStatus("CONNECTING");
-    void reconnectManagedJessyLiveSocket({
-      deps, silent, useResumptionHandle, openSocket: openManagedJessyLiveSocket, failSession,
-    });
-  };
+  const confirmGuard = createLiveConfirmationGuard({
+    getTranscript: () => deps.transcriptRef.current,
+    getItemCount: () => deps.orderStateRef.current.items.length,
+    hasCreatedOrder: () => Boolean(getCreated()),
+    isSubmitting,
+    isCurrent,
+    onTrigger: () => {
+      logLiveDiag("confirmation_guard_trigger", { itemCount: deps.orderStateRef.current.items.length });
+      void deps.submitOrderUnifiedRef?.current?.("AUTO_GUARD");
+    },
+  });
 
-  const triggerAutoRecovery = (reason: LiveRecoveryReason) => {
-    if (!isCurrent() || deps.closingByUserRef.current) return;
-    deps.clearWatchdog();
-    const isCountedFailure = reason !== "manual" && reason !== "modeSwitch";
-    if (isCountedFailure && deps.recoveryCountRef.current >= MAX_LIVE_AUTO_RECOVERY_ATTEMPTS) {
-      failSession("สัญญาณเสียง AI ขัดข้องซ้ำ กรุณากดเริ่มคุยใหม่อีกครั้งค่ะ");
-      return;
-    }
-    if (isCountedFailure) deps.recoveryCountRef.current += 1;
-    const useHandle = reason === "goAway" || reason === "disconnect";
-    const silent = reason === "modeSwitch" || (useHandle && Boolean(deps.resumptionHandleRef.current));
-    logLiveDiag(reason === "modeSwitch" ? "mode_switch" : "recovery", {
-      reason, talkMode: deps.talkModeRef.current, useResumptionHandle: useHandle,
-      hasHandle: Boolean(deps.resumptionHandleRef.current), recoveryAttempt: deps.recoveryCountRef.current,
-    });
-    deps.pushTranscript("SYSTEM", RECOVERY_NOTICE[reason]);
-    startReconnect(silent, useHandle);
-  };
-
-  const performSilentRollover = () => {
-    if (rolloverPending || !isCurrent() || deps.closingByUserRef.current) return;
-    rolloverPending = true;
-    logLiveDiag("rollover", {
-      socketAgeMs: Date.now() - socketOpenedAt, lastPromptTokens,
-      hasHandle: Boolean(deps.resumptionHandleRef.current),
-    });
-    deps.clearWatchdog();
-    startReconnect(true, true);
-  };
+  const { failSession, triggerAutoRecovery, performSilentRollover } = createManagedSocketRecovery({
+    deps,
+    isCurrent,
+    onBeforeReset: confirmGuard.cancel,
+    openSocket: openManagedJessyLiveSocket,
+  });
 
   deps.manualRefreshRef.current = () => triggerAutoRecovery("manual");
   deps.switchTalkModeRef.current = (nextMode) => {
@@ -87,8 +55,9 @@ export async function openManagedJessyLiveSocket(
   };
   deps.triggerWatchdogRef.current = () => {
     deps.clearWatchdog();
+    confirmGuard.scheduleIfEligible();
     deps.watchdogTimerRef.current = window.setTimeout(() => {
-      if (isCurrent() && !deps.isSpeakingRef.current && !isSubmittingOrder) triggerAutoRecovery("watchdog");
+      if (isCurrent() && !deps.isSpeakingRef.current && !isSubmitting()) triggerAutoRecovery("watchdog");
     }, LIVE_RESPONSE_WATCHDOG_MS);
   };
 
@@ -100,8 +69,11 @@ export async function openManagedJessyLiveSocket(
     sessionResumptionHandle: mode.sessionResumptionHandle,
     callbacks: {
       getOrderState: () => deps.orderStateRef.current,
-      isOrderSubmitting: () => isSubmittingOrder,
-      getCreatedOrder: () => submittedOrder,
+      isOrderSubmitting: isSubmitting,
+      getCreatedOrder: getCreated,
+      submitOrderUnified: deps.submitOrderUnifiedRef?.current
+        ? (src) => { confirmGuard.cancel(); return deps.submitOrderUnifiedRef!.current!(src); }
+        : undefined,
       onSetupComplete: () => {
         if (!isCurrent()) return;
         deps.setupReadyRef.current = true;
@@ -121,21 +93,32 @@ export async function openManagedJessyLiveSocket(
       },
       onSpeakingChange: (playing) => {
         if (!isCurrent()) return;
+        if (playing) confirmGuard.cancel();
         deps.isSpeakingRef.current = playing;
-        deps.setStatus((cur) => (cur === "ORDERED" || isSubmittingOrder ? cur : playing ? "SPEAKING" : "LISTENING"));
+        deps.setStatus((cur) => (cur === "ORDERED" || isSubmitting() ? cur : playing ? "SPEAKING" : "LISTENING"));
       },
       onActivity: () => { deps.lastActivityAtRef.current = Date.now(); },
-      onTranscript: (speaker, text) => { if (isCurrent()) deps.pushTranscript(speaker, text); },
+      onTranscript: (speaker, text) => {
+        if (!isCurrent()) return;
+        deps.pushTranscript(speaker, text);
+        if (speaker === "USER") confirmGuard.scheduleIfEligible();
+        if (speaker === "JESSY") confirmGuard.cancel();
+      },
       onTurnComplete: () => {
         if (!isCurrent()) return;
         deps.clearWatchdog();
         deps.startNewBubbleRef.current = true;
         deps.usageTrackerRef.current?.flushIncremental();
-        if (!isSubmittingOrder && shouldTriggerProactiveRollover({ socketAgeMs: Date.now() - socketOpenedAt, lastPromptTokens })) {
-          performSilentRollover();
+        deps.setStatus((cur) => (cur === "THINKING" ? "LISTENING" : cur));
+        if (!isSubmitting() && shouldTriggerProactiveRollover({ socketAgeMs: Date.now() - socketOpenedAt, lastPromptTokens })) {
+          performSilentRollover(socketOpenedAt, lastPromptTokens);
         }
       },
-      onResponseProgress: () => { deps.clearWatchdog(); },
+      onResponseProgress: () => { confirmGuard.cancel(); deps.clearWatchdog(); },
+      onToolResponseSent: () => {
+        if (!isCurrent() || isSubmitting() || getCreated()) return;
+        deps.triggerWatchdogRef.current?.();
+      },
       onGoAway: () => triggerAutoRecovery("goAway"),
       onUsageMetadata: (usage) => {
         deps.usageTrackerRef.current?.recordUsageMetadata(usage);
@@ -143,8 +126,7 @@ export async function openManagedJessyLiveSocket(
         if (counts && counts.promptTokens > 0) {
           lastPromptTokens = counts.promptTokens;
           logLiveDiag("usage", {
-            promptTokens: counts.promptTokens,
-            outputTokens: counts.outputTokens,
+            promptTokens: counts.promptTokens, outputTokens: counts.outputTokens,
             socketAgeSec: Math.round((Date.now() - socketOpenedAt) / 1000),
           });
         }
@@ -157,17 +139,16 @@ export async function openManagedJessyLiveSocket(
       },
       onOrderSubmittingChange: (submitting) => {
         if (!isCurrent()) return;
-        isSubmittingOrder = submitting;
-        if (submitting) {
-          deps.setStatus("SUBMITTING");
-          deps.pushTranscript("SYSTEM", "กำลังสร้างออเดอร์นะคะ กรุณารอสักครู่ค่ะ...");
-        } else {
-          deps.setStatus((cur) => (cur === "ORDERED" ? cur : deps.isSpeakingRef.current ? "SPEAKING" : "LISTENING"));
-        }
+        localSubmitting = submitting;
+        if (submitting) confirmGuard.cancel();
+        deps.setStatus((cur) =>
+          submitting ? "SUBMITTING" : cur === "ORDERED" ? cur : deps.isSpeakingRef.current ? "SPEAKING" : "LISTENING"
+        );
       },
       onOrderCreated: (ord) => {
-        submittedOrder = ord;
-        isSubmittingOrder = false;
+        confirmGuard.cancel();
+        localCreatedOrder = ord;
+        localSubmitting = false;
         clearLiveVoiceSnapshot();
         deps.setCreatedOrder(ord);
         deps.setStatus("ORDERED");
@@ -180,6 +161,7 @@ export async function openManagedJessyLiveSocket(
       },
       onClosed: (reason, isFatal) => {
         if (!isCurrent()) return;
+        confirmGuard.cancel();
         if (!deps.closingByUserRef.current && !isFatal && reason && deps.audioRef.current) { triggerAutoRecovery("disconnect"); return; }
         if (!deps.closingByUserRef.current && reason) { failSession(reason); return; }
         deps.stopResources();
@@ -189,6 +171,7 @@ export async function openManagedJessyLiveSocket(
   });
 
   if (!isCurrent() || deps.closingByUserRef.current) {
+    confirmGuard.cancel();
     handle.clearPendingTimers();
     try { handle.session.close(); } catch { /* ignore */ }
     return;

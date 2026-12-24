@@ -9,14 +9,25 @@ export const ASSISTANT_VOICE_ROUTE = "/?assistant=voice";
 const ACTIVE_VOICE_STATUSES: ReadonlySet<LiveVoiceStatus> = new Set<LiveVoiceStatus>([
   "CONNECTING",
   "LISTENING",
+  "THINKING",
   "SPEAKING",
   "SUBMITTING",
+]);
+
+const CONVERSING_VOICE_STATUSES: ReadonlySet<LiveVoiceStatus> = new Set<LiveVoiceStatus>([
+  "LISTENING",
+  "THINKING",
+  "SPEAKING",
 ]);
 
 const ORDER_PAY_ROUTE_PATTERN = /^\/orders\/[^/]+\/pay(\/|$)/;
 
 export function isVoiceCallActive(status: LiveVoiceStatus): boolean {
   return ACTIVE_VOICE_STATUSES.has(status);
+}
+
+export function isVoiceCallConversing(status: LiveVoiceStatus): boolean {
+  return CONVERSING_VOICE_STATUSES.has(status);
 }
 
 export function shouldHideAssistantWidget(params: {
@@ -49,7 +60,9 @@ export function resolveVoiceMicOrbState(
   status: LiveVoiceStatus,
   isMuted: boolean
 ): VoiceMicOrbState {
-  if (status === "CONNECTING" || status === "SUBMITTING") return "BUSY";
+  if (status === "CONNECTING" || status === "THINKING" || status === "SUBMITTING") {
+    return "BUSY";
+  }
   if (status === "SPEAKING") return "SPEAKING";
   if (status === "LISTENING") return isMuted ? "MUTED" : "LISTENING";
   return "DISCONNECTED";

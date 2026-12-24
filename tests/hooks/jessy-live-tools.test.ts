@@ -208,4 +208,25 @@ describe("executeJessyLiveToolCall (submit_confirmed_order lifecycle)", () => {
     expect(catRes.ok).toBe(true);
     expect(catRes.totalMatches).toBe(1);
   });
+
+  it("delegates submit_confirmed_order to unified idempotent executor and surfaces missingFields on NEEDS_INFO", async () => {
+    const submitOrderUnified = vi.fn(async () => ({
+      status: "NEEDS_INFO" as const,
+      missingFields: ["CUSTOMER_NAME" as const, "CUSTOMER_PHONE" as const],
+      error: "ข้อมูลยังไม่ครบ: ชื่อผู้รับ, เบอร์โทร",
+    }));
+
+    const res = await executeJessyLiveToolCall({
+      call: { id: "c8", name: "submit_confirmed_order", args: { confirmedByCustomer: true } },
+      sessionMeta: SAMPLE_SESSION_META,
+      currentState: READY_ORDER_STATE,
+      submitOrderUnified,
+      onStateChange: vi.fn(),
+      onOrderCreated: vi.fn(),
+    });
+
+    expect(submitOrderUnified).toHaveBeenCalledWith("TOOL");
+    expect(res.ok).toBe(false);
+    expect(res.missingFields).toEqual(["CUSTOMER_NAME", "CUSTOMER_PHONE"]);
+  });
 });

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ExternalLink, MessageCircle, RefreshCw } from "lucide-react";
+import { ExternalLink, Loader2, MessageCircle, RefreshCw } from "lucide-react";
 import {
   buildExternalVoiceBrowserUrl,
+  isVoiceCallConversing,
   mapVoiceItemsToCartInputs,
 } from "@/domain/assistant-widget-policy";
 import { useCart } from "@/components/store/CartProvider";
@@ -24,6 +25,7 @@ const SHORT_STATUS: Record<LiveVoiceStatus, string> = {
   IDLE: "พร้อมคุยเสียงสดกับน้อง Jessy",
   CONNECTING: "กำลังต่อสายหาน้อง Jessy...",
   LISTENING: "น้อง Jessy กำลังฟังอยู่ค่ะ...",
+  THINKING: "น้อง Jessy กำลังตรวจสอบ...",
   SPEAKING: "น้อง Jessy กำลังพูด...",
   SUBMITTING: "กำลังสร้างออเดอร์นะคะ กรุณารอสักครู่...",
   ORDERED: "เปิดออเดอร์เรียบร้อยแล้วค่ะ 🎉",
@@ -49,7 +51,8 @@ export function AssistantVoiceTab({
     setExternalUrl(buildExternalVoiceBrowserUrl(window.location.href));
   }, []);
 
-  const isActive = voice.status === "LISTENING" || voice.status === "SPEAKING";
+  const isActive = isVoiceCallConversing(voice.status);
+  const isBusySpinner = voice.status === "THINKING" || voice.status === "SUBMITTING";
   const isLowTime = isActive && voice.remainingSec <= 30;
   const micPercent = Math.round(Math.min(100, voice.micLevel * 100));
   const showFallbackBanner =
@@ -73,9 +76,11 @@ export function AssistantVoiceTab({
         catalog={voice.sessionMeta?.catalog ?? []}
         savedAddress={voice.sessionMeta?.savedAddress ?? null}
         createdOrder={voice.createdOrder}
+        orderProgress={voice.orderProgress}
         isSubmitting={voice.status === "SUBMITTING"}
         onUseSavedAddress={() => void voice.applySavedAddressManual()}
         onConfirmManual={() => void voice.submitOrderManual()}
+        onSubmitMissingInfo={voice.submitMissingInfoAndOrder}
         onTransferToMainCart={handleTransferToMainCart}
         onNavigateAway={onClosePanel}
       />
@@ -85,7 +90,10 @@ export function AssistantVoiceTab({
 
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-bold text-sb-ink truncate">{SHORT_STATUS[voice.status]}</p>
+            <p className="text-sm font-bold text-sb-ink truncate inline-flex items-center gap-1.5">
+              {isBusySpinner && <Loader2 className="w-3.5 h-3.5 animate-spin text-sb-gold2 shrink-0" />}
+              <span className="truncate">{SHORT_STATUS[voice.status]}</span>
+            </p>
             {isActive && (
               <div className="flex items-center gap-1 shrink-0">
                 <button

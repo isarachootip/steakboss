@@ -1,5 +1,6 @@
 import type { FunctionCall } from "@google/genai";
 import { searchAiCatalog } from "@/domain/ai-catalog-context";
+import type { VoiceOrderSubmitSource } from "@/domain/jessy-live-confirmation";
 import {
   applyLiveDeliveryDetails,
   applyLiveItemOps,
@@ -21,6 +22,7 @@ import {
   type LiveCreatedOrder,
   type LiveQuoteSnapshot,
 } from "./jessy-live-order-api";
+import type { SubmitOrderUnifiedResult } from "./jessy-live-runner-types";
 
 export { fetchLiveOrderQuote, submitLiveVoiceOrder, type LiveCreatedOrder, type LiveQuoteSnapshot };
 
@@ -30,6 +32,7 @@ export async function executeJessyLiveToolCall(params: {
   currentState: LiveVoiceOrderState;
   isOrderSubmitting?: () => boolean;
   getCreatedOrder?: () => LiveCreatedOrder | null;
+  submitOrderUnified?: (source: VoiceOrderSubmitSource) => Promise<SubmitOrderUnifiedResult>;
   onStateChange: (next: LiveVoiceOrderState, quote: LiveQuoteSnapshot | null) => void;
   onOrderSubmittingChange?: (submitting: boolean) => void;
   onOrderCreated: (order: LiveCreatedOrder) => void;
@@ -111,6 +114,30 @@ export async function executeJessyLiveToolCall(params: {
     const parsed = liveSubmitOrderArgsSchema.safeParse(call.args);
     if (!parsed.success || !parsed.data.confirmedByCustomer) {
       return { ok: false, error: "ต้องให้ลูกค้ายืนยันก่อนส่งคำสั่งซื้อ" };
+    }
+    if (params.submitOrderUnified) {
+      const outcome = await params.submitOrderUnified("TOOL");
+      if (outcome.status === "CREATED") {
+        return {
+          ok: true,
+          orderNo: outcome.order.orderNo,
+          totalBaht: Math.round(outcome.order.totalBaht),
+          status: outcome.order.status,
+          note: "สร้างออเดอร์จริงและส่ง QR พร้อมเพย์ให้เรียบร้อยแล้ว แจ้งเลขคำสั่งซื้อและชวนลูกค้ากดปุ่มเปิด QR พร้อมเพย์ด้านบนได้เลย",
+        };
+      }
+      if (outcome.status === "IN_PROGRESS") {
+        return { ok: true, inProgress: true, note: "กำลังสร้างออเดอร์อยู่แล้วค่ะ กรุณารอสักครู่" };
+      }
+      if (outcome.status === "NEEDS_INFO") {
+        return {
+          ok: false,
+          error: outcome.error,
+          missingFields: outcome.missingFields,
+          note: "เปิดฟอร์มกรอกข้อมูลที่ขาดให้ลูกค้าด้านบนแล้ว แจ้งลูกค้าสั้นๆ ให้กรอกหรือบอกข้อมูลที่ขาดได้เลยค่ะ",
+        };
+      }
+      return { ok: false, error: outcome.error };
     }
     const existing = params.getCreatedOrder?.();
     if (existing) {

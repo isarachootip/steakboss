@@ -6,6 +6,7 @@ import {
   SendHorizontal,
   ShoppingBag,
 } from "lucide-react";
+import { isVoiceCallConversing } from "@/domain/assistant-widget-policy";
 import type { LiveTalkMode, LiveVoiceStatus } from "@/hooks/useJessyLiveVoice";
 
 function formatClock(totalSeconds: number): string {
@@ -25,14 +26,16 @@ export function AssistantMiniCallBar(props: {
   onEnd: () => void;
   onFinishSpeaking: () => void;
 }) {
-  const isLive = props.status === "LISTENING" || props.status === "SPEAKING";
+  const isLive = isVoiceCallConversing(props.status);
 
   const subLabel =
     props.status === "CONNECTING"
       ? "กำลังต่อสาย..."
-      : props.status === "SUBMITTING"
-        ? "กำลังสร้างออเดอร์..."
-        : props.talkMode === "PTT"
+      : props.status === "THINKING"
+        ? "กำลังตรวจสอบ..."
+        : props.status === "SUBMITTING"
+          ? "กำลังสร้างออเดอร์..."
+          : props.talkMode === "PTT"
           ? props.isPttHolding
             ? "ปล่อยเพื่อให้ตอบ"
             : `${formatClock(props.remainingSec)} · กดค้างปุ่ม →`

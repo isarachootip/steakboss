@@ -1,10 +1,17 @@
-import type { FunctionCall, FunctionResponse } from "@google/genai";
+import {
+  FunctionResponseScheduling,
+  type FunctionCall,
+  type FunctionResponse,
+} from "@google/genai";
 import { LIVE_TOOL_TIMEOUT_MS, withTimeout } from "@/domain/gemini-resilience";
+
+const NON_BLOCKING_TOOL_NAMES = new Set(["submit_confirmed_order"]);
 
 export interface LiveToolDispatcherOptions {
   timeoutMs?: number;
   executeCall: (call: FunctionCall) => Promise<Record<string, unknown>>;
   sendToolResponse: (functionResponses: FunctionResponse[]) => void;
+  onToolResponseSent?: (toolNames: string[]) => void;
   isClosed: () => boolean;
 }
 
@@ -63,13 +70,20 @@ export function createLiveToolDispatcher(options: LiveToolDispatcherOptions): Li
           cancelledIds.delete(callId);
           continue;
         }
-        activeResponses.push({ id: call.id, name: call.name, response });
+        const fnResp: FunctionResponse = { id: call.id, name: call.name, response };
+        if (call.name && NON_BLOCKING_TOOL_NAMES.has(call.name)) {
+          fnResp.scheduling = FunctionResponseScheduling.WHEN_IDLE;
+        }
+        activeResponses.push(fnResp);
       }
 
       if (options.isClosed()) return;
       if (activeResponses.length > 0) {
         try {
           options.sendToolResponse(activeResponses);
+          options.onToolResponseSent?.(
+            activeResponses.map((r) => r.name || "").filter(Boolean)
+          );
         } catch {
           // ignore if socket is already closing
         }
