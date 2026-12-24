@@ -1,6 +1,11 @@
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
-import { formatBaht, formatDateTimeTH } from "@/lib/format";
+import {
+  formatBaht,
+  formatDateTimeTH,
+  resolveShippingLabelPhones,
+} from "@/lib/format";
+import { getStoreSettings } from "@/services/settings.service";
 import { PrintButton } from "@/components/admin/PrintButton";
 
 export const dynamic = "force-dynamic";
@@ -11,11 +16,23 @@ export default async function PrintOrderLabelPage({
   params: Promise<{ orderNo: string }>;
 }) {
   const { orderNo } = await params;
-  const order = await db.order.findUnique({
-    where: { orderNo },
-    include: { items: true },
-  });
+  const [order, settings] = await Promise.all([
+    db.order.findUnique({
+      where: { orderNo },
+      include: {
+        items: true,
+        user: { select: { phone: true } },
+      },
+    }),
+    getStoreSettings(),
+  ]);
   if (!order) notFound();
+
+  const { senderPhone, recipientPhone } = resolveShippingLabelPhones({
+    storePhone: settings.phone,
+    orderPhone: order.customerPhone,
+    userPhone: order.user?.phone,
+  });
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
@@ -25,13 +42,21 @@ export default async function PrintOrderLabelPage({
       </div>
 
       <div className="bg-white text-black rounded-2xl p-6 space-y-5 border border-neutral-300">
-        <div className="flex justify-between items-start border-b border-neutral-300 pb-4">
+        <div className="flex justify-between items-start gap-4 border-b border-neutral-300 pb-4">
           <div>
+            <p className="text-[11px] font-bold uppercase tracking-wide text-neutral-500">
+              ผู้ส่ง (SENDER)
+            </p>
             <p className="font-display font-extrabold text-2xl">STEAKBOSS DC</p>
             <p className="text-xs">ศูนย์จัดส่งทั่วประเทศ (DC-HUB) ภายใต้ Brand SteakBoss</p>
             <p className="text-xs">208 ถนนรามอินทรา ซอยรามอินทรา 57 แยก 8 ท่าแร้ง บางเขน กรุงเทพมหานคร</p>
+            {senderPhone && (
+              <p className="text-xs font-bold mt-1">
+                โทร: <span className="font-mono">{senderPhone}</span>
+              </p>
+            )}
           </div>
-          <div className="text-right">
+          <div className="text-right shrink-0">
             <span className="inline-block border-2 border-black px-2.5 py-1 text-xs font-extrabold">
               FROZEN -18°C รถเย็น
             </span>
@@ -43,9 +68,12 @@ export default async function PrintOrderLabelPage({
         <div className="grid grid-cols-2 gap-4 border-b border-neutral-300 pb-4 text-sm">
           <div>
             <p className="text-xs font-bold uppercase text-neutral-500">ผู้รับ (RECIPIENT)</p>
-            <p className="font-bold text-base">{order.customerName}</p>
-            <p className="font-semibold">โทร: {order.customerPhone}</p>
-            <p className="mt-1">
+            <p className="font-bold text-lg leading-snug">{order.customerName}</p>
+            <p className="mt-1 inline-flex items-center gap-1.5 rounded-md border border-neutral-800 bg-neutral-100 px-2.5 py-1 text-base font-extrabold tracking-wide text-black">
+              <span>โทร:</span>
+              <span className="font-mono">{recipientPhone || "-"}</span>
+            </p>
+            <p className="mt-2 leading-relaxed">
               {order.deliveryMethod === "FACTORY_PICKUP"
                 ? "รับสินค้าเองที่หน้าร้าน (ซอยรามอินทรา 57 แยก 8 ท่าแร้ง บางเขน กทม.)"
                 : `${order.addressText} ${order.postalCode}`}

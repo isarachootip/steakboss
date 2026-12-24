@@ -1,4 +1,5 @@
 import { roundBaht } from "@/domain/money";
+import { normalizePhone } from "@/domain/order";
 
 export function formatBaht(amount: number): string {
   const clean = roundBaht(Number(amount || 0));
@@ -17,6 +18,44 @@ export function formatDateTimeTH(value: string | Date): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+export function formatPhoneTH(raw: string | null | undefined): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return "";
+
+  const digits = normalizePhone(trimmed);
+  if (digits.length === 10 && digits.startsWith("0")) {
+    return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+  }
+  if (digits.length === 9 && digits.startsWith("02")) {
+    return `${digits.slice(0, 2)}-${digits.slice(2, 5)}-${digits.slice(5)}`;
+  }
+  if (digits.length === 9 && digits.startsWith("0")) {
+    return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+  }
+  return trimmed;
+}
+
+export interface ShippingLabelPhoneInput {
+  storePhone: string | null | undefined;
+  orderPhone: string | null | undefined;
+  userPhone?: string | null | undefined;
+}
+
+export interface ShippingLabelPhones {
+  senderPhone: string;
+  recipientPhone: string;
+}
+
+export function resolveShippingLabelPhones(
+  input: ShippingLabelPhoneInput
+): ShippingLabelPhones {
+  const rawRecipient = (input.orderPhone ?? "").trim() || (input.userPhone ?? "").trim();
+  return {
+    senderPhone: formatPhoneTH(input.storePhone),
+    recipientPhone: formatPhoneTH(rawRecipient),
+  };
 }
 
 export const STATUS_BADGE_STYLE: Record<string, string> = {
