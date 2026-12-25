@@ -23,35 +23,47 @@ export {
   updateOrderByAdmin,
 } from "./order-admin.service";
 
+export interface CreateOrderOptions {
+  orderedByAgentId?: string;
+  createdByAdminId?: string;
+  customerUserId?: string | null;
+  isWholesalePricing?: boolean;
+  dcId?: string;
+}
+
 export async function createOrder(
   input: z.infer<typeof checkoutRequestSchema>,
   userId?: string,
   userRole?: string,
-  options?: { orderedByAgentId?: string; dcId?: string }
+  options?: CreateOrderOptions
 ) {
   const phone = normalizePhone(input.customerPhone);
   if (phone.length < 9) throw new Error("กรุณากรอกเบอร์โทรศัพท์ให้ถูกต้อง");
   if (!isPaymentMethodAllowedForChannel(input.channel, input.paymentMethod)) {
-    throw new Error(
-      "ร้านรองรับเฉพาะการโอนชำระผ่าน QR พร้อมเพย์และตรวจสอบสลิปก่อนยืนยันเท่านั้น (ไม่มีบริการเก็บเงินปลายทาง)"
-    );
+    throw new Error("ร้านรองรับเฉพาะการโอนชำระผ่าน QR พร้อมเพย์และตรวจสอบสลิปก่อนยืนยันเท่านั้น (ไม่มีบริการเก็บเงินปลายทาง)");
   }
   if (input.deliveryMethod === "COLD_CHAIN" && !input.addressText.trim()) {
     throw new Error("กรุณากรอกที่อยู่สำหรับจัดส่งรถเย็น");
   }
 
-  let effectiveRole = userRole;
-  let canBuyWholesale = false;
-  if (userId) {
-    const u = await db.user.findUnique({
-      where: { id: userId },
-      select: { role: true, canBuyWholesale: true },
+  const isAssisted = Boolean(options?.orderedByAgentId || options?.createdByAdminId);
+  let targetCustomerId: string | null = isAssisted ? null : (userId ?? null);
+  let isWholesaleApproved = Boolean(options?.isWholesalePricing);
+
+  if (options?.createdByAdminId) {
+    const matched = await db.user.findUnique({
+      where: options.customerUserId ? { id: options.customerUserId } : { phone },
+      select: { id: true, role: true, canBuyWholesale: true },
     });
-    if (!effectiveRole) effectiveRole = u?.role;
-    canBuyWholesale = Boolean(u?.canBuyWholesale);
+    if (matched && (matched.role === "CUSTOMER" || matched.role === "WHOLESALE")) {
+      targetCustomerId = matched.id;
+      if (matched.role === "WHOLESALE" || matched.canBuyWholesale) isWholesaleApproved = true;
+    }
+  } else if (userId) {
+    const u = await db.user.findUnique({ where: { id: userId }, select: { role: true, canBuyWholesale: true } });
+    isWholesaleApproved = (userRole ?? u?.role) === "WHOLESALE" || Boolean(u?.canBuyWholesale);
   }
 
-  const isWholesaleApproved = effectiveRole === "WHOLESALE" || canBuyWholesale;
   const quoted = await quoteCart(input, { isWholesaleRole: isWholesaleApproved });
   if (quoted.shippingBaht === null || quoted.totalBaht === null || !quoted.zone) {
     throw new Error("กรุณากรอกรหัสไปรษณีย์ 5 หลักให้ถูกต้อง");
@@ -61,7 +73,7 @@ export async function createOrder(
   }
 
   const attribution = await resolveOrderAttribution({
-    customerUserId: options?.orderedByAgentId ? undefined : userId,
+    customerUserId: targetCustomerId ?? undefined,
     customerPhone: phone,
     orderedByAgentId: options?.orderedByAgentId,
     preferredDcId: options?.dcId,
@@ -81,7 +93,7 @@ export async function createOrder(
       });
     }
 
-    if (userId && !options?.orderedByAgentId) {
+    if (userId && !isAssisted) {
       const phoneOwner = await tx.user.findUnique({ where: { phone }, select: { id: true } });
       await tx.user.update({
         where: { id: userId },
@@ -106,7 +118,7 @@ export async function createOrder(
     const created = await tx.order.create({
       data: {
         orderNo,
-        userId: options?.orderedByAgentId ? null : (userId ?? null),
+        userId: targetCustomerId,
         dcId: attribution.dcId,
         attributedAgentId: attribution.attributedAgentId,
         orderedByAgentId: attribution.orderedByAgentId,
@@ -145,10 +157,12 @@ export async function createOrder(
         events: {
           create: {
             status: initialStatus,
-            note: attribution.orderedByAgentId
-              ? "ตัวแทนขาย (SA) สร้างออเดอร์แทนลูกค้า · รอโอนชำระผ่าน QR พร้อมเพย์"
-              : "รอโอนชำระผ่าน QR พร้อมเพย์และตรวจสอบสลิป",
-            actorId: userId ?? null,
+            note: options?.createdByAdminId
+              ? "แอดมินสร้างคำสั่งซื้อแทนลูกค้า · รอโอนชำระผ่าน QR พร้อมเพย์"
+              : attribution.orderedByAgentId
+                ? "ตัวแทนขาย (SA) สร้างออเดอร์แทนลูกค้า · รอโอนชำระผ่าน QR พร้อมเพย์"
+                : "รอโอนชำระผ่าน QR พร้อมเพย์และตรวจสอบสลิป",
+            actorId: options?.createdByAdminId ?? userId ?? null,
           },
         },
       },

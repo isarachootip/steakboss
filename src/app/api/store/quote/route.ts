@@ -14,9 +14,12 @@ export async function POST(req: Request) {
       );
     }
     const session = await getSession();
-    const q = await quoteCart(parsed.data, {
-      isWholesaleRole: session?.role === "WHOLESALE",
-    });
+    const isAdminPreview =
+      session?.role === "OWNER" || session?.role === "ADMIN";
+    const isWholesaleRole = isAdminPreview
+      ? Boolean(parsed.data.isWholesaleRole)
+      : session?.role === "WHOLESALE";
+    const q = await quoteCart(parsed.data, { isWholesaleRole });
     return NextResponse.json({
       hasBackorder: q.hasBackorder,
       backorderProductIds: q.backorderProductIds,

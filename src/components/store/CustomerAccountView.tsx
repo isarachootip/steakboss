@@ -7,6 +7,7 @@ import { useCart } from "./CartProvider";
 import { fetchActiveCatalogMap } from "@/lib/cart-sync";
 import { CustomerProfileCard, type AccountUser } from "./CustomerProfileCard";
 import { AccountOrderCard, type AccountOrderRow } from "./AccountOrderCard";
+import { CUSTOMER_CANCEL_REASONS, CancelOrderModal } from "./CancelOrderModal";
 
 export function CustomerAccountView() {
   const [user, setUser] = useState<AccountUser | null>(null);
@@ -15,24 +16,19 @@ export function CustomerAccountView() {
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const [lineError, setLineError] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<AccountOrderRow | null>(null);
   const { addItem, setDrawerOpen } = useCart();
 
   async function loadAccount() {
     setLoading(true);
     try {
       const meRes = await fetch("/api/auth/me");
-      const me = (await meRes.json()) as {
-        user: AccountUser | null;
-        lineLoginEnabled?: boolean;
-      };
+      const me = (await meRes.json()) as { user: AccountUser | null; lineLoginEnabled?: boolean };
       setUser(me.user);
       setLineLoginEnabled(me.lineLoginEnabled !== false);
       if (me.user) {
         const ordRes = await fetch("/api/store/orders");
-        if (ordRes.ok) {
-          const data = (await ordRes.json()) as { orders: AccountOrderRow[] };
-          setOrders(data.orders);
-        }
+        if (ordRes.ok) setOrders(((await ordRes.json()) as { orders: AccountOrderRow[] }).orders);
       }
     } finally {
       setLoading(false);
@@ -91,6 +87,20 @@ export function CustomerAccountView() {
       );
     }
     if (added > 0) setDrawerOpen(true);
+  }
+
+  async function handleConfirmCancel(payload: { reason: string }) {
+    if (!cancelTarget) return;
+    const res = await fetch(`/api/store/orders/${encodeURIComponent(cancelTarget.orderNo)}/cancel`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: payload.reason }),
+    });
+    const data = (await res.json()) as { error?: string; message?: string };
+    if (!res.ok) throw new Error(data.error || "ยกเลิกคำสั่งซื้อไม่สำเร็จ");
+    setNotice(data.message || `ยกเลิกคำสั่งซื้อ ${cancelTarget.orderNo} เรียบร้อยแล้ว`);
+    setCancelTarget(null);
+    await loadAccount();
   }
 
   if (loading) {
@@ -162,9 +172,26 @@ export function CustomerAccountView() {
             <Link href="/#menu" className="text-sb-pink2 underline">เลือกเมนูเลย</Link>
           </div>
         ) : (
-          orders.map((o) => <AccountOrderCard key={o.orderNo} order={o} onReorder={handleReorder} />)
+          orders.map((o) => (
+            <AccountOrderCard
+              key={o.orderNo}
+              order={o}
+              onReorder={handleReorder}
+              onCancel={setCancelTarget}
+            />
+          ))
         )}
       </div>
+
+      {cancelTarget && (
+        <CancelOrderModal
+          orderNo={cancelTarget.orderNo}
+          presetReasons={CUSTOMER_CANCEL_REASONS}
+          requirePhoneLast4={false}
+          onClose={() => setCancelTarget(null)}
+          onConfirm={handleConfirmCancel}
+        />
+      )}
     </div>
   );
 }

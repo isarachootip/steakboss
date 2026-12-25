@@ -1,11 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildOrderPaymentShareMessage,
+  canAdminCancelOrder,
+  canCustomerCancelOrder,
   canTransitionOrder,
   generateOrderNo,
   isPaymentMethodAllowedForChannel,
   normalizePhone,
+  verifyCustomerOrderAccess,
 } from "@/domain/order";
-import { checkoutRequestSchema } from "@/schemas/order.schema";
+import {
+  adminCreateOrderSchema,
+  checkoutRequestSchema,
+  customerCancelOrderSchema,
+} from "@/schemas/order.schema";
 
 describe("order domain", () => {
   it("enforces valid order state machine transitions", () => {
@@ -23,6 +31,108 @@ describe("order domain", () => {
     expect(canTransitionOrder("DELIVERED", "CANCELLED")).toBe(false);
     expect(canTransitionOrder("CANCELLED", "PAID")).toBe(false);
     expect(canTransitionOrder("PENDING_PAYMENT", "SHIPPED")).toBe(false);
+  });
+
+  it("allows customer self-cancel only before payment submission", () => {
+    expect(canCustomerCancelOrder("PENDING_APPROVAL")).toBe(true);
+    expect(canCustomerCancelOrder("PENDING_PAYMENT")).toBe(true);
+
+    expect(canCustomerCancelOrder("SLIP_SUBMITTED")).toBe(false);
+    expect(canCustomerCancelOrder("CONFIRMED")).toBe(false);
+    expect(canCustomerCancelOrder("PAID")).toBe(false);
+    expect(canCustomerCancelOrder("PACKING")).toBe(false);
+    expect(canCustomerCancelOrder("SHIPPED")).toBe(false);
+    expect(canCustomerCancelOrder("DELIVERED")).toBe(false);
+    expect(canCustomerCancelOrder("CANCELLED")).toBe(false);
+    expect(canCustomerCancelOrder("UNKNOWN")).toBe(false);
+  });
+
+  it("allows admin cancel only for OWNER/ADMIN and cancellable statuses", () => {
+    expect(canAdminCancelOrder("PENDING_PAYMENT", "OWNER")).toBe(true);
+    expect(canAdminCancelOrder("SLIP_SUBMITTED", "ADMIN")).toBe(true);
+    expect(canAdminCancelOrder("PAID", "OWNER")).toBe(true);
+    expect(canAdminCancelOrder("PACKING", "ADMIN")).toBe(true);
+
+    expect(canAdminCancelOrder("PENDING_PAYMENT", "PACKER")).toBe(false);
+    expect(canAdminCancelOrder("PAID", "CUSTOMER")).toBe(false);
+    expect(canAdminCancelOrder("SHIPPED", "OWNER")).toBe(false);
+    expect(canAdminCancelOrder("DELIVERED", "OWNER")).toBe(false);
+    expect(canAdminCancelOrder("CANCELLED", "OWNER")).toBe(false);
+  });
+
+  it("verifies customer order access by userId, normalized member phone, or guest phoneLast4", () => {
+    expect(
+      verifyCustomerOrderAccess({
+        orderUserId: "u-1",
+        orderPhone: "0812345678",
+        sessionUserId: "u-1",
+      })
+    ).toBe(true);
+
+    expect(
+      verifyCustomerOrderAccess({
+        orderUserId: null,
+        orderPhone: "0812345678",
+        sessionUserId: "u-2",
+        sessionUserPhone: "+66 81-234-5678",
+      })
+    ).toBe(true);
+
+    expect(
+      verifyCustomerOrderAccess({
+        orderUserId: null,
+        orderPhone: "081-234-5678",
+        phoneLast4: "5678",
+      })
+    ).toBe(true);
+
+    expect(
+      verifyCustomerOrderAccess({
+        orderUserId: "u-1",
+        orderPhone: "0812345678",
+        sessionUserId: "u-other",
+        phoneLast4: "9999",
+      })
+    ).toBe(false);
+
+    expect(
+      verifyCustomerOrderAccess({
+        orderUserId: null,
+        orderPhone: "0812345678",
+      })
+    ).toBe(false);
+  });
+
+  it("formats customer payment share message with orderNo, total, and URL", () => {
+    const msg = buildOrderPaymentShareMessage(
+      "SB261225-ABCD",
+      1250,
+      "https://steakboss.shop/orders/SB261225-ABCD/pay"
+    );
+    expect(msg).toContain("SB261225-ABCD");
+    expect(msg).toContain("1,250.00");
+    expect(msg).toContain("https://steakboss.shop/orders/SB261225-ABCD/pay");
+  });
+
+  it("validates customerCancelOrderSchema and adminCreateOrderSchema", () => {
+    expect(
+      customerCancelOrderSchema.safeParse({ reason: "สั่งผิด", phoneLast4: "5678" }).success
+    ).toBe(true);
+    expect(
+      customerCancelOrderSchema.safeParse({ phoneLast4: "12" }).success
+    ).toBe(false);
+
+    expect(
+      adminCreateOrderSchema.safeParse({
+        items: [{ productId: "p1", quantity: 2 }],
+        customerName: "สมชาย",
+        customerPhone: "0812345678",
+        deliveryMethod: "FACTORY_PICKUP",
+        paymentMethod: "PROMPTPAY",
+        channel: "LINE",
+        isWholesalePricing: true,
+      }).success
+    ).toBe(true);
   });
 
   it("enforces PromptPay QR only across both LINE and Web (no COD)", () => {

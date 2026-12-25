@@ -1,9 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { RotateCcw, Truck } from "lucide-react";
+import { RotateCcw, Truck, XCircle } from "lucide-react";
 import { formatBaht, formatDateTimeTH, STATUS_BADGE_STYLE } from "@/lib/format";
-import { ORDER_STATUS_LABELS, isOrderStatus } from "@/domain/order";
+import {
+  canCustomerCancelOrder,
+  ORDER_STATUS_LABELS,
+  isOrderStatus,
+} from "@/domain/order";
 
 export interface AccountOrderRow {
   orderNo: string;
@@ -23,10 +27,14 @@ export interface AccountOrderRow {
 export function AccountOrderCard({
   order,
   onReorder,
+  onCancel,
 }: {
   order: AccountOrderRow;
   onReorder: (order: AccountOrderRow) => void;
+  onCancel?: (order: AccountOrderRow) => void;
 }) {
+  const canCancel = Boolean(onCancel) && canCustomerCancelOrder(order.status);
+
   return (
     <div className="sb-panel space-y-3">
       <div className="flex flex-wrap justify-between items-center gap-2">
@@ -62,6 +70,15 @@ export function AccountOrderCard({
           <button type="button" onClick={() => onReorder(order)} className="sb-btn-dark text-xs">
             <RotateCcw className="w-3.5 h-3.5" /> สั่งซ้ำ
           </button>
+          {canCancel && (
+            <button
+              type="button"
+              onClick={() => onCancel?.(order)}
+              className="inline-flex items-center gap-1 min-h-[36px] px-3.5 rounded-full border border-red-500/50 bg-red-950/25 text-red-300 hover:bg-red-900/40 text-xs font-display font-semibold transition"
+            >
+              <XCircle className="w-3.5 h-3.5" /> ยกเลิกออเดอร์
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Clock, Copy } from "lucide-react";
+import { CheckCircle2, Clock, Copy, XCircle } from "lucide-react";
 import { formatBaht, STATUS_BADGE_STYLE } from "@/lib/format";
-import { ORDER_STATUS_LABELS, isOrderStatus } from "@/domain/order";
+import { canCustomerCancelOrder, ORDER_STATUS_LABELS, isOrderStatus } from "@/domain/order";
 import type { PaymentAccountInfo } from "@/domain/payment-account";
 import { BackorderNotice } from "./BackorderNotice";
+import { CUSTOMER_CANCEL_REASONS, CancelOrderModal } from "./CancelOrderModal";
 import { DeliverySlaNotice } from "./DeliverySlaNotice";
 import { PaymentAccountDisplayBox } from "./PaymentAccountDisplayBox";
 import { SlipUploadForm } from "./SlipUploadForm";
@@ -25,17 +26,32 @@ interface PaymentOrderProps {
   hasLineLinked?: boolean;
   lineLoginEnabled?: boolean;
   lineOaUrl?: string;
+  isOrderOwner?: boolean;
   items: Array<{ productName: string; quantity: number; lineTotalBaht: number }>;
 }
 
 export function PaymentPanel(props: PaymentOrderProps) {
   const [status, setStatus] = useState(props.initialStatus);
+  const [cancelOpen, setCancelOpen] = useState(false);
   const label = isOrderStatus(status) ? ORDER_STATUS_LABELS[status] : status;
   const isPaidOrCod = ["PAID", "CONFIRMED", "PACKING", "SHIPPED", "DELIVERED"].includes(status);
   const hidePrice = status === "PENDING_APPROVAL";
+  const canCancel = canCustomerCancelOrder(status);
   const canShowPaymentBox =
     props.paymentMethod === "PROMPTPAY" &&
     (status === "PENDING_PAYMENT" || status === "SLIP_SUBMITTED");
+
+  async function handleConfirmCancel(payload: { reason: string; phoneLast4?: string }) {
+    const res = await fetch(`/api/store/orders/${encodeURIComponent(props.orderNo)}/cancel`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) throw new Error(data.error || "ยกเลิกคำสั่งซื้อไม่สำเร็จ");
+    setStatus("CANCELLED");
+    setCancelOpen(false);
+  }
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -98,25 +114,16 @@ export function PaymentPanel(props: PaymentOrderProps) {
           <div className="sb-panel bg-amber-950/30 border-amber-700/50 flex items-center gap-3">
             <Clock className="w-6 h-6 text-amber-300 shrink-0" />
             <div className="text-sm">
-              {status === "SLIP_SUBMITTED" ? (
-                <>
-                  <p className="font-bold text-amber-200">
-                    ได้รับสลิปแล้ว — อยู่ระหว่างตรวจสอบสลิป
-                  </p>
-                  <p className="text-sb-mute">
-                    ระบบจะยืนยันคำสั่งซื้อและตัดสต็อกให้ทันทีที่ตรวจสอบสลิปผ่านครับ
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="font-bold text-amber-200">
-                    รอชำระเงิน — คำสั่งซื้อนี้ยังไม่ได้รับการยืนยัน
-                  </p>
-                  <p className="text-sb-mute">
-                    กรุณาสแกน QR พร้อมเพย์ด้านล่าง และแนบสลิป (หรือส่งสลิปในแชท LINE) เพื่อตรวจสอบก่อนยืนยันออเดอร์
-                  </p>
-                </>
-              )}
+              <p className="font-bold text-amber-200">
+                {status === "SLIP_SUBMITTED"
+                  ? "ได้รับสลิปแล้ว — อยู่ระหว่างตรวจสอบสลิป"
+                  : "รอชำระเงิน — คำสั่งซื้อนี้ยังไม่ได้รับการยืนยัน"}
+              </p>
+              <p className="text-sb-mute">
+                {status === "SLIP_SUBMITTED"
+                  ? "ระบบจะยืนยันคำสั่งซื้อและตัดสต็อกให้ทันทีที่ตรวจสอบสลิปผ่านครับ"
+                  : "กรุณาสแกน QR พร้อมเพย์ด้านล่าง และแนบสลิป (หรือส่งสลิปในแชท LINE) เพื่อตรวจสอบก่อนยืนยันออเดอร์"}
+              </p>
             </div>
           </div>
 
@@ -128,7 +135,6 @@ export function PaymentPanel(props: PaymentOrderProps) {
               paymentAccount={props.paymentAccount}
               qrDataUrl={props.qrDataUrl}
             />
-
             <SlipUploadForm orderNo={props.orderNo} onStatusChange={setStatus} />
           </div>
         </div>
@@ -163,8 +169,27 @@ export function PaymentPanel(props: PaymentOrderProps) {
           <Link href="/" className="sb-btn-ghost">
             กลับหน้าร้าน
           </Link>
+          {canCancel && (
+            <button
+              type="button"
+              onClick={() => setCancelOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-full border border-red-500/50 bg-red-950/25 text-red-300 hover:bg-red-900/40 font-display font-semibold text-sm transition"
+            >
+              <XCircle className="w-4 h-4" /> ยกเลิกคำสั่งซื้อ
+            </button>
+          )}
         </div>
       </div>
+
+      {cancelOpen && (
+        <CancelOrderModal
+          orderNo={props.orderNo}
+          presetReasons={CUSTOMER_CANCEL_REASONS}
+          requirePhoneLast4={!props.isOrderOwner}
+          onClose={() => setCancelOpen(false)}
+          onConfirm={handleConfirmCancel}
+        />
+      )}
     </div>
   );
 }

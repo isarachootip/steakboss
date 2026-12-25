@@ -19,6 +19,7 @@ export const quoteRequestSchema = z.object({
     .optional()
     .default("PROMPTPAY"),
   couponCode: z.string().trim().max(32).optional().default(""),
+  isWholesaleRole: z.boolean().optional(),
 });
 
 export const checkoutRequestSchema = quoteRequestSchema.extend({
@@ -28,6 +29,21 @@ export const checkoutRequestSchema = quoteRequestSchema.extend({
   addressText: z.string().trim().max(400).optional().default(""),
   note: z.string().trim().max(300).optional().default(""),
   channel: z.enum(["WEB", "LINE"]).optional().default("WEB"),
+});
+
+export const adminCreateOrderSchema = checkoutRequestSchema.extend({
+  customerUserId: z.string().trim().min(1).nullable().optional(),
+  isWholesalePricing: z.boolean().optional().default(false),
+  dcId: z.string().trim().min(1).optional(),
+});
+
+export const customerCancelOrderSchema = z.object({
+  reason: z.string().trim().max(240).optional().default(""),
+  phoneLast4: z
+    .string()
+    .trim()
+    .regex(/^\d{4}$/, "กรุณากรอกเบอร์โทร 4 ตัวท้ายให้ถูกต้อง")
+    .optional(),
 });
 
 export const submitSlipSchema = z.object({

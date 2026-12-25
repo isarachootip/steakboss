@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { requireRole, resolveEffectiveDcId, STAFF_ROLES } from "@/lib/auth/rbac";
+import {
+  MANAGER_ROLES,
+  requireRole,
+  resolveEffectiveDcId,
+  STAFF_ROLES,
+} from "@/lib/auth/rbac";
+import { buildOrderPaymentShareMessage } from "@/domain/order";
+import { adminCreateOrderSchema } from "@/schemas/order.schema";
+import { createOrder } from "@/services/order.service";
 
 export async function GET(req: Request) {
   const guard = await requireRole(STAFF_ROLES);
@@ -45,5 +53,78 @@ export async function GET(req: Request) {
       }))
     : orders;
 
-  return NextResponse.json({ orders: safeOrders, role: guard.session.role, dcId: dcId ?? null });
+  return NextResponse.json({
+    orders: safeOrders,
+    role: guard.session.role,
+    dcId: dcId ?? null,
+  });
+}
+
+export async function POST(req: Request) {
+  const guard = await requireRole(MANAGER_ROLES);
+  if (!guard.ok) return guard.response;
+
+  const rawBody: unknown = await req.json().catch(() => null);
+  const parsed = adminCreateOrderSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "ข้อมูลคำสั่งซื้อไม่ถูกต้อง" },
+      { status: 400 }
+    );
+  }
+
+  const effectiveDcId = resolveEffectiveDcId(guard.session, parsed.data.dcId);
+
+  try {
+    const order = await createOrder(
+      {
+        items: parsed.data.items,
+        deliveryMethod: parsed.data.deliveryMethod,
+        postalCode: parsed.data.postalCode,
+        paymentMethod: "PROMPTPAY",
+        couponCode: parsed.data.couponCode,
+        customerName: parsed.data.customerName,
+        customerPhone: parsed.data.customerPhone,
+        customerEmail: parsed.data.customerEmail,
+        addressText: parsed.data.addressText,
+        note: parsed.data.note,
+        channel: parsed.data.channel,
+      },
+      undefined,
+      undefined,
+      {
+        createdByAdminId: guard.session.userId,
+        customerUserId: parsed.data.customerUserId ?? null,
+        isWholesalePricing: parsed.data.isWholesalePricing,
+        dcId: effectiveDcId,
+      }
+    );
+
+    const appUrl = (
+      process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
+    ).replace(/\/$/, "");
+    const payPath = `/orders/${order.orderNo}/pay`;
+    const payUrl = `${appUrl}${payPath}`;
+    const shareMessage = buildOrderPaymentShareMessage(
+      order.orderNo,
+      order.totalBaht,
+      payUrl
+    );
+
+    return NextResponse.json(
+      {
+        orderNo: order.orderNo,
+        totalBaht: order.totalBaht,
+        payPath,
+        payUrl,
+        shareMessage,
+      },
+      { status: 201 }
+    );
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "สร้างคำสั่งซื้อไม่สำเร็จ" },
+      { status: 400 }
+    );
+  }
 }

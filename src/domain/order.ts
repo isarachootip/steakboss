@@ -36,6 +36,11 @@ const ALLOWED_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
   CANCELLED: [],
 };
 
+export const CUSTOMER_CANCELLABLE_STATUSES: readonly OrderStatus[] = [
+  "PENDING_APPROVAL",
+  "PENDING_PAYMENT",
+];
+
 export function isPaymentMethodAllowedForChannel(
   _channel: "WEB" | "LINE",
   paymentMethod: "PROMPTPAY" | "COD"
@@ -52,6 +57,41 @@ export function canTransitionOrder(from: OrderStatus, to: OrderStatus): boolean 
   return ALLOWED_TRANSITIONS[from].includes(to);
 }
 
+export function canCustomerCancelOrder(status: string): boolean {
+  if (!isOrderStatus(status)) return false;
+  return CUSTOMER_CANCELLABLE_STATUSES.includes(status);
+}
+
+export function canAdminCancelOrder(status: string, role: string): boolean {
+  if (role !== "OWNER" && role !== "ADMIN") return false;
+  if (!isOrderStatus(status) || status === "CANCELLED") return false;
+  return canTransitionOrder(status, "CANCELLED");
+}
+
+export function verifyCustomerOrderAccess(params: {
+  orderUserId: string | null;
+  orderPhone: string;
+  sessionUserId?: string | null;
+  sessionUserPhone?: string | null;
+  phoneLast4?: string | null;
+}): boolean {
+  if (params.sessionUserId && params.orderUserId && params.sessionUserId === params.orderUserId) {
+    return true;
+  }
+  const normalizedOrderPhone = normalizePhone(params.orderPhone);
+  if (params.sessionUserPhone) {
+    const normalizedMemberPhone = normalizePhone(params.sessionUserPhone);
+    if (normalizedMemberPhone.length >= 9 && normalizedMemberPhone === normalizedOrderPhone) {
+      return true;
+    }
+  }
+  const cleanLast4 = (params.phoneLast4 ?? "").trim();
+  if (/^\d{4}$/.test(cleanLast4) && normalizedOrderPhone.length >= 4) {
+    return normalizedOrderPhone.slice(-4) === cleanLast4;
+  }
+  return false;
+}
+
 export function shouldReleaseStockOnCancel(from: OrderStatus): boolean {
   return from !== "CANCELLED" && from !== "DELIVERED" && from !== "PENDING_APPROVAL";
 }
@@ -62,6 +102,18 @@ export function normalizePhone(raw: string): string {
     return "0" + digits.slice(2);
   }
   return digits;
+}
+
+export function buildOrderPaymentShareMessage(
+  orderNo: string,
+  totalBaht: number,
+  payUrl: string
+): string {
+  const formattedTotal = totalBaht.toLocaleString("th-TH", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `สรุปคำสั่งซื้อ SteakBoss เลขที่ ${orderNo}\nยอดชำระ ${formattedTotal} บาท\nชำระผ่าน QR พร้อมเพย์และแนบสลิปได้ที่ลิงก์นี้ครับ:\n${payUrl}`;
 }
 
 export function generateOrderNo(now: Date = new Date()): string {

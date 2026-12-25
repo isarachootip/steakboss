@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Upload, Clock, Trash2 } from "lucide-react";
 import { ORDER_STATUSES, ORDER_STATUS_LABELS } from "@/domain/order";
+import { ADMIN_CANCEL_REASONS, CancelOrderModal } from "@/components/store/CancelOrderModal";
+import { AdminCreateOrderModal } from "./AdminCreateOrderModal";
+import { AdminOrdersHeader } from "./AdminOrdersHeader";
 import { BulkTrackingForm } from "./BulkTrackingForm";
 import { ClearOrdersModal } from "./ClearOrdersModal";
 import { DcFilterSelect } from "./DcFilterSelect";
@@ -18,6 +20,8 @@ export function OrdersManager({ userRole }: { userRole: string }) {
   });
   const [bulkOpen, setBulkOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [cancelOrderNo, setCancelOrderNo] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
   const loadOrders = useCallback(async () => {
@@ -47,12 +51,25 @@ export function OrdersManager({ userRole }: { userRole: string }) {
       }),
     });
     const data = (await res.json()) as { error?: string; warning?: string | null };
-    setMsg(
-      res.ok
-        ? data.warning || `อัปเดต ${orderNo} เรียบร้อย`
-        : data.error || "อัปเดตไม่สำเร็จ"
-    );
+    setMsg(res.ok ? data.warning || `อัปเดต ${orderNo} เรียบร้อย` : data.error || "อัปเดตไม่สำเร็จ");
     if (res.ok) await loadOrders();
+  }
+
+  async function confirmAdminCancel(payload: { reason: string }) {
+    if (!cancelOrderNo) return;
+    const res = await fetch(`/api/admin/orders/${encodeURIComponent(cancelOrderNo)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        status: "CANCELLED",
+        note: payload.reason ? `ยกเลิกโดยแอดมิน: ${payload.reason}` : "ยกเลิกออเดอร์โดยแอดมิน",
+      }),
+    });
+    const data = (await res.json()) as { error?: string; warning?: string | null };
+    if (!res.ok) throw new Error(data.error || "ยกเลิกคำสั่งซื้อไม่สำเร็จ");
+    setMsg(data.warning || `ยกเลิกคำสั่งซื้อ ${cancelOrderNo} เรียบร้อยแล้ว`);
+    setCancelOrderNo(null);
+    await loadOrders();
   }
 
   async function reviewSlip(orderNo: string, paymentId: string, decision: "APPROVE" | "REJECT") {
@@ -80,35 +97,13 @@ export function OrdersManager({ userRole }: { userRole: string }) {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display font-extrabold text-3xl">
-            จัดการคำสั่งซื้อ & จัดส่งรถเย็น
-          </h1>
-          <p className="text-sm text-sb-mute">
-            ตรวจสลิป อัปเดตสถานะ พิมพ์ใบปะหน้า และแจ้งเลขพัสดุผ่าน LINE OA
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => setBulkOpen((v) => !v)} className="sb-btn-dark text-xs">
-            <Upload className="w-4 h-4" /> นำเข้าเลขพัสดุ CSV
-          </button>
-          {userRole !== "PACKER" && (
-            <button type="button" onClick={cancelExpired} className="sb-btn-ghost min-h-[40px] px-4 text-xs">
-              <Clock className="w-4 h-4" /> ล้างออเดอร์ค้างโอน 24 ชม.
-            </button>
-          )}
-          {userRole === "OWNER" && (
-            <button
-              type="button"
-              onClick={() => setClearOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/50 bg-red-950/30 px-3.5 py-2 text-xs font-bold text-red-300 hover:bg-red-900/40"
-            >
-              <Trash2 className="w-4 h-4" /> ล้างออเดอร์เก่าทั้งหมด
-            </button>
-          )}
-        </div>
-      </div>
+      <AdminOrdersHeader
+        userRole={userRole}
+        onOpenCreateOrder={() => setCreateOpen(true)}
+        onToggleBulk={() => setBulkOpen((v) => !v)}
+        onCancelExpired={cancelExpired}
+        onOpenClear={() => setClearOpen(true)}
+      />
 
       {msg && (
         <div className="rounded-xl bg-sb-panel2 border border-sb-pink/40 px-4 py-2.5 text-sm text-sb-pink2">
@@ -140,9 +135,7 @@ export function OrdersManager({ userRole }: { userRole: string }) {
         >
           <option value="all">ทุกสถานะ</option>
           {ORDER_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {ORDER_STATUS_LABELS[s]}
-            </option>
+            <option key={s} value={s}>{ORDER_STATUS_LABELS[s]}</option>
           ))}
         </select>
         <DcFilterSelect enabled={userRole === "OWNER"} value={dcId} onChange={setDcId} />
@@ -150,9 +143,7 @@ export function OrdersManager({ userRole }: { userRole: string }) {
 
       <div className="space-y-3">
         {orders.length === 0 ? (
-          <div className="sb-panel text-center text-sb-mute py-10">
-            ไม่พบคำสั่งซื้อตามเงื่อนไข
-          </div>
+          <div className="sb-panel text-center text-sb-mute py-10">ไม่พบคำสั่งซื้อตามเงื่อนไข</div>
         ) : (
           orders.map((o) => (
             <OrderDetailCard
@@ -161,10 +152,35 @@ export function OrdersManager({ userRole }: { userRole: string }) {
               userRole={userRole}
               onSave={saveOrder}
               onReviewSlip={reviewSlip}
+              onRequestCancel={setCancelOrderNo}
             />
           ))
         )}
       </div>
+
+      {createOpen && (
+        <AdminCreateOrderModal
+          dcId={dcId || undefined}
+          onClose={() => setCreateOpen(false)}
+          onCreated={async (orderNo) => {
+            setMsg(`สร้างคำสั่งซื้อแทนลูกค้า ${orderNo} เรียบร้อยแล้ว`);
+            await loadOrders();
+          }}
+        />
+      )}
+
+      {cancelOrderNo && (
+        <CancelOrderModal
+          orderNo={cancelOrderNo}
+          title="ยืนยันยกเลิกคำสั่งซื้อ (แอดมิน)"
+          description="ระบบจะคืนสต็อกที่ตัดไว้ ซิงก์ยกเลิก Auto-PO ยกเลิกค่าคอมมิชชัน และแจ้งลูกค้าอัตโนมัติ"
+          presetReasons={ADMIN_CANCEL_REASONS}
+          requirePhoneLast4={false}
+          onClose={() => setCancelOrderNo(null)}
+          onConfirm={confirmAdminCancel}
+        />
+      )}
+
       {clearOpen && (
         <ClearOrdersModal
           onClose={() => setClearOpen(false)}

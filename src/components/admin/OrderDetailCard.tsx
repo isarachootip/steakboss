@@ -1,9 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { Printer } from "lucide-react";
+import { Printer, XCircle } from "lucide-react";
 import { formatBaht, formatDateTimeTH, STATUS_BADGE_STYLE } from "@/lib/format";
-import { ORDER_STATUSES, ORDER_STATUS_LABELS, type OrderStatus } from "@/domain/order";
+import {
+  canAdminCancelOrder,
+  ORDER_STATUSES,
+  ORDER_STATUS_LABELS,
+  type OrderStatus,
+} from "@/domain/order";
 import { OrderPaymentColumn, type OrderPaymentRow } from "./OrderPaymentColumn";
 
 export interface AdminOrderRow {
@@ -30,20 +35,24 @@ export interface AdminOrderRow {
 }
 
 const SLIP_GATED_STATUSES: readonly OrderStatus[] = ["PAID", "CONFIRMED", "PACKING", "SHIPPED", "DELIVERED"];
+const PACKER_STATUSES: readonly OrderStatus[] = ["PACKING", "SHIPPED", "DELIVERED"];
 
 export function OrderDetailCard({
   order: o,
   userRole,
   onSave,
   onReviewSlip,
+  onRequestCancel,
 }: {
   order: AdminOrderRow;
   userRole: string;
   onSave: (orderNo: string, formEl: HTMLFormElement) => Promise<void>;
   onReviewSlip: (orderNo: string, paymentId: string, decision: "APPROVE" | "REJECT") => Promise<void>;
+  onRequestCancel: (orderNo: string) => void;
 }) {
   const hasVerifiedSlip = o.payments.some((p) => p.status === "VERIFIED");
   const requiresSlipBeforeConfirm = o.paymentMethod === "PROMPTPAY" && !hasVerifiedSlip;
+  const canCancel = canAdminCancelOrder(o.status, userRole);
 
   return (
     <details className="sb-panel">
@@ -128,15 +137,17 @@ export function OrderDetailCard({
               defaultValue={o.status}
               className="sb-input min-h-[38px] text-xs mt-1"
             >
-              {ORDER_STATUSES.map((s) => (
-                <option
-                  key={s}
-                  value={s}
-                  disabled={requiresSlipBeforeConfirm && s !== o.status && SLIP_GATED_STATUSES.includes(s)}
-                >
-                  {ORDER_STATUS_LABELS[s]}
-                </option>
-              ))}
+              {ORDER_STATUSES.map((s) => {
+                const blockedForPacker =
+                  userRole === "PACKER" && s !== o.status && !PACKER_STATUSES.includes(s);
+                const blockedBySlip =
+                  requiresSlipBeforeConfirm && s !== o.status && SLIP_GATED_STATUSES.includes(s);
+                return (
+                  <option key={s} value={s} disabled={blockedForPacker || blockedBySlip}>
+                    {ORDER_STATUS_LABELS[s]}
+                  </option>
+                );
+              })}
             </select>
             {requiresSlipBeforeConfirm && (
               <span className="block text-[11px] text-amber-300 mt-1 font-normal">
@@ -157,6 +168,15 @@ export function OrderDetailCard({
           <button type="submit" className="sb-btn min-h-[38px] w-full text-xs">
             บันทึกการเปลี่ยนแปลง
           </button>
+          {canCancel && (
+            <button
+              type="button"
+              onClick={() => onRequestCancel(o.orderNo)}
+              className="w-full min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-full border border-red-500/50 bg-red-950/25 text-red-300 hover:bg-red-900/40 text-xs font-display font-semibold transition"
+            >
+              <XCircle className="w-3.5 h-3.5" /> ยกเลิกออเดอร์
+            </button>
+          )}
         </form>
       </div>
     </details>
