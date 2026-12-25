@@ -25,9 +25,13 @@ describe("order domain", () => {
     expect(canTransitionOrder("PENDING_PAYMENT", "PAID")).toBe(false);
     expect(canTransitionOrder("SLIP_SUBMITTED", "PAID")).toBe(true);
     expect(canTransitionOrder("PAID", "PACKING")).toBe(true);
+    expect(canTransitionOrder("PAID", "DELIVERED")).toBe(true);
+    expect(canTransitionOrder("CONFIRMED", "DELIVERED")).toBe(true);
     expect(canTransitionOrder("PACKING", "SHIPPED")).toBe(true);
     expect(canTransitionOrder("SHIPPED", "DELIVERED")).toBe(true);
 
+    expect(canTransitionOrder("PENDING_PAYMENT", "DELIVERED")).toBe(false);
+    expect(canTransitionOrder("SLIP_SUBMITTED", "DELIVERED")).toBe(false);
     expect(canTransitionOrder("DELIVERED", "CANCELLED")).toBe(false);
     expect(canTransitionOrder("CANCELLED", "PAID")).toBe(false);
     expect(canTransitionOrder("PENDING_PAYMENT", "SHIPPED")).toBe(false);

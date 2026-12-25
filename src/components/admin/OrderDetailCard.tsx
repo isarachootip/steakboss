@@ -5,6 +5,7 @@ import { Printer, XCircle } from "lucide-react";
 import { formatBaht, formatDateTimeTH, STATUS_BADGE_STYLE } from "@/lib/format";
 import {
   canAdminCancelOrder,
+  canTransitionOrder,
   ORDER_STATUSES,
   ORDER_STATUS_LABELS,
   type OrderStatus,
@@ -142,12 +143,17 @@ export function OrderDetailCard({
               className="sb-input min-h-[38px] text-xs mt-1"
             >
               {ORDER_STATUSES.map((s) => {
+                const blockedByTransition = !canTransitionOrder(o.status, s);
                 const blockedForPacker =
                   userRole === "PACKER" && s !== o.status && !PACKER_STATUSES.includes(s);
                 const blockedBySlip =
                   requiresSlipBeforeConfirm && s !== o.status && SLIP_GATED_STATUSES.includes(s);
                 return (
-                  <option key={s} value={s} disabled={blockedForPacker || blockedBySlip}>
+                  <option
+                    key={s}
+                    value={s}
+                    disabled={blockedByTransition || blockedForPacker || blockedBySlip}
+                  >
                     {ORDER_STATUS_LABELS[s]}
                   </option>
                 );

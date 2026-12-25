@@ -142,27 +142,16 @@ export async function updateOrderByAdmin(
       });
       createdAutoPo = paidRes.autoPo;
     }
-    if ((input.status === "PACKING" || input.status === "SHIPPED") && !existing.stockDeducted) {
-      await deductOrderStockInTx(tx, existing.id, existing.orderNo, actorId, {
-        requireFull: true,
-        reasonPrefix: "ตัดสต็อกก่อนแพ็คสินค้า",
-      });
+    if ((input.status === "PACKING" || input.status === "SHIPPED" || input.status === "DELIVERED") && !existing.stockDeducted) {
+      await deductOrderStockInTx(tx, existing.id, existing.orderNo, actorId, { requireFull: true, reasonPrefix: "ตัดสต็อกก่อนแพ็ค/ส่งมอบสินค้า" });
     }
     if (input.status === "DELIVERED" && currentStatus !== "DELIVERED") {
       await markOrderCommissionEligibleInTx(tx, existing.id);
     }
     if (input.status === "CANCELLED" && currentStatus !== "CANCELLED") {
-      const sync = await syncAutoPoOnOrderCancelInTx(
-        tx,
-        existing.id,
-        existing.orderNo,
-        input.note || "ยกเลิกออเดอร์โดยแอดมิน"
-      );
-      await voidOrderCommissionInTx(
-        tx,
-        existing.id,
-        input.note || "ยกเลิกออเดอร์โดยแอดมิน"
-      );
+      const cancelNote = input.note || "ยกเลิกออเดอร์โดยแอดมิน";
+      const sync = await syncAutoPoOnOrderCancelInTx(tx, existing.id, existing.orderNo, cancelNote);
+      await voidOrderCommissionInTx(tx, existing.id, cancelNote);
       warning = sync.warning;
     }
     const saved = await tx.order.update({
