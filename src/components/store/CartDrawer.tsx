@@ -1,11 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { X, Minus, Plus } from "lucide-react";
-import { useCart } from "./CartProvider";
+import { usePathname, useRouter } from "next/navigation";
+import { Plus, X } from "lucide-react";
+import { shouldNavigateToMenuOnContinueShopping } from "@/domain/cart-upsell";
 import { formatBaht } from "@/lib/format";
+import { CartItemRow } from "./CartItemRow";
+import { useCart } from "./CartProvider";
+import { CartQuickAddSection } from "./CartQuickAddSection";
 
 export function CartDrawer({ freeShipThreshold }: { freeShipThreshold: number }) {
+  const pathname = usePathname();
+  const router = useRouter();
   const {
     items,
     subtotalBaht,
@@ -16,11 +22,22 @@ export function CartDrawer({ freeShipThreshold }: { freeShipThreshold: number })
     resolvedLines,
     drawerOpen,
     setDrawerOpen,
+    addItem,
     setQty,
   } = useCart();
-  const remaining = Math.max(0, freeShipThreshold - subtotalBaht);
 
   if (!drawerOpen) return null;
+
+  const remaining = Math.max(0, freeShipThreshold - subtotalBaht);
+  const qualifiesRetail10 =
+    !qualifiesWholesale && wholesaleMinPacks > 0 && packsToWholesale === 0;
+
+  function handleContinueShopping() {
+    setDrawerOpen(false);
+    if (shouldNavigateToMenuOnContinueShopping(pathname)) {
+      router.push("/#menu");
+    }
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -52,78 +69,36 @@ export function CartDrawer({ freeShipThreshold }: { freeShipThreshold: number })
           {items.length === 0 ? (
             <div className="p-8 text-center text-sb-mute border border-dashed border-sb-line rounded-2xl">
               <p>ตะกร้ายังว่างอยู่</p>
-              <Link
-                href="/#menu"
-                onClick={() => setDrawerOpen(false)}
+              <button
+                type="button"
+                onClick={handleContinueShopping}
                 className="inline-block mt-3 text-sb-pink2 underline"
               >
                 ไปเลือกเมนูสเต็กเลย
-              </Link>
+              </button>
             </div>
           ) : (
-            items.map((item) => {
-              const line = resolvedLines[item.productId];
-              const unitBaht = line?.unitPriceBaht ?? item.priceBaht;
-              const lineBaht = line?.lineTotalBaht ?? item.priceBaht * item.quantity;
-              const tier = line?.appliedTier ?? "RETAIL";
-              return (
-                <div
-                  key={item.productId}
-                  className="grid grid-cols-[68px_1fr_auto] gap-3 items-center"
-                >
-                  <img
-                    src={item.imgUrl}
-                    alt={item.name}
-                    className="w-[68px] h-[68px] rounded-xl object-cover object-top bg-black"
+            <>
+              <div className="space-y-4">
+                {items.map((item) => (
+                  <CartItemRow
+                    key={item.productId}
+                    item={item}
+                    resolvedLine={resolvedLines[item.productId]}
+                    onSetQty={setQty}
                   />
-                  <div className="min-w-0">
-                    <p className="font-semibold text-sm truncate">{item.name}</p>
-                    <p className="text-xs text-sb-mute flex items-center gap-1.5 flex-wrap">
-                      <span className="text-sb-ink font-semibold">{formatBaht(unitBaht)}</span>
-                      {unitBaht < item.priceBaht && (
-                        <span className="line-through opacity-60">{formatBaht(item.priceBaht)}</span>
-                      )}
-                      {tier !== "RETAIL" && (
-                        <span className="px-1.5 py-0.2 rounded bg-sb-pink/20 text-sb-pink2 text-[10px] font-bold">
-                          {tier === "BULK"
-                            ? "โปรยกลัง"
-                            : tier === "PROMO"
-                              ? "โปรโมชัน"
-                              : tier === "RETAIL_10"
-                                ? "ลด 10%"
-                                : "ราคาส่ง"}
-                        </span>
-                      )}
-                      <span>· {item.weightGrams}g</span>
-                    </p>
-                    <div className="inline-flex items-center border border-sb-line rounded-full mt-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setQty(item.productId, item.quantity - 1)}
-                        className="w-8 h-8 grid place-items-center"
-                        aria-label="ลดจำนวน"
-                      >
-                        <Minus className="w-3.5 h-3.5" />
-                      </button>
-                      <span className="min-w-[26px] text-center text-sm font-bold">
-                        {item.quantity}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setQty(item.productId, item.quantity + 1)}
-                        className="w-8 h-8 grid place-items-center"
-                        aria-label="เพิ่มจำนวน"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                  <p className="font-display font-bold text-base whitespace-nowrap">
-                    {formatBaht(lineBaht)}
-                  </p>
-                </div>
-              );
-            })
+                ))}
+              </div>
+
+              <CartQuickAddSection
+                items={items}
+                qualifiesWholesale={qualifiesWholesale}
+                qualifiesRetail10={qualifiesRetail10}
+                packsToWholesale={packsToWholesale}
+                remainingFreeShipBaht={remaining}
+                onQuickAdd={(input) => addItem(input, 1)}
+              />
+            </>
           )}
         </div>
 
@@ -161,13 +136,23 @@ export function CartDrawer({ freeShipThreshold }: { freeShipThreshold: number })
                 {formatBaht(subtotalBaht)}
               </span>
             </div>
-            <Link
-              href="/checkout"
-              onClick={() => setDrawerOpen(false)}
-              className="sb-btn w-full"
-            >
-              ดำเนินการชำระเงิน
-            </Link>
+            <div className="space-y-2 pt-0.5">
+              <Link
+                href="/checkout"
+                onClick={() => setDrawerOpen(false)}
+                className="sb-btn w-full"
+              >
+                ดำเนินการชำระเงิน
+              </Link>
+              <button
+                type="button"
+                onClick={handleContinueShopping}
+                className="sb-btn-ghost w-full min-h-[42px] text-sm"
+              >
+                <Plus className="w-4 h-4" />
+                <span>เลือกซื้อสินค้าเพิ่ม</span>
+              </button>
+            </div>
           </div>
         )}
       </aside>
