@@ -30,7 +30,7 @@ export function AdminOrderQuoteBox({ quote }: { quote: AdminOrderQuotePreview })
       </div>
       {quote.tierSavingsBaht > 0 && (
         <div className="flex justify-between text-sb-ok">
-          <span>ประหยัดจากราคาส่ง/ส่วนลด 10%</span>
+          <span>ประหยัดจากโปรโมชัน/ราคาส่ง/ส่วนลด 10%</span>
           <span>-{formatBaht(quote.tierSavingsBaht)}</span>
         </div>
       )}

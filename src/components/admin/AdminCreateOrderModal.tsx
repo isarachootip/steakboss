@@ -17,8 +17,10 @@ import {
 import {
   AdminOrderItemsPicker,
   type AdminCatalogProductOption,
+  type AdminOrderCategoryInput,
   type AdminOrderDraftLine,
 } from "./AdminOrderItemsPicker";
+import type { PromotionDto } from "@/domain/promotion-types";
 
 const INITIAL_CUSTOMER: AdminOrderCustomerDraft = {
   customerUserId: null,
@@ -43,6 +45,8 @@ export function AdminCreateOrderModal({
 }) {
   const [customers, setCustomers] = useState<CrmCustomerOption[]>([]);
   const [products, setProducts] = useState<AdminCatalogProductOption[]>([]);
+  const [categories, setCategories] = useState<AdminOrderCategoryInput[]>([]);
+  const [promotions, setPromotions] = useState<PromotionDto[]>([]);
   const [customer, setCustomer] = useState<AdminOrderCustomerDraft>(INITIAL_CUSTOMER);
   const [lines, setLines] = useState<AdminOrderDraftLine[]>([]);
   const [couponCode, setCouponCode] = useState("");
@@ -56,11 +60,15 @@ export function AdminCreateOrderModal({
     const qs = dcId ? `?dcId=${encodeURIComponent(dcId)}` : "";
     Promise.all([
       fetch(`/api/admin/customers${qs}`).then((r) => (r.ok ? r.json() : { customers: [] })),
-      fetch("/api/store/catalog").then((r) => (r.ok ? r.json() : { products: [] })),
+      fetch("/api/store/catalog").then((r) => (r.ok ? r.json() : { products: [], categories: [] })),
+      fetch("/api/admin/promotions").then((r) => (r.ok ? r.json() : { promotions: [] })),
     ])
-      .then(([cData, pData]) => {
+      .then(([cData, pData, prData]) => {
+        const catalog = pData as { products?: AdminCatalogProductOption[]; categories?: AdminOrderCategoryInput[] };
         setCustomers((cData as { customers?: CrmCustomerOption[] }).customers ?? []);
-        setProducts((pData as { products?: AdminCatalogProductOption[] }).products ?? []);
+        setProducts(catalog.products ?? []);
+        setCategories(catalog.categories ?? []);
+        setPromotions((prData as { promotions?: PromotionDto[] }).promotions ?? []);
       })
       .catch(() => {});
   }, [dcId]);
@@ -112,9 +120,7 @@ export function AdminCreateOrderModal({
         }),
       });
       const data = (await res.json()) as Partial<AdminCreatedOrderResult> & { error?: string };
-      if (!res.ok || !data.orderNo) {
-        throw new Error(data.error || "สร้างคำสั่งซื้อไม่สำเร็จ");
-      }
+      if (!res.ok || !data.orderNo) throw new Error(data.error || "สร้างคำสั่งซื้อไม่สำเร็จ");
       setCreated({
         orderNo: data.orderNo,
         totalBaht: data.totalBaht ?? 0,
@@ -130,12 +136,7 @@ export function AdminCreateOrderModal({
   }
 
   function resetForm() {
-    setCreated(null);
-    setCustomer(INITIAL_CUSTOMER);
-    setLines([]);
-    setCouponCode("");
-    setNote("");
-    setQuote(null);
+    setCreated(null); setCustomer(INITIAL_CUSTOMER); setLines([]); setCouponCode(""); setNote(""); setQuote(null);
   }
 
   return (
@@ -154,7 +155,13 @@ export function AdminCreateOrderModal({
             value={customer}
             onChange={(patch) => setCustomer((prev) => ({ ...prev, ...patch }))}
           />
-          <AdminOrderItemsPicker products={products} lines={lines} onChange={setLines} />
+          <AdminOrderItemsPicker
+            products={products}
+            categories={categories}
+            promotions={promotions}
+            lines={lines}
+            onChange={setLines}
+          />
           <div className="grid gap-2.5 sm:grid-cols-2">
             <input
               value={couponCode}
