@@ -129,6 +129,7 @@ export async function verifySlipWithGeminiVision(
       transferAt,
       requireTransferTime: true,
       orderCreatedAt: input.orderCreatedAt,
+      allowPreOrderTransfer: input.allowPreOrderTransfer,
       now,
     });
     if (!check.ok) {

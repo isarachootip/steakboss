@@ -17,6 +17,9 @@ export interface AdminOrderQuotePreview {
 export interface AdminCreatedOrderResult {
   orderNo: string;
   totalBaht: number;
+  orderStatus?: string;
+  slipStatus?: string | null;
+  slipReason?: string | null;
   payPath: string;
   shareMessage: string;
 }
@@ -84,6 +87,17 @@ export function AdminOrderCreatedCard({
         <p className="font-display font-bold text-lg text-sb-ok">
           สร้างออเดอร์ {created.orderNo} สำเร็จ · ยอดชำระ {formatBaht(created.totalBaht)}
         </p>
+        {created.orderStatus === "PAID" && (
+          <p className="text-xs font-semibold text-emerald-300">
+            ตรวจสลิปอัตโนมัติผ่านและยืนยันชำระเงินเรียบร้อยแล้ว
+          </p>
+        )}
+        {created.orderStatus === "SLIP_SUBMITTED" && (
+          <p className="text-xs font-semibold text-amber-300">
+            แนบสลิปแล้ว · รอแอดมินกดยืนยันในรายการคำสั่งซื้อ
+            {created.slipReason ? ` (${created.slipReason})` : ""}
+          </p>
+        )}
         <textarea readOnly rows={4} value={created.shareMessage} className="sb-input text-xs" />
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={copyMessage} className="sb-btn min-h-[38px] text-xs">

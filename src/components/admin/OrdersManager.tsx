@@ -9,6 +9,10 @@ import { BulkTrackingForm } from "./BulkTrackingForm";
 import { ClearOrdersModal } from "./ClearOrdersModal";
 import { DcFilterSelect } from "./DcFilterSelect";
 import { OrderDetailCard, type AdminOrderRow } from "./OrderDetailCard";
+import {
+  reviewAdminOrderSlipApi,
+  uploadAdminOrderSlipApi,
+} from "./admin-order-actions";
 
 export function OrdersManager({ userRole }: { userRole: string }) {
   const [orders, setOrders] = useState<AdminOrderRow[]>([]);
@@ -73,19 +77,15 @@ export function OrdersManager({ userRole }: { userRole: string }) {
   }
 
   async function reviewSlip(orderNo: string, paymentId: string, decision: "APPROVE" | "REJECT") {
-    const res = await fetch(`/api/admin/orders/${orderNo}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        paymentId,
-        decision,
-        rejectReason: decision === "REJECT" ? "สลิปไม่ชัดเจนหรือยอดไม่ตรง" : "",
-      }),
-    });
-    if (res.ok) {
-      setMsg(decision === "APPROVE" ? `อนุมัติสลิป ${orderNo} แล้ว` : `ปฏิเสธสลิป ${orderNo} แล้ว`);
-      await loadOrders();
-    }
+    const res = await reviewAdminOrderSlipApi(orderNo, paymentId, decision);
+    setMsg(res.message);
+    if (res.ok) await loadOrders();
+  }
+
+  async function uploadSlip(orderNo: string, slipBase64: string) {
+    const res = await uploadAdminOrderSlipApi(orderNo, slipBase64);
+    setMsg(res.message);
+    await loadOrders();
   }
 
   async function cancelExpired() {
@@ -152,6 +152,7 @@ export function OrdersManager({ userRole }: { userRole: string }) {
               userRole={userRole}
               onSave={saveOrder}
               onReviewSlip={reviewSlip}
+              onUploadSlip={uploadSlip}
               onRequestCancel={setCancelOrderNo}
             />
           ))

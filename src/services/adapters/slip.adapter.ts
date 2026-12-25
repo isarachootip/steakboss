@@ -18,6 +18,7 @@ export interface SlipVerifyInput {
   expectedPromptPayName: string;
   expectedReceivers?: ExpectedPromptPayReceiver[];
   orderCreatedAt?: Date;
+  allowPreOrderTransfer?: boolean;
   slipVerifyMode?: SlipVerifyMode;
   transRef?: string;
   usageCtx?: ServerAiUsageContext;
@@ -149,6 +150,7 @@ export async function verifySlipWithAdapter(input: SlipVerifyInput): Promise<Sli
       transferAt: parsed.transferAt,
       requireTransferTime: false,
       orderCreatedAt: input.orderCreatedAt,
+      allowPreOrderTransfer: input.allowPreOrderTransfer,
     });
     if (!check.ok) {
       return { status: check.status, provider: engine, slipHash, transRef, transferAt: check.transferAt, reason: check.reason };

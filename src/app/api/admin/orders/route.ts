@@ -9,6 +9,7 @@ import {
 import { buildOrderPaymentShareMessage } from "@/domain/order";
 import { adminCreateOrderSchema } from "@/schemas/order.schema";
 import { createOrder } from "@/services/order.service";
+import { assertSlipNotDuplicate, submitOrderSlip } from "@/services/payment.service";
 
 export async function GET(req: Request) {
   const guard = await requireRole(STAFF_ROLES);
@@ -76,6 +77,10 @@ export async function POST(req: Request) {
   const effectiveDcId = resolveEffectiveDcId(guard.session, parsed.data.dcId);
 
   try {
+    if (parsed.data.slipBase64) {
+      await assertSlipNotDuplicate(parsed.data.slipBase64, parsed.data.slipTransRef);
+    }
+
     const order = await createOrder(
       {
         items: parsed.data.items,
@@ -100,6 +105,24 @@ export async function POST(req: Request) {
       }
     );
 
+    let orderStatus = order.status;
+    let slipStatus: string | null = null;
+    let slipReason: string | null = null;
+    if (parsed.data.slipBase64) {
+      const slipRes = await submitOrderSlip(
+        order.orderNo,
+        {
+          slipBase64: parsed.data.slipBase64,
+          transRef: parsed.data.slipTransRef,
+          autoVerifyDemo: false,
+        },
+        { submittedByAdminId: guard.session.userId }
+      );
+      orderStatus = slipRes.orderStatus;
+      slipStatus = slipRes.payment.status;
+      slipReason = slipRes.reason ?? null;
+    }
+
     const appUrl = (
       process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
     ).replace(/\/$/, "");
@@ -115,6 +138,9 @@ export async function POST(req: Request) {
       {
         orderNo: order.orderNo,
         totalBaht: order.totalBaht,
+        orderStatus,
+        slipStatus,
+        slipReason,
         payPath,
         payUrl,
         shareMessage,

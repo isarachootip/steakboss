@@ -35,6 +35,8 @@ export const adminCreateOrderSchema = checkoutRequestSchema.extend({
   customerUserId: z.string().trim().min(1).nullable().optional(),
   isWholesalePricing: z.boolean().optional().default(false),
   dcId: z.string().trim().min(1).optional(),
+  slipBase64: z.string().min(20, "กรุณาแนบรูปสลิปการโอนเงิน").max(8_000_000).optional(),
+  slipTransRef: z.string().trim().max(120).optional(),
 });
 
 export const customerCancelOrderSchema = z.object({

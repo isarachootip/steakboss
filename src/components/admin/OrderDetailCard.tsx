@@ -42,12 +42,14 @@ export function OrderDetailCard({
   userRole,
   onSave,
   onReviewSlip,
+  onUploadSlip,
   onRequestCancel,
 }: {
   order: AdminOrderRow;
   userRole: string;
   onSave: (orderNo: string, formEl: HTMLFormElement) => Promise<void>;
   onReviewSlip: (orderNo: string, paymentId: string, decision: "APPROVE" | "REJECT") => Promise<void>;
+  onUploadSlip: (orderNo: string, slipBase64: string) => Promise<void>;
   onRequestCancel: (orderNo: string) => void;
 }) {
   const hasVerifiedSlip = o.payments.some((p) => p.status === "VERIFIED");
@@ -116,10 +118,12 @@ export function OrderDetailCard({
 
         <OrderPaymentColumn
           orderNo={o.orderNo}
+          orderStatus={o.status}
           paymentMethod={o.paymentMethod}
           payments={o.payments}
           userRole={userRole}
           onReviewSlip={onReviewSlip}
+          onUploadSlip={onUploadSlip}
         />
 
         <form

@@ -1,26 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Send } from "lucide-react";
 import { AdminModalShell } from "./AdminModalShell";
 import {
   AdminOrderCreatedCard,
   AdminOrderQuoteBox,
   type AdminCreatedOrderResult,
-  type AdminOrderQuotePreview,
 } from "./AdminCreateOrderSummary";
 import {
   AdminOrderCustomerPicker,
   type AdminOrderCustomerDraft,
-  type CrmCustomerOption,
 } from "./AdminOrderCustomerPicker";
 import {
   AdminOrderItemsPicker,
-  type AdminCatalogProductOption,
-  type AdminOrderCategoryInput,
   type AdminOrderDraftLine,
 } from "./AdminOrderItemsPicker";
-import type { PromotionDto } from "@/domain/promotion-types";
+import { AdminSlipAttachField } from "./AdminSlipAttachField";
+import { useAdminCreateOrderData } from "./useAdminCreateOrderData";
 
 const INITIAL_CUSTOMER: AdminOrderCustomerDraft = {
   customerUserId: null,
@@ -43,60 +40,18 @@ export function AdminCreateOrderModal({
   onClose: () => void;
   onCreated: (orderNo: string) => Promise<void>;
 }) {
-  const [customers, setCustomers] = useState<CrmCustomerOption[]>([]);
-  const [products, setProducts] = useState<AdminCatalogProductOption[]>([]);
-  const [categories, setCategories] = useState<AdminOrderCategoryInput[]>([]);
-  const [promotions, setPromotions] = useState<PromotionDto[]>([]);
   const [customer, setCustomer] = useState<AdminOrderCustomerDraft>(INITIAL_CUSTOMER);
   const [lines, setLines] = useState<AdminOrderDraftLine[]>([]);
   const [couponCode, setCouponCode] = useState("");
   const [note, setNote] = useState("");
-  const [quote, setQuote] = useState<AdminOrderQuotePreview | null>(null);
+  const [slipBase64, setSlipBase64] = useState<string | null>(null);
+  const [slipTransRef, setSlipTransRef] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<AdminCreatedOrderResult | null>(null);
 
-  useEffect(() => {
-    const qs = dcId ? `?dcId=${encodeURIComponent(dcId)}` : "";
-    Promise.all([
-      fetch(`/api/admin/customers${qs}`).then((r) => (r.ok ? r.json() : { customers: [] })),
-      fetch("/api/store/catalog").then((r) => (r.ok ? r.json() : { products: [], categories: [] })),
-      fetch("/api/admin/promotions").then((r) => (r.ok ? r.json() : { promotions: [] })),
-    ])
-      .then(([cData, pData, prData]) => {
-        const catalog = pData as { products?: AdminCatalogProductOption[]; categories?: AdminOrderCategoryInput[] };
-        setCustomers((cData as { customers?: CrmCustomerOption[] }).customers ?? []);
-        setProducts(catalog.products ?? []);
-        setCategories(catalog.categories ?? []);
-        setPromotions((prData as { promotions?: PromotionDto[] }).promotions ?? []);
-      })
-      .catch(() => {});
-  }, [dcId]);
-
-  useEffect(() => {
-    if (lines.length === 0) {
-      setQuote(null);
-      return;
-    }
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch("/api/store/quote", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            items: lines,
-            deliveryMethod: customer.deliveryMethod,
-            postalCode: customer.postalCode,
-            paymentMethod: "PROMPTPAY",
-            couponCode,
-            isWholesaleRole: customer.isWholesalePricing,
-          }),
-        });
-        if (res.ok) setQuote((await res.json()) as AdminOrderQuotePreview);
-      } catch {}
-    }, 220);
-    return () => clearTimeout(timer);
-  }, [lines, customer.deliveryMethod, customer.postalCode, customer.isWholesalePricing, couponCode]);
+  const { customers, products, categories, promotions, quote, setQuote } =
+    useAdminCreateOrderData({ dcId, lines, customer, couponCode });
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -117,6 +72,8 @@ export function AdminCreateOrderModal({
           couponCode,
           note,
           ...(dcId ? { dcId } : {}),
+          ...(slipBase64 ? { slipBase64 } : {}),
+          ...(slipTransRef.trim() ? { slipTransRef: slipTransRef.trim() } : {}),
         }),
       });
       const data = (await res.json()) as Partial<AdminCreatedOrderResult> & { error?: string };
@@ -124,6 +81,9 @@ export function AdminCreateOrderModal({
       setCreated({
         orderNo: data.orderNo,
         totalBaht: data.totalBaht ?? 0,
+        orderStatus: data.orderStatus,
+        slipStatus: data.slipStatus,
+        slipReason: data.slipReason,
         payPath: data.payPath ?? `/orders/${data.orderNo}/pay`,
         shareMessage: data.shareMessage ?? "",
       });
@@ -136,7 +96,14 @@ export function AdminCreateOrderModal({
   }
 
   function resetForm() {
-    setCreated(null); setCustomer(INITIAL_CUSTOMER); setLines([]); setCouponCode(""); setNote(""); setQuote(null);
+    setCreated(null);
+    setCustomer(INITIAL_CUSTOMER);
+    setLines([]);
+    setCouponCode("");
+    setNote("");
+    setSlipBase64(null);
+    setSlipTransRef("");
+    setQuote(null);
   }
 
   return (
@@ -161,6 +128,13 @@ export function AdminCreateOrderModal({
             promotions={promotions}
             lines={lines}
             onChange={setLines}
+          />
+          <AdminSlipAttachField
+            slipBase64={slipBase64}
+            slipTransRef={slipTransRef}
+            onChangeSlip={setSlipBase64}
+            onChangeTransRef={setSlipTransRef}
+            disabled={submitting}
           />
           <div className="grid gap-2.5 sm:grid-cols-2">
             <input
@@ -188,7 +162,13 @@ export function AdminCreateOrderModal({
             </button>
             <button type="submit" disabled={submitting} className="sb-btn min-h-[42px] text-sm">
               <Send className="w-4 h-4" />
-              {submitting ? "กำลังสร้างออเดอร์..." : "สร้างคำสั่งซื้อ & รับลิงก์ชำระเงิน"}
+              {submitting
+                ? slipBase64
+                  ? "กำลังสร้างออเดอร์ & ตรวจสลิป..."
+                  : "กำลังสร้างออเดอร์..."
+                : slipBase64
+                  ? "สร้างคำสั่งซื้อ & แนบสลิป"
+                  : "สร้างคำสั่งซื้อ & รับลิงก์ชำระเงิน"}
             </button>
           </div>
         </form>

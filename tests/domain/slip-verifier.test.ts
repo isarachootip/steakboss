@@ -3,6 +3,7 @@ import {
   isSlipAmountMatched,
   isSlipReceiverMatched,
   isSlipReceiverMatchedAny,
+  validateParsedSlipFields,
 } from "@/domain/slip-verifier";
 
 describe("slip-verifier domain", () => {
@@ -46,5 +47,49 @@ describe("slip-verifier domain", () => {
     expect(isSlipReceiverMatchedAny({ displayName: "นาย อิศระ ชูทิพย์" }, receivers)).toBe(true);
     expect(isSlipReceiverMatchedAny({ proxyValue: "081-xxx-9999", displayName: "สมชาย" }, receivers)).toBe(false);
     expect(isSlipReceiverMatchedAny({ proxyValue: "0636395619" }, [])).toBe(false);
+  });
+
+  it("rejects pre-order slip (>30m before order) for customers, but allows up to 7 days for admin-attached slips", () => {
+    const orderCreatedAt = new Date("2026-12-25T22:34:00+07:00");
+    const now = new Date("2026-12-25T22:35:00+07:00");
+    const earlierSameDay = new Date("2026-12-25T15:11:00+07:00");
+    const baseParams = {
+      amount: 246,
+      expectedAmountBaht: 246,
+      receiver: { proxyValue: "093-xxx-6292", displayName: "นาย วรัป เจริญโพธิ์" },
+      expectedPromptPayId: expected.promptpayId,
+      expectedPromptPayName: expected.promptpayName,
+      transferAt: earlierSameDay,
+      requireTransferTime: true,
+      orderCreatedAt,
+      now,
+    };
+
+    const customerRes = validateParsedSlipFields(baseParams);
+    expect(customerRes.ok).toBe(false);
+    if (!customerRes.ok) expect(customerRes.status).toBe("REJECTED");
+
+    const adminRes = validateParsedSlipFields({
+      ...baseParams,
+      allowPreOrderTransfer: true,
+    });
+    expect(adminRes.ok).toBe(true);
+
+    // Still rejects slips older than 7 days even for admin
+    const tenDaysAgo = new Date("2026-12-15T10:00:00+07:00");
+    const tooOldAdminRes = validateParsedSlipFields({
+      ...baseParams,
+      transferAt: tenDaysAgo,
+      allowPreOrderTransfer: true,
+    });
+    expect(tooOldAdminRes.ok).toBe(false);
+
+    // Still rejects future timestamps even for admin
+    const futureRes = validateParsedSlipFields({
+      ...baseParams,
+      transferAt: new Date("2026-12-26T02:00:00+07:00"),
+      allowPreOrderTransfer: true,
+    });
+    expect(futureRes.ok).toBe(false);
   });
 });

@@ -135,6 +135,8 @@ export type SlipFieldValidationResult =
   | { ok: true; transferAt: Date | null }
   | { ok: false; status: "REJECTED" | "PENDING_MANUAL"; reason: string; transferAt: Date | null };
 
+export const ADMIN_SLIP_MAX_AGE_HOURS = 24 * 7;
+
 export function validateParsedSlipFields(params: {
   amount: number | undefined | null;
   expectedAmountBaht: number;
@@ -145,6 +147,8 @@ export function validateParsedSlipFields(params: {
   transferAt: Date | null;
   requireTransferTime: boolean;
   orderCreatedAt?: Date;
+  allowPreOrderTransfer?: boolean;
+  maxAgeHours?: number;
   now?: Date;
 }): SlipFieldValidationResult {
   if (!isSlipAmountMatched(params.amount, params.expectedAmountBaht)) {
@@ -172,7 +176,8 @@ export function validateParsedSlipFields(params: {
   if (params.requireTransferTime || params.transferAt) {
     const timeCheck = evaluateSlipTransferTime({
       transferAt: params.transferAt,
-      orderCreatedAt: params.orderCreatedAt,
+      orderCreatedAt: params.allowPreOrderTransfer ? undefined : params.orderCreatedAt,
+      maxAgeHours: params.maxAgeHours ?? (params.allowPreOrderTransfer ? ADMIN_SLIP_MAX_AGE_HOURS : undefined),
       now: params.now,
     });
     if (!timeCheck.ok) {
