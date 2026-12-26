@@ -4,6 +4,7 @@ import { formatSlimCatalogForLivePrompt } from "@/domain/jessy-live-catalog-prom
 import {
   applyVoiceMaskToCatalog,
   generateDefaultVoiceMask,
+  splitVoiceCatalogByScope,
   type VoiceMaskOverlay,
 } from "@/domain/voice-menu-mask";
 import type { LiveCatalogItem } from "@/schemas/live-voice.schema";
@@ -116,5 +117,45 @@ describe("voice-menu-mask domain logic", () => {
     const slim = formatSlimCatalogForLivePrompt(largeCatalog, { maxHighlights: 6 });
     expect(slim).toContain("p-25 | ริบอายตัวท็อป");
     expect(slim).toContain("นุ่มละลาย");
+  });
+
+  it("splits primary (promo/masked) and non-hidden fallback catalogs while strictly excluding hidden items", () => {
+    const masks = new Map<string, VoiceMaskOverlay>([
+      [
+        "p-pork",
+        {
+          voiceName: "พอร์คชอปพรีเมียม",
+          aliases: [],
+          voiceNote: "",
+          isVisible: true,
+          isPinned: false,
+          sortOrder: 1,
+        },
+      ],
+      [
+        "p-hidden",
+        {
+          voiceName: "กล่องโฟม",
+          aliases: [],
+          voiceNote: "",
+          isVisible: false,
+          isPinned: false,
+          sortOrder: 99,
+        },
+      ],
+    ]);
+
+    const { primaryCatalog, fallbackCatalog } = splitVoiceCatalogByScope(RAW_ITEMS, masks);
+    expect(primaryCatalog.map((i) => i.id)).toEqual(["p-pork"]);
+    expect(fallbackCatalog.map((i) => i.id)).toEqual(["p-ribeye"]);
+  });
+
+  it("guides Jessy to call search_catalog with store categories when primary catalog is empty but fallback exists", () => {
+    const prompt = formatSlimCatalogForLivePrompt([], {
+      fallbackCatalog: [RAW_ITEMS[0]!, RAW_ITEMS[2]!],
+    });
+    expect(prompt).toContain("search_catalog");
+    expect(prompt).toContain("หมู");
+    expect(prompt).toContain("เนื้อวัว");
   });
 });

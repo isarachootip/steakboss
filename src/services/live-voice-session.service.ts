@@ -4,7 +4,7 @@ import {
   JESSY_LIVE_MAX_DURATION_SEC,
   JESSY_LIVE_SILENCE_TIMEOUT_SEC,
 } from "@/domain/jessy-live-config";
-import { applyVoiceMaskToCatalog } from "@/domain/voice-menu-mask";
+import { splitVoiceCatalogByScope } from "@/domain/voice-menu-mask";
 import {
   buildLivePromotionSummaries,
   buildVoiceKmFromPromotions,
@@ -68,10 +68,11 @@ export async function createJessyLiveVoiceSession(params: {
     isBundle: p.isBundle,
     platedImgUrl: p.platedImgUrl,
   }));
-  const catalog = applyVoiceMaskToCatalog(rawCatalog, masksMap, {
-    activePromotions,
-    onlyPromotionOrMasked: true,
-  });
+  const { primaryCatalog: catalog, fallbackCatalog } = splitVoiceCatalogByScope(
+    rawCatalog,
+    masksMap,
+    { activePromotions }
+  );
   const livePromotions = buildLivePromotionSummaries(activePromotions, masksMap);
   const kmEntries = [
     ...buildVoiceKmFromPromotions(activePromotions, masksMap),
@@ -90,6 +91,7 @@ export async function createJessyLiveVoiceSession(params: {
 
   const systemInstruction = buildJessyLiveSystemInstruction({
     catalog,
+    fallbackCatalog,
     activePromotions: livePromotions,
     wholesaleMinPacks: settings.wholesaleMinPacks,
     bkkShipBaht: Math.round(settings.bkkShipBaht),
@@ -139,6 +141,7 @@ export async function createJessyLiveVoiceSession(params: {
     upcShipBaht: settings.upcShipBaht,
     freeShipThreshold: settings.freeShipThreshold,
     catalog,
+    fallbackCatalog,
     activePromotions: livePromotions,
     kmEntries,
     systemInstruction,

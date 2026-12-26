@@ -80,13 +80,29 @@ function pickBalancedHighlights(
 
 export function formatSlimCatalogForLivePrompt(
   catalog: AiCatalogProduct[],
-  options?: { maxHighlights?: number }
+  options?: { maxHighlights?: number; fallbackCatalog?: AiCatalogProduct[] }
 ): string {
+  const fallbackCatalog = options?.fallbackCatalog ?? [];
   if (catalog.length === 0) {
-    return "ยังไม่มีเมนูโปรโมชันหรือเมนูที่บันทึกใน Voice Menu & KM ตอนนี้";
+    if (fallbackCatalog.length === 0) {
+      return "ยังไม่มีเมนูโปรโมชันหรือเมนูที่บันทึกใน Voice Menu & KM ตอนนี้";
+    }
+    const fallbackSummary = formatCategorySummary(fallbackCatalog);
+    return [
+      "ยังไม่มีเมนูโปรโมชันหรือเมนูแนะนำหลักที่ปักหมุดในตอนนี้",
+      `หมวดหมู่สินค้าที่เปิดขายในร้าน (${fallbackCatalog.length} รายการ): ${fallbackSummary}`,
+      "เมื่อลูกค้าถามหรือสั่งเมนูใดๆ ให้เรียก tool search_catalog ทันที ห้ามเดาและห้ามตอบว่าไม่มีโดยยังไม่เรียก search_catalog",
+    ].join("\n");
   }
   if (catalog.length <= LIVE_PROMPT_FULL_CATALOG_LIMIT) {
-    return formatCatalogForAiPrompt(catalog, { maxItems: LIVE_PROMPT_FULL_CATALOG_LIMIT });
+    const baseBlock = formatCatalogForAiPrompt(catalog, {
+      maxItems: LIVE_PROMPT_FULL_CATALOG_LIMIT,
+    });
+    if (fallbackCatalog.length === 0) return baseBlock;
+    return [
+      baseBlock,
+      `(นอกจากรายการแนะนำข้างบนยังมีสินค้าอื่นอีก ${fallbackCatalog.length} รายการในร้าน — หากลูกค้าถามหรือสั่งเมนูอื่น ให้เรียก tool search_catalog ทันที ห้ามตอบว่าไม่มีโดยไม่ค้นก่อน)`,
+    ].join("\n");
   }
   const maxHighlights = options?.maxHighlights ?? LIVE_PROMPT_HIGHLIGHT_MAX;
   const highlights = pickBalancedHighlights(catalog, maxHighlights);

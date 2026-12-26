@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
+import { getAllVoiceOrderableCatalog } from "@/domain/voice-menu-mask";
 import { useVoiceAssistant } from "./VoiceAssistantProvider";
 import { VoiceBottomActionDock } from "./VoiceBottomActionDock";
 import { VoiceOrbPanel } from "./VoiceOrbPanel";
@@ -71,7 +72,7 @@ export function JessyVoiceRoom() {
           <VoiceOrderSummaryCard
             orderState={voice.orderState}
             quote={voice.quote}
-            catalog={voice.sessionMeta?.catalog ?? []}
+            catalog={getAllVoiceOrderableCatalog(voice.sessionMeta)}
             savedAddress={voice.sessionMeta?.savedAddress ?? null}
             createdOrder={voice.createdOrder}
             orderProgress={voice.orderProgress}

@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search, Sparkles } from "lucide-react";
+import { Search } from "lucide-react";
 import type { VoiceMenuMaskAdminRow } from "@/schemas/voice-km.schema";
 import { VoiceMenuMaskRow } from "./VoiceMenuMaskRow";
+import { VoiceMenuMaskSummaryBar } from "./VoiceMenuMaskSummaryBar";
 
 type MaskFilterMode = "ALL" | "IN_VOICE" | "PROMO" | "UNSAVED" | "PINNED" | "HIDDEN";
 
@@ -41,6 +42,20 @@ export function VoiceMenuMaskManager({
   );
   const pinnedCount = useMemo(() => masks.filter((m) => m.isVisible && m.isPinned).length, [masks]);
   const hiddenCount = useMemo(() => masks.filter((m) => !m.isVisible).length, [masks]);
+  const missingPrimaryCategories = useMemo(() => {
+    const activeCats = new Set<string>();
+    const coveredCats = new Set<string>();
+    for (const m of masks) {
+      if (!m.isActive) continue;
+      activeCats.add(m.categoryName);
+      if (m.isVisible && (m.isOnPromotion || m.hasCustomMask)) {
+        coveredCats.add(m.categoryName);
+      }
+    }
+    return Array.from(activeCats)
+      .filter((cat) => !coveredCats.has(cat))
+      .sort();
+  }, [masks]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -91,35 +106,18 @@ export function VoiceMenuMaskManager({
 
   return (
     <div className="space-y-4">
-      <div className="sb-panel p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 font-semibold">
-            Voicebot อ่านอยู่: {inVoiceCount}/{masks.length} เมนู
-          </span>
-          <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 font-semibold">
-            โปรโมชัน: {activePromotionsCount} แคมเปญ ({promoItemCount} เมนู)
-          </span>
-          <span className="px-2.5 py-1 rounded-full bg-sb-panel2 text-sb-ink font-semibold">
-            บันทึก KM แล้ว: {savedMaskCount}
-          </span>
-          <span className="px-2.5 py-1 rounded-full bg-sb-pink/15 text-sb-pink2 font-semibold">
-            ปักหมุด: {pinnedCount}/12
-          </span>
-          <span className="px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 font-semibold">
-            ซ่อน: {hiddenCount}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          disabled={prefilling}
-          onClick={handleAutoPrefill}
-          className="sb-btn px-4 py-2 text-xs font-bold"
-        >
-          <Sparkles className="w-4 h-4" />
-          <span>{prefilling ? "กำลังสร้าง Mask..." : "Auto-Generate Mask เบื้องต้น"}</span>
-        </button>
-      </div>
+      <VoiceMenuMaskSummaryBar
+        totalCount={masks.length}
+        inVoiceCount={inVoiceCount}
+        activePromotionsCount={activePromotionsCount}
+        promoItemCount={promoItemCount}
+        savedMaskCount={savedMaskCount}
+        pinnedCount={pinnedCount}
+        hiddenCount={hiddenCount}
+        missingPrimaryCategories={missingPrimaryCategories}
+        prefilling={prefilling}
+        onAutoPrefill={handleAutoPrefill}
+      />
 
       <div className="flex flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-[220px]">
@@ -148,9 +146,9 @@ export function VoiceMenuMaskManager({
           className="sb-input text-sm py-2"
         >
           <option value="ALL">ทุกสถานะ</option>
-          <option value="IN_VOICE">เฉพาะที่เข้า Voicebot (โปร + KM)</option>
+          <option value="IN_VOICE">เฉพาะเมนูแนะนำหลัก (โปร + KM)</option>
           <option value="PROMO">เฉพาะสินค้าโปรโมชัน</option>
-          <option value="UNSAVED">ยังไม่บันทึก KM (ไม่เข้า Voicebot)</option>
+          <option value="UNSAVED">ยังไม่บันทึก KM (ใช้ Search Fallback)</option>
           <option value="PINNED">เฉพาะที่ปักหมุด</option>
           <option value="HIDDEN">เฉพาะที่ซ่อน</option>
         </select>

@@ -124,6 +124,40 @@ describe("AI catalog context domain helpers", () => {
     }
   });
 
+  it("finds Thai compound steak queries without spaces and normalizes typo หมุ to หมู", () => {
+    const porkHits = searchAiCatalog(FULL_ACTIVE_CATALOG, "สเต๊กหมู", undefined, 30);
+    expect(porkHits.length).toBeGreaterThanOrEqual(20);
+    expect(porkHits.some((h) => h.name.includes("หมูนุ่ม BIG"))).toBe(true);
+    expect(porkHits.some((h) => h.name.includes("สเต๊กหมู K"))).toBe(true);
+
+    const typoHits = searchAiCatalog(
+      [
+        {
+          id: "p-typo",
+          name: "สเต๊กหมุK แถม เกรวี่",
+          categoryName: "หมู",
+          priceBaht: 68,
+          wholesalePriceBaht: 54,
+        },
+      ],
+      "สเต๊กหมู"
+    );
+    expect(typoHits).toHaveLength(1);
+    expect(typoHits[0]?.productId).toBe("p-typo");
+
+    const chickenHits = searchAiCatalog(FULL_ACTIVE_CATALOG, "สเต๊กไก่", undefined, 20);
+    expect(chickenHits.length).toBeGreaterThanOrEqual(10);
+    expect(chickenHits.some((h) => h.categoryName.includes("ไก่"))).toBe(true);
+
+    const beefHits = searchAiCatalog(FULL_ACTIVE_CATALOG, "สเต๊กเนื้อ", undefined, 20);
+    expect(beefHits.length).toBeGreaterThanOrEqual(10);
+    expect(beefHits.some((h) => h.categoryName.includes("เนื้อวัว"))).toBe(true);
+
+    const fishHits = searchAiCatalog(FULL_ACTIVE_CATALOG, "สเต๊กปลา", undefined, 20);
+    expect(fishHits.length).toBeGreaterThanOrEqual(10);
+    expect(fishHits.some((h) => h.categoryName.includes("ปลา"))).toBe(true);
+  });
+
   it("picks bestseller steaks and bundles for popular samples instead of sauces", () => {
     const samples = pickPopularCatalogSamples(FULL_ACTIVE_CATALOG, 4);
     expect(samples).toHaveLength(4);

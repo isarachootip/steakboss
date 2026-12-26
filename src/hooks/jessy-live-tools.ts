@@ -8,6 +8,7 @@ import {
   type LiveVoiceOrderState,
 } from "@/domain/jessy-live-config";
 import { searchVoiceKm } from "@/domain/voice-km-search";
+import { getAllVoiceOrderableCatalog } from "@/domain/voice-menu-mask";
 import {
   liveDeliveryArgsSchema,
   liveSearchCatalogArgsSchema,
@@ -42,8 +43,23 @@ export async function executeJessyLiveToolCall(params: {
   if (call.name === "search_catalog") {
     const parsed = liveSearchCatalogArgsSchema.safeParse(call.args);
     if (!parsed.success) return { ok: false, error: "คำค้นหาเมนูไม่ถูกต้อง" };
-    const matches = searchAiCatalog(sessionMeta.catalog, parsed.data.query, parsed.data.category, 12);
-    return { ok: true, query: parsed.data.query, totalMatches: matches.length, matches };
+    const primaryMatches = searchAiCatalog(
+      sessionMeta.catalog,
+      parsed.data.query,
+      parsed.data.category,
+      12
+    );
+    const useFallback = primaryMatches.length === 0 && (sessionMeta.fallbackCatalog?.length ?? 0) > 0;
+    const matches = useFallback
+      ? searchAiCatalog(sessionMeta.fallbackCatalog ?? [], parsed.data.query, parsed.data.category, 12)
+      : primaryMatches;
+    return {
+      ok: true,
+      query: parsed.data.query,
+      totalMatches: matches.length,
+      usedFallback: useFallback,
+      matches,
+    };
   }
 
   if (call.name === "search_voice_km") {
@@ -62,8 +78,9 @@ export async function executeJessyLiveToolCall(params: {
     };
   }
 
-  const validIds = new Set(sessionMeta.catalog.map((c) => c.id));
-  const nameMap = new Map(sessionMeta.catalog.map((c) => [c.id, c.voiceName?.trim() || c.name]));
+  const orderableCatalog = getAllVoiceOrderableCatalog(sessionMeta);
+  const validIds = new Set(orderableCatalog.map((c) => c.id));
+  const nameMap = new Map(orderableCatalog.map((c) => [c.id, c.voiceName?.trim() || c.name]));
 
   if (call.name === "update_cart_items") {
     const parsed = liveUpdateCartArgsSchema.safeParse(call.args);

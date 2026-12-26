@@ -9,6 +9,7 @@ import type {
 
 export interface BuildJessyLiveSystemInstructionParams {
   catalog: LiveCatalogItem[];
+  fallbackCatalog?: LiveCatalogItem[];
   activePromotions?: LivePromotionSummary[];
   wholesaleMinPacks: number;
   bkkShipBaht: number;
@@ -22,7 +23,9 @@ export function buildJessyLiveSystemInstruction(
   params: BuildJessyLiveSystemInstructionParams
 ): string {
   const activePromotions = params.activePromotions ?? [];
-  const catalogLines = formatSlimCatalogForLivePrompt(params.catalog);
+  const catalogLines = formatSlimCatalogForLivePrompt(params.catalog, {
+    fallbackCatalog: params.fallbackCatalog,
+  });
   const promoBlock = formatActivePromotionsForLivePrompt(activePromotions);
   const promoSection = promoBlock ? `${promoBlock}\n\n` : "";
   const resumeBlock = params.resumeContext?.trim();

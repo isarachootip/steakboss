@@ -229,4 +229,115 @@ describe("executeJessyLiveToolCall (submit_confirmed_order lifecycle)", () => {
     expect(res.ok).toBe(false);
     expect(res.missingFields).toEqual(["CUSTOMER_NAME", "CUSTOMER_PHONE"]);
   });
+
+  it("searches primary catalog first and falls back to fallbackCatalog only when primary has 0 matches", async () => {
+    const metaWithFallback: LiveVoiceSessionResponse = {
+      ...SAMPLE_SESSION_META,
+      catalog: [
+        {
+          id: "p-chicken",
+          slug: "chicken-spicy",
+          name: "สเต๊กไก่สไปซี่",
+          categoryName: "ไก่",
+          priceBaht: 79,
+          wholesalePriceBaht: 65,
+          weightGrams: 180,
+          platedImgUrl: "/images/chick.jpg",
+        },
+      ],
+      fallbackCatalog: [
+        {
+          id: "p-chicken-fallback",
+          slug: "chicken-classic",
+          name: "สเต๊กไก่คลาสสิค",
+          categoryName: "ไก่",
+          priceBaht: 65,
+          wholesalePriceBaht: 52,
+          weightGrams: 240,
+          platedImgUrl: "/images/chick2.jpg",
+        },
+        {
+          id: "p-pork-fallback",
+          slug: "pork-easy-big",
+          name: "สเต๊กอีซี หมูนุ่มBIG หมักพริกไทยดำ",
+          categoryName: "หมู",
+          priceBaht: 45,
+          wholesalePriceBaht: 36,
+          weightGrams: 150,
+          platedImgUrl: "/images/pork-big.jpg",
+        },
+      ],
+    };
+
+    const primaryRes = await executeJessyLiveToolCall({
+      call: { id: "c9", name: "search_catalog", args: { query: "สเต๊กไก่" } },
+      sessionMeta: metaWithFallback,
+      currentState: READY_ORDER_STATE,
+      onStateChange: vi.fn(),
+      onOrderCreated: vi.fn(),
+    });
+    expect(primaryRes.ok).toBe(true);
+    expect(primaryRes.usedFallback).toBe(false);
+    expect(primaryRes.totalMatches).toBe(1);
+    expect((primaryRes.matches as Array<{ productId: string }>)[0]?.productId).toBe("p-chicken");
+
+    const fallbackRes = await executeJessyLiveToolCall({
+      call: { id: "c10", name: "search_catalog", args: { query: "สเต๊กหมู" } },
+      sessionMeta: metaWithFallback,
+      currentState: READY_ORDER_STATE,
+      onStateChange: vi.fn(),
+      onOrderCreated: vi.fn(),
+    });
+    expect(fallbackRes.ok).toBe(true);
+    expect(fallbackRes.usedFallback).toBe(true);
+    expect(fallbackRes.totalMatches).toBe(1);
+    expect((fallbackRes.matches as Array<{ productId: string }>)[0]?.productId).toBe("p-pork-fallback");
+  });
+
+  it("allows update_cart_items to add a product discovered via fallbackCatalog", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ error: "skip" }), { status: 400 }))
+    );
+
+    const metaWithFallback: LiveVoiceSessionResponse = {
+      ...SAMPLE_SESSION_META,
+      catalog: [],
+      fallbackCatalog: [
+        {
+          id: "p-pork-fallback",
+          slug: "pork-easy-big",
+          name: "สเต๊กอีซี หมูนุ่มBIG หมักพริกไทยดำ",
+          categoryName: "หมู",
+          priceBaht: 45,
+          wholesalePriceBaht: 36,
+          weightGrams: 150,
+          platedImgUrl: "/images/pork-big.jpg",
+        },
+      ],
+    };
+
+    const onStateChange = vi.fn();
+    const res = await executeJessyLiveToolCall({
+      call: {
+        id: "c11",
+        name: "update_cart_items",
+        args: { itemOps: [{ action: "ADD", productId: "p-pork-fallback", quantity: 2 }] },
+      },
+      sessionMeta: metaWithFallback,
+      currentState: { ...READY_ORDER_STATE, items: [] },
+      onStateChange,
+      onOrderCreated: vi.fn(),
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.items).toEqual([
+      {
+        productId: "p-pork-fallback",
+        name: "สเต๊กอีซี หมูนุ่มBIG หมักพริกไทยดำ",
+        quantity: 2,
+      },
+    ]);
+    expect(onStateChange).toHaveBeenCalledTimes(1);
+  });
 });

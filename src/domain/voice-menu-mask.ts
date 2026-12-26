@@ -152,3 +152,38 @@ export function applyVoiceMaskToCatalog(
     })
     .map((entry) => entry.item);
 }
+
+export interface ScopedVoiceCatalog {
+  primaryCatalog: LiveCatalogItem[];
+  fallbackCatalog: LiveCatalogItem[];
+}
+
+export function splitVoiceCatalogByScope(
+  catalog: LiveCatalogItem[],
+  masks: Map<string, VoiceMaskOverlay>,
+  options?: Pick<ApplyVoiceMaskOptions, "activePromotions">
+): ScopedVoiceCatalog {
+  const primaryCatalog = applyVoiceMaskToCatalog(catalog, masks, {
+    activePromotions: options?.activePromotions,
+    onlyPromotionOrMasked: true,
+  });
+  const primaryIds = new Set(primaryCatalog.map((item) => item.id));
+  const allVisible = applyVoiceMaskToCatalog(catalog, masks, {
+    activePromotions: options?.activePromotions,
+    onlyPromotionOrMasked: false,
+  });
+  const fallbackCatalog = allVisible.filter((item) => !primaryIds.has(item.id));
+  return { primaryCatalog, fallbackCatalog };
+}
+
+export function getAllVoiceOrderableCatalog(
+  meta: { catalog: LiveCatalogItem[]; fallbackCatalog?: LiveCatalogItem[] } | null | undefined
+): LiveCatalogItem[] {
+  if (!meta) return [];
+  if (!meta.fallbackCatalog?.length) return meta.catalog;
+  const seen = new Set(meta.catalog.map((item) => item.id));
+  return [
+    ...meta.catalog,
+    ...meta.fallbackCatalog.filter((item) => !seen.has(item.id)),
+  ];
+}

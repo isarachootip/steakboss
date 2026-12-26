@@ -9,6 +9,7 @@ import {
 } from "@/domain/jessy-live-recovery";
 import { clearLiveVoiceSnapshot } from "@/domain/jessy-live-snapshot";
 import { appendTranscriptChunk, type LiveTranscriptItem } from "@/domain/jessy-live-transcript";
+import { getAllVoiceOrderableCatalog } from "@/domain/voice-menu-mask";
 import { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
 import { fetchLiveVoiceSessionMeta } from "./jessy-live-connector";
 import {
@@ -81,7 +82,7 @@ export async function startOrResumeJessyLiveCall(params: StartJessyLiveCallParam
     const resumeContext = shouldResume
       ? buildLiveResumeContext(
           deps.orderStateRef.current,
-          deps.sessionMetaRef.current?.catalog ?? [],
+          getAllVoiceOrderableCatalog(deps.sessionMetaRef.current),
           deps.transcriptRef.current
         )
       : undefined;
@@ -125,7 +126,7 @@ export async function startOrResumeJessyLiveCall(params: StartJessyLiveCallParam
       ? {
           initialUserPrompt: buildLiveOrderResumePrompt(
             deps.orderStateRef.current,
-            meta.catalog,
+            getAllVoiceOrderableCatalog(meta),
             deps.transcriptRef.current,
             initialClean
           ),

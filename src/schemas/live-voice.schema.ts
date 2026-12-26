@@ -107,6 +107,7 @@ export const liveVoiceSessionResponseSchema = z.object({
   upcShipBaht: z.number(),
   freeShipThreshold: z.number(),
   catalog: z.array(liveCatalogItemSchema),
+  fallbackCatalog: z.array(liveCatalogItemSchema).optional(),
   activePromotions: z.array(livePromotionSummarySchema).optional(),
   kmEntries: z.array(liveVoiceKmItemSchema).optional(),
   systemInstruction: z.string().min(1),

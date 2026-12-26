@@ -7,6 +7,7 @@ import {
   isVoiceCallConversing,
   mapVoiceItemsToCartInputs,
 } from "@/domain/assistant-widget-policy";
+import { getAllVoiceOrderableCatalog } from "@/domain/voice-menu-mask";
 import { useCart } from "@/components/store/CartProvider";
 import { useVoiceAssistant } from "@/components/voice/VoiceAssistantProvider";
 import { VoiceMicOrb } from "@/components/voice/VoiceMicOrb";
@@ -58,10 +59,12 @@ export function AssistantVoiceTab({
   const showFallbackBanner =
     isLineIab || Boolean(voice.error && /Permission|ไมโครโฟน|NotAllowed/i.test(voice.error));
 
+  const orderableCatalog = getAllVoiceOrderableCatalog(voice.sessionMeta);
+
   function handleTransferToMainCart() {
     const mapped = mapVoiceItemsToCartInputs(
       voice.orderState.items,
-      voice.sessionMeta?.catalog ?? []
+      orderableCatalog
     );
     for (const entry of mapped) {
       addItem(entry.input, entry.quantity);
@@ -73,7 +76,7 @@ export function AssistantVoiceTab({
       <AssistantVoiceCartBar
         orderState={voice.orderState}
         quote={voice.quote}
-        catalog={voice.sessionMeta?.catalog ?? []}
+        catalog={orderableCatalog}
         savedAddress={voice.sessionMeta?.savedAddress ?? null}
         createdOrder={voice.createdOrder}
         orderProgress={voice.orderProgress}

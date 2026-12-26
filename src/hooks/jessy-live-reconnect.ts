@@ -2,6 +2,7 @@ import {
   buildLiveOrderResumePrompt,
   buildLiveResumeContext,
 } from "@/domain/jessy-live-recovery";
+import { getAllVoiceOrderableCatalog } from "@/domain/voice-menu-mask";
 import type { LivePcmAudioController } from "@/lib/audio/pcm-audio-io";
 import type { LiveVoiceSessionResponse } from "@/schemas/live-voice.schema";
 import { fetchLiveVoiceSessionMeta } from "./jessy-live-connector";
@@ -25,7 +26,7 @@ export async function reconnectManagedJessyLiveSocket(params: {
   const { deps, silent, useResumptionHandle, openSocket, failSession } = params;
   const resumeContext = buildLiveResumeContext(
     deps.orderStateRef.current,
-    deps.sessionMetaRef.current?.catalog ?? [],
+    getAllVoiceOrderableCatalog(deps.sessionMetaRef.current),
     deps.transcriptRef.current
   );
 
@@ -51,7 +52,7 @@ export async function reconnectManagedJessyLiveSocket(params: {
         : {
             initialUserPrompt: buildLiveOrderResumePrompt(
               deps.orderStateRef.current,
-              freshMeta.catalog,
+              getAllVoiceOrderableCatalog(freshMeta),
               deps.transcriptRef.current
             ),
             isRecovery: true,

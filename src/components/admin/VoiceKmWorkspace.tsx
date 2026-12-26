@@ -32,10 +32,11 @@ export function VoiceKmWorkspace({
           Voice Menu Mask &amp; Voice KM (น้อง Jessy)
         </h1>
         <p className="text-sm text-sb-mute mt-1">
-          Voicebot (น้อง Jessy) อ่านเมนูจาก{" "}
+          Voicebot (น้อง Jessy) ใช้{" "}
           <strong className="text-sb-ink">โปรโมชันที่กำลังใช้งาน ({activePromotionsCount} แคมเปญ)</strong>{" "}
-          และ <strong className="text-sb-ink">สินค้าที่บันทึก Voice Menu Mask / KM</strong> เท่านั้น
-          โดยไม่กระทบราคาหรือสต็อกสินค้าจริง
+          และ <strong className="text-sb-ink">สินค้าที่บันทึก Voice Menu Mask / KM</strong> เป็นเมนูแนะนำหลัก
+          และค้นหาเสริม (Search Fallback) จากสินค้าที่เปิดขายจริงได้เมื่อลูกค้าถามหาเมนูอื่น
+          (ยกเว้นรายการที่กดซ่อนไว้ โดยไม่กระทบราคาหรือสต็อกสินค้าจริง)
         </p>
       </div>
 
