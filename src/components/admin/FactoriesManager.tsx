@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Factory, Plus, UserPlus } from "lucide-react";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 
 interface FactoryRow {
   id: string;
@@ -114,7 +115,16 @@ export function FactoriesManager() {
         </select>
         <input required placeholder="ชื่อพนักงานโรงงาน" value={staffName} onChange={(e) => setStaffName(e.target.value)} className="sb-input text-sm" />
         <input required type="email" placeholder="อีเมลเข้าสู่ระบบ" value={staffEmail} onChange={(e) => setStaffEmail(e.target.value)} className="sb-input text-sm" />
-        <input required type="password" placeholder="รหัสผ่าน (6+ ตัว)" value={staffPassword} onChange={(e) => setStaffPassword(e.target.value)} className="sb-input text-sm" />
+        <PasswordInput
+          required
+          minLength={6}
+          autoComplete="new-password"
+          placeholder="รหัสผ่าน (6+ ตัว)"
+          value={staffPassword}
+          onChange={(e) => setStaffPassword(e.target.value)}
+          wrapperClassName="w-full"
+          className="text-sm"
+        />
         <button type="submit" className="sb-btn-dark text-xs"><UserPlus className="w-4 h-4" /> สร้างบัญชี Factory</button>
       </form>
 
