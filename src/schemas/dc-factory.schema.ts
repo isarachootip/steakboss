@@ -63,6 +63,19 @@ export const createFactoryStaffSchema = z.object({
   password: z.string().min(6, "รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร").max(100),
 });
 
+export const updateFactoryStaffSchema = z.object({
+  name: z.string().trim().min(2, "กรุณาระบุชื่อผู้ใช้งานโรงงาน").max(100).optional(),
+  phone: z.string().trim().max(20).optional().or(z.literal("")),
+  isActive: z.boolean().optional(),
+  password: z
+    .string()
+    .min(6, "รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร")
+    .max(100)
+    .optional()
+    .or(z.literal(""))
+    .transform((v) => (v ? v : undefined)),
+});
+
 export const factoryUpdatePoSchema = z.object({
   factoryStatus: z.enum(FACTORY_PO_STATUSES).optional(),
   factoryPromisedDate: z.string().datetime().optional().nullable(),
@@ -86,4 +99,5 @@ export type AdjustDcStockInput = z.infer<typeof adjustDcStockSchema>;
 export type CreateFactoryInput = z.infer<typeof createFactorySchema>;
 export type UpdateFactoryInput = z.infer<typeof updateFactorySchema>;
 export type CreateFactoryStaffInput = z.infer<typeof createFactoryStaffSchema>;
+export type UpdateFactoryStaffInput = z.infer<typeof updateFactoryStaffSchema>;
 export type FactoryUpdatePoInput = z.infer<typeof factoryUpdatePoSchema>;

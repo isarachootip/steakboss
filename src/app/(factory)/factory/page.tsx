@@ -13,13 +13,14 @@ export default async function FactoryPortalPage() {
     where: { id: session.userId },
     select: {
       role: true,
+      isActive: true,
       name: true,
       factory: { select: { id: true, name: true } },
     },
   });
 
-  if (!user || user.role !== "FACTORY" || !user.factory) {
-    redirect("/admin");
+  if (!user || !user.isActive || user.role !== "FACTORY" || !user.factory) {
+    redirect("/admin-login");
   }
 
   return (

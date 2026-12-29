@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Truck } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useCart } from "./CartProvider";
 import { fetchActiveCatalogMap } from "@/lib/cart-sync";
+import { getRoleDisplayLabel, resolvePostLoginRedirect } from "@/domain/user-roles";
+import { CustomerAuthCard } from "./CustomerAuthCard";
 import { CustomerProfileCard, type AccountUser } from "./CustomerProfileCard";
 import { AccountOrderCard, type AccountOrderRow } from "./AccountOrderCard";
 import { CUSTOMER_CANCEL_REASONS, CancelOrderModal } from "./CancelOrderModal";
@@ -12,6 +14,7 @@ import { CUSTOMER_CANCEL_REASONS, CancelOrderModal } from "./CancelOrderModal";
 export function CustomerAccountView() {
   const [user, setUser] = useState<AccountUser | null>(null);
   const [lineLoginEnabled, setLineLoginEnabled] = useState(true);
+  const [nextPath, setNextPath] = useState<string | null>(null);
   const [orders, setOrders] = useState<AccountOrderRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
@@ -38,12 +41,13 @@ export function CustomerAccountView() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const err = params.get("lineError");
+    setNextPath(params.get("next"));
     if (err === "not_configured") {
       setLineError("ระบบยังไม่ได้ตั้งค่า LINE_LOGIN_CHANNEL_ID และ LINE_LOGIN_CHANNEL_SECRET ในเซิร์ฟเวอร์");
     } else if (err) {
       setLineError("ไม่สามารถเข้าสู่ระบบด้วย LINE ได้ กรุณาลองใหม่อีกครั้ง");
     }
-    loadAccount();
+    void loadAccount();
   }, []);
 
   async function handleLogout() {
@@ -109,48 +113,34 @@ export function CustomerAccountView() {
 
   if (!user) {
     return (
-      <div className="sb-panel max-w-md mx-auto space-y-5 text-center">
-        <div className="space-y-2">
-          <h1 className="font-display font-extrabold text-2xl">เข้าสู่ระบบลูกค้า SteakBoss</h1>
-          <p className="text-sm text-sb-mute">
-            เข้าสู่ระบบด้วย LINE เพื่อบันทึกที่อยู่จัดส่ง ดูประวัติคำสั่งซื้อ ติดตามพัสดุได้ทันที และรับแจ้งเตือนสถานะรถเย็นทาง LINE
-          </p>
-        </div>
-
-        {lineError && (
-          <p className="text-xs text-sb-orange bg-red-950/40 border border-sb-orange/40 rounded-xl p-3">
-            {lineError}
-          </p>
-        )}
-
-        <a
-          href="/api/auth/line?next=/account"
-          className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#06C755] hover:bg-[#05b34c] text-white font-display font-bold py-3.5 px-6 text-sm transition"
-        >
-          เข้าสู่ระบบด้วย LINE
-        </a>
-
-        {!lineLoginEnabled && (
-          <p className="text-[11px] text-sb-mute">
-            (สำหรับผู้ดูแลร้าน: เพิ่ม LINE_LOGIN_CHANNEL_ID และ LINE_LOGIN_CHANNEL_SECRET ใน Coolify เพื่อเปิดใช้งานปุ่ม LINE Login)
-          </p>
-        )}
-
-        <div className="pt-3 border-t border-sb-line space-y-2 text-xs text-sb-mute">
-          <p>สั่งซื้อแบบไม่ได้ล็อกอิน? สามารถเช็กสถานะด้วยเลขคำสั่งซื้อและเบอร์โทร 4 ตัวท้ายได้</p>
-          <Link href="/track" className="sb-btn-dark inline-flex items-center gap-1.5 text-xs">
-            <Truck className="w-3.5 h-3.5" /> ติดตามพัสดุ (Guest)
-          </Link>
-        </div>
-      </div>
+      <CustomerAuthCard
+        lineLoginEnabled={lineLoginEnabled}
+        lineError={lineError}
+        nextPath={nextPath}
+        onAuthenticated={loadAccount}
+      />
     );
   }
+
+  const portalHref = resolvePostLoginRedirect(user.role);
+  const hasDedicatedPortal = portalHref !== "/account";
 
   return (
     <div className="space-y-6">
       {notice && (
         <div className="rounded-xl bg-emerald-950/50 border border-emerald-700/50 px-4 py-2.5 text-sm text-emerald-200">
           {notice}
+        </div>
+      )}
+
+      {hasDedicatedPortal && (
+        <div className="rounded-xl bg-sb-panel2 border border-sb-pink/40 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span>
+            บัญชีของคุณมีสิทธิ์ <strong>{getRoleDisplayLabel(user.role)}</strong>
+          </span>
+          <Link href={portalHref} className="sb-btn min-h-[36px] px-4 text-xs">
+            เข้าสู่หน้าพอร์ทัล {portalHref} <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
       )}
 

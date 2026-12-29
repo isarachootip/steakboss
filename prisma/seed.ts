@@ -11,6 +11,7 @@ import {
 } from "./seed-catalog";
 import { planWholeBahtRetailPriceUpdates } from "../src/domain/price-sheet-sync";
 import { backfillDcAndFactory } from "../scripts/backfill-dc-factory";
+import { seedRoleUseCaseAccounts } from "./seed-demo-users";
 
 const prisma = new PrismaClient();
 
@@ -430,6 +431,10 @@ async function main() {
   }
 
   const backfill = await backfillDcAndFactory(prisma);
+  await seedRoleUseCaseAccounts(prisma, {
+    defaultDcId: backfill.defaultDcId,
+    defaultFactoryId: backfill.defaultFactoryId,
+  });
   console.log(
     `Seed completed: ${SEED_PRODUCTS.length} products across ${SEED_CATEGORIES.length} categories. Default DC=${backfill.defaultDcId}, Factory=${backfill.defaultFactoryId}.`
   );

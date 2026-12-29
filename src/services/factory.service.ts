@@ -6,6 +6,7 @@ import type {
   CreateFactoryInput,
   CreateFactoryStaffInput,
   UpdateFactoryInput,
+  UpdateFactoryStaffInput,
 } from "@/schemas/dc-factory.schema";
 
 export async function listFactories(client: PrismaClient = db) {
@@ -98,6 +99,45 @@ export async function createFactoryStaffAccount(
       isActive: true,
       passwordHash: hashPassword(input.password),
     },
-    select: { id: true, name: true, email: true, phone: true, role: true, factoryId: true },
+    select: { id: true, name: true, email: true, phone: true, role: true, factoryId: true, isActive: true },
+  });
+}
+
+export async function updateFactoryStaffAccount(
+  staffId: string,
+  input: UpdateFactoryStaffInput,
+  client: PrismaClient = db
+) {
+  const existing = await client.user.findUnique({
+    where: { id: staffId },
+    select: { id: true, role: true, phone: true },
+  });
+  if (!existing || existing.role !== "FACTORY") {
+    throw new Error("ไม่พบบัญชีพนักงานโรงงานนี้");
+  }
+
+  let normalizedPhone: string | null | undefined;
+  if (input.phone !== undefined) {
+    normalizedPhone = input.phone.trim() ? normalizePhone(input.phone) : null;
+    if (normalizedPhone && normalizedPhone !== existing.phone) {
+      const dupPhone = await client.user.findUnique({
+        where: { phone: normalizedPhone },
+        select: { id: true },
+      });
+      if (dupPhone && dupPhone.id !== staffId) {
+        throw new Error("เบอร์โทรศัพท์นี้ถูกใช้งานโดยบัญชีอื่นแล้ว");
+      }
+    }
+  }
+
+  return client.user.update({
+    where: { id: staffId },
+    data: {
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(normalizedPhone !== undefined ? { phone: normalizedPhone } : {}),
+      ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+      ...(input.password ? { passwordHash: hashPassword(input.password) } : {}),
+    },
+    select: { id: true, name: true, email: true, phone: true, role: true, factoryId: true, isActive: true },
   });
 }

@@ -1,8 +1,8 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { db } from "@/lib/db";
+import { hashPassword } from "@/lib/auth/password";
 import { normalizePhone } from "@/domain/order";
 import {
-  canBindCustomerToAgent,
   computeNextCycleWindow,
   DEFAULT_SA_ANNUAL_QUOTA_BAHT,
   generateAgentCode,
@@ -18,6 +18,7 @@ export {
   computeAgentDeliveredCycleVolume,
   listSalesAgentsForAdmin,
 } from "./sales-agent-query.service";
+export { bindCustomerToAgentByCode } from "./sales-agent-referral.service";
 
 type DbOrTx = PrismaClient | Prisma.TransactionClient;
 
@@ -49,26 +50,32 @@ export async function createOrEnrollSalesAgent(
   const now = new Date();
   const { cycleStartsAt, cycleEndsAt } = computeNextCycleWindow(now);
   const targetStatus = input.status ?? "ACTIVE";
+  const cleanEmail = input.email?.trim().toLowerCase() || undefined;
+  const hashedPassword = input.password ? hashPassword(input.password) : undefined;
 
   return client.$transaction(async (tx) => {
     let userId = input.userId;
     if (!userId) {
       const phone = input.phone ? normalizePhone(input.phone) : undefined;
-      const email = input.email?.trim().toLowerCase() || undefined;
       const existing = phone
         ? await tx.user.findUnique({ where: { phone } })
-        : email
-          ? await tx.user.findUnique({ where: { email } })
+        : cleanEmail
+          ? await tx.user.findUnique({ where: { email: cleanEmail } })
           : null;
       if (existing) {
         userId = existing.id;
       } else {
         if (!input.name) throw new Error("กรุณาระบุชื่อตัวแทนขาย");
+        if (cleanEmail) {
+          const dupEmail = await tx.user.findUnique({ where: { email: cleanEmail }, select: { id: true } });
+          if (dupEmail) throw new Error(`อีเมล ${cleanEmail} ถูกใช้งานแล้ว`);
+        }
         const created = await tx.user.create({
           data: {
             name: input.name,
             phone: phone || null,
-            email: email || null,
+            email: cleanEmail || null,
+            passwordHash: hashedPassword ?? null,
             role: "SALES_AGENT",
             dcId,
             canBuyWholesale: Boolean(input.canBuyWholesale),
@@ -87,6 +94,8 @@ export async function createOrEnrollSalesAgent(
       data: {
         role: "SALES_AGENT",
         dcId,
+        ...(cleanEmail ? { email: cleanEmail } : {}),
+        ...(hashedPassword ? { passwordHash: hashedPassword } : {}),
         ...(input.canBuyWholesale !== undefined ? { canBuyWholesale: input.canBuyWholesale } : {}),
       },
     });
@@ -127,14 +136,25 @@ export async function updateSalesAgentByAdmin(
   const now = new Date();
   const nextCycle = input.renewCycle ? computeNextCycleWindow(now) : null;
   const approvingNow = input.status === "ACTIVE" && existing.status !== "ACTIVE";
+  const cleanEmail = input.email?.trim().toLowerCase() || undefined;
+  const hashedPassword = input.password ? hashPassword(input.password) : undefined;
 
   return client.$transaction(async (tx) => {
-    if (input.dcId || input.canBuyWholesale !== undefined) {
+    if (cleanEmail) {
+      const dupEmail = await tx.user.findUnique({ where: { email: cleanEmail }, select: { id: true } });
+      if (dupEmail && dupEmail.id !== existing.userId) {
+        throw new Error(`อีเมล ${cleanEmail} ถูกใช้งานโดยบัญชีอื่นแล้ว`);
+      }
+    }
+
+    if (input.dcId || input.canBuyWholesale !== undefined || cleanEmail || hashedPassword) {
       await tx.user.update({
         where: { id: existing.userId },
         data: {
           ...(input.dcId ? { dcId: input.dcId } : {}),
           ...(input.canBuyWholesale !== undefined ? { canBuyWholesale: input.canBuyWholesale } : {}),
+          ...(cleanEmail ? { email: cleanEmail } : {}),
+          ...(hashedPassword ? { passwordHash: hashedPassword } : {}),
         },
       });
     }
@@ -157,35 +177,4 @@ export async function updateSalesAgentByAdmin(
       },
     });
   });
-}
-
-export async function bindCustomerToAgentByCode(
-  customerUserId: string,
-  rawAgentCode: string,
-  client: PrismaClient = db
-) {
-  const code = normalizeAgentCode(rawAgentCode);
-  const [customer, agent] = await Promise.all([
-    client.user.findUnique({ where: { id: customerUserId }, select: { id: true, referredByAgentId: true } }),
-    client.salesAgent.findUnique({ where: { agentCode: code }, select: { id: true, userId: true, agentCode: true, status: true, dcId: true } }),
-  ]);
-  if (!customer) throw new Error("ไม่พบบัญชีลูกค้า");
-  if (!agent) throw new Error("ไม่พบรหัสตัวแทนขายนี้ในระบบ");
-
-  const check = canBindCustomerToAgent({
-    existingAgentId: customer.referredByAgentId,
-    candidateAgentId: agent.id,
-    candidateAgentStatus: agent.status,
-    customerUserId: customer.id,
-    agentUserId: agent.userId,
-  });
-  if (!check.allowed) {
-    return { bound: false, alreadyBound: Boolean(customer.referredByAgentId), reason: check.reason, agentCode: agent.agentCode };
-  }
-
-  await client.user.update({
-    where: { id: customer.id },
-    data: { referredByAgentId: agent.id, referredAt: new Date() },
-  });
-  return { bound: true, alreadyBound: false, agentId: agent.id, agentCode: agent.agentCode };
 }

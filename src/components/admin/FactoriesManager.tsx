@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Factory, Plus, UserPlus } from "lucide-react";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { FactoryStaffRow, type FactoryStaffItem } from "./FactoryStaffRow";
 
 interface FactoryRow {
   id: string;
@@ -13,7 +14,7 @@ interface FactoryRow {
   address: string;
   isActive: boolean;
   isDefault: boolean;
-  staff: Array<{ id: string; name: string; email: string | null; phone: string | null; isActive: boolean }>;
+  staff: FactoryStaffItem[];
   _count: { purchaseOrders: number };
 }
 
@@ -141,13 +142,21 @@ export function FactoriesManager() {
               </div>
               {f.isDefault && <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sb-pink/20 text-sb-pink2">โรงงานหลัก</span>}
             </div>
-            <div className="border-t border-sb-line pt-2 space-y-1 text-xs">
+            <div className="border-t border-sb-line pt-2 space-y-2 text-xs">
               <p className="text-sb-mute font-semibold">บัญชีเข้าใช้ Factory Portal ({f.staff.length}):</p>
               {f.staff.length === 0 ? (
                 <p className="text-sb-mute">ยังไม่มีบัญชี Login</p>
               ) : (
                 f.staff.map((s) => (
-                  <p key={s.id} className="text-sb-ink">{s.name} · {s.email}</p>
+                  <FactoryStaffRow
+                    key={s.id}
+                    staff={s}
+                    onUpdated={async (okMsg) => {
+                      setError("");
+                      setMsg(okMsg);
+                      await load();
+                    }}
+                  />
                 ))
               )}
             </div>

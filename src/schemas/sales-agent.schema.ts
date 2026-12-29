@@ -6,6 +6,13 @@ export const createSalesAgentSchema = z.object({
   name: z.string().trim().min(2, "กรุณาระบุชื่อตัวแทนขาย").max(100).optional(),
   phone: z.string().trim().min(9, "กรุณาระบุเบอร์โทรศัพท์ให้ถูกต้อง").max(20).optional(),
   email: z.string().trim().email("อีเมลไม่ถูกต้อง").optional().or(z.literal("")),
+  password: z
+    .string()
+    .min(6, "รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร")
+    .max(100)
+    .optional()
+    .or(z.literal(""))
+    .transform((v) => (v ? v : undefined)),
   dcId: z.string().min(1, "กรุณาเลือกศูนย์กระจายสินค้า (DC)").optional(),
   agentCode: z.string().trim().max(30).optional(),
   bankName: z.string().trim().max(80).default(""),
@@ -19,6 +26,14 @@ export const createSalesAgentSchema = z.object({
 
 export const updateSalesAgentSchema = z.object({
   dcId: z.string().min(1).optional(),
+  email: z.string().trim().email("อีเมลไม่ถูกต้อง").optional().or(z.literal("")),
+  password: z
+    .string()
+    .min(6, "รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร")
+    .max(100)
+    .optional()
+    .or(z.literal(""))
+    .transform((v) => (v ? v : undefined)),
   status: z.enum(SALES_AGENT_STATUSES).optional(),
   bankName: z.string().trim().max(80).optional(),
   bankAccountNo: z.string().trim().max(40).optional(),

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { getRoleDisplayLabel } from "@/domain/user-roles";
 import {
   LayoutDashboard,
   Package,
@@ -113,7 +114,7 @@ export function AdminSidebar({
         <Link href="/admin" className="font-display font-extrabold text-2xl">
           STEAK<span className="text-sb-pink">BOSS</span> DC
           <span className="block text-[11px] font-normal text-sb-mute">
-            Back-Office · {userRole}
+            Back-Office · {getRoleDisplayLabel(userRole)}
           </span>
         </Link>
         <Link

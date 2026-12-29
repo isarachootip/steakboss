@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import { db } from "@/lib/db";
 import { verifyPassword } from "@/lib/auth/password";
 import { setSessionCookie, type UserRole } from "@/lib/auth/session";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { resolvePostLoginRedirect } from "@/domain/user-roles";
 import { loginRequestSchema } from "@/schemas/auth.schema";
+import { findUserByLoginIdentifier } from "@/services/auth-customer.service";
 
 export async function POST(req: Request) {
   const ip = getClientIp(req);
@@ -21,22 +22,21 @@ export async function POST(req: Request) {
   try {
     const body: unknown = await req.json();
     const parsed = loginRequestSchema.safeParse(body);
-    if (!parsed.success) {
+    if (!parsed.success || !parsed.data.normalized) {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message ?? "ข้อมูลเข้าสู่ระบบไม่ถูกต้อง" },
+        { error: parsed.success ? "ข้อมูลเข้าสู่ระบบไม่ถูกต้อง" : (parsed.error.issues[0]?.message ?? "ข้อมูลเข้าสู่ระบบไม่ถูกต้อง") },
         { status: 400 }
       );
     }
 
-    const email = parsed.data.email.toLowerCase().trim();
-    const user = await db.user.findUnique({ where: { email } });
+    const user = await findUserByLoginIdentifier(parsed.data.normalized);
     if (
       !user ||
       !user.passwordHash ||
       !verifyPassword(parsed.data.password, user.passwordHash)
     ) {
       return NextResponse.json(
-        { error: "อีเมลหรือรหัสผ่านไม่ถูกต้อง" },
+        { error: "อีเมล/เบอร์โทร หรือรหัสผ่านไม่ถูกต้อง" },
         { status: 401 }
       );
     }
@@ -54,15 +54,18 @@ export async function POST(req: Request) {
       dcId: user.dcId,
       factoryId: user.factoryId,
     });
+
     return NextResponse.json({
       user: {
         id: user.id,
         name: user.name,
         role: user.role,
         email: user.email,
+        phone: user.phone,
         dcId: user.dcId,
         factoryId: user.factoryId,
       },
+      redirectTo: resolvePostLoginRedirect(user.role),
     });
   } catch (err) {
     console.error("POST /api/auth/login error", err);

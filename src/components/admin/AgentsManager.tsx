@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Plus, RefreshCw, ShieldCheck, Ban } from "lucide-react";
+import { RefreshCw, ShieldCheck, Ban, KeyRound } from "lucide-react";
 import { formatBaht } from "@/lib/format";
 import { SALES_AGENT_STATUS_LABELS, type SalesAgentStatus } from "@/domain/sales-agent";
+import { PasswordInput } from "@/components/ui/PasswordInput";
+import { AgentEnrollForm } from "./AgentEnrollForm";
 
 interface DcOption {
   id: string;
@@ -29,12 +31,9 @@ export function AgentsManager({ dcs, isOwner }: { dcs: DcOption[]; isOwner: bool
   const [agents, setAgents] = useState<AdminAgentRow[]>([]);
   const [dcFilter, setDcFilter] = useState("");
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [dcId, setDcId] = useState(dcs[0]?.id ?? "");
-  const [promptpayId, setPromptpayId] = useState("");
-  const [canBuyWholesale, setCanBuyWholesale] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [passTargetId, setPassTargetId] = useState<string | null>(null);
+  const [newPassword, setNewPassword] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -48,36 +47,21 @@ export function AgentsManager({ dcs, isOwner }: { dcs: DcOption[]; isOwner: bool
   }, [dcFilter]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
-  async function enrollAgent(e: React.FormEvent) {
-    e.preventDefault();
-    setError("");
-    const res = await fetch("/api/admin/agents", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, phone, dcId: dcId || undefined, promptpayId, canBuyWholesale }),
-    });
-    const json = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      setError(json.error || "เพิ่มตัวแทนไม่สำเร็จ");
-      return;
-    }
-    setName("");
-    setPhone("");
-    setPromptpayId("");
-    setCanBuyWholesale(false);
-    await load();
-  }
-
-  async function patchAgent(id: string, body: Record<string, unknown>) {
+  async function patchAgent(id: string, body: Record<string, unknown>, okMsg?: string) {
     const res = await fetch(`/api/admin/agents/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (res.ok) await load();
+    if (res.ok) {
+      if (okMsg) setNotice(okMsg);
+      setPassTargetId(null);
+      setNewPassword("");
+      await load();
+    }
   }
 
   return (
@@ -85,7 +69,7 @@ export function AgentsManager({ dcs, isOwner }: { dcs: DcOption[]; isOwner: bool
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display font-extrabold text-2xl">ตัวแทนขาย (Sales Agent - SA)</h1>
-          <p className="text-xs text-sb-mute">จัดการรหัส SA, สิทธิ์ราคาส่ง (-20%), สังกัด DC และติดตามยอดรักษายอด 2,000 บาท/ปี</p>
+          <p className="text-xs text-sb-mute">จัดการรหัส SA, สิทธิ์ราคาส่ง (-20%), รหัสผ่านล็อกอินเว็บ, สังกัด DC และยอดรักษายอด 2,000 บาท/ปี</p>
         </div>
         {isOwner && dcs.length > 0 && (
           <select value={dcFilter} onChange={(e) => setDcFilter(e.target.value)} className="sb-input text-xs w-56">
@@ -97,24 +81,13 @@ export function AgentsManager({ dcs, isOwner }: { dcs: DcOption[]; isOwner: bool
         )}
       </div>
 
-      <form onSubmit={enrollAgent} className="sb-panel grid gap-3 sm:grid-cols-2 lg:grid-cols-6 items-end">
-        <input required placeholder="ชื่อตัวแทน SA" value={name} onChange={(e) => setName(e.target.value)} className="sb-input text-sm" />
-        <input required placeholder="เบอร์โทรศัพท์" value={phone} onChange={(e) => setPhone(e.target.value)} className="sb-input text-sm" />
-        <input placeholder="พร้อมเพย์รับค่าคอมฯ" value={promptpayId} onChange={(e) => setPromptpayId(e.target.value)} className="sb-input text-sm" />
-        <select value={dcId} onChange={(e) => setDcId(e.target.value)} className="sb-input text-sm">
-          {dcs.map((d) => (
-            <option key={d.id} value={d.id}>{d.name}</option>
-          ))}
-        </select>
-        <label className="flex items-center gap-2 text-xs text-sb-ink px-2 py-2">
-          <input type="checkbox" checked={canBuyWholesale} onChange={(e) => setCanBuyWholesale(e.target.checked)} />
-          สิทธิ์ราคาส่ง (-20%)
-        </label>
-        <button type="submit" className="sb-btn-pink text-xs">
-          <Plus className="w-4 h-4" /> เพิ่มตัวแทน SA
-        </button>
-        {error && <p className="sm:col-span-2 lg:col-span-6 text-xs text-red-400">{error}</p>}
-      </form>
+      {notice && (
+        <div className="rounded-xl border border-sb-ok/40 bg-sb-ok/10 px-4 py-2 text-xs text-sb-ok">
+          {notice}
+        </div>
+      )}
+
+      <AgentEnrollForm dcs={dcs} onEnrolled={load} />
 
       <div className="sb-panel overflow-x-auto">
         {loading ? (
@@ -138,6 +111,7 @@ export function AgentsManager({ dcs, isOwner }: { dcs: DcOption[]; isOwner: bool
                   <td className="py-3 pr-3">
                     <p className="font-bold text-sb-pink2">{a.agentCode}</p>
                     <p className="text-sb-ink">{a.user.name} ({a.user.phone || "-"})</p>
+                    {a.user.email && <p className="text-[11px] text-sb-mute">{a.user.email}</p>}
                   </td>
                   <td className="py-3 pr-3">{a.dc.name}</td>
                   <td className="py-3 pr-3">{a._count.referredCustomers} คน</td>
@@ -149,22 +123,62 @@ export function AgentsManager({ dcs, isOwner }: { dcs: DcOption[]; isOwner: bool
                   </td>
                   <td className="py-3 pr-3 font-bold text-sb-ok">{formatBaht(a.commissionSummary.eligibleBaht)}</td>
                   <td className="py-3 pr-3">{SALES_AGENT_STATUS_LABELS[a.status] ?? a.status}</td>
-                  <td className="py-3 text-right space-x-1.5 whitespace-nowrap">
-                    <button type="button" onClick={() => patchAgent(a.id, { canBuyWholesale: !a.user.canBuyWholesale })} className="sb-btn-dark text-[11px] px-2 py-1">
-                      {a.user.canBuyWholesale ? "ส่ง -20%: เปิด" : "ส่ง -20%: ปิด"}
-                    </button>
-                    {a.status !== "ACTIVE" ? (
-                      <button type="button" onClick={() => patchAgent(a.id, { status: "ACTIVE", renewCycle: true })} className="sb-btn-pink text-[11px] px-2 py-1">
-                        <ShieldCheck className="w-3.5 h-3.5" /> อนุมัติ/ต่ออายุ
+                  <td className="py-3 text-right space-y-1.5">
+                    <div className="space-x-1.5 whitespace-nowrap">
+                      <button type="button" onClick={() => void patchAgent(a.id, { canBuyWholesale: !a.user.canBuyWholesale })} className="sb-btn-dark text-[11px] px-2 py-1">
+                        {a.user.canBuyWholesale ? "ส่ง -20%: เปิด" : "ส่ง -20%: ปิด"}
                       </button>
-                    ) : (
-                      <button type="button" onClick={() => patchAgent(a.id, { status: "SUSPENDED" })} className="sb-btn-dark text-[11px] px-2 py-1 text-red-300">
-                        <Ban className="w-3.5 h-3.5" /> ระงับ
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPassTargetId(passTargetId === a.id ? null : a.id);
+                          setNewPassword("");
+                        }}
+                        className="sb-btn-dark text-[11px] px-2 py-1"
+                        title="ตั้งรหัสผ่านล็อกอินเว็บ"
+                      >
+                        <KeyRound className="w-3.5 h-3.5" /> รหัสผ่าน
                       </button>
+                      {a.status !== "ACTIVE" ? (
+                        <button type="button" onClick={() => void patchAgent(a.id, { status: "ACTIVE", renewCycle: true })} className="sb-btn-pink text-[11px] px-2 py-1">
+                          <ShieldCheck className="w-3.5 h-3.5" /> อนุมัติ/ต่ออายุ
+                        </button>
+                      ) : (
+                        <button type="button" onClick={() => void patchAgent(a.id, { status: "SUSPENDED" })} className="sb-btn-dark text-[11px] px-2 py-1 text-red-300">
+                          <Ban className="w-3.5 h-3.5" /> ระงับ
+                        </button>
+                      )}
+                      <button type="button" onClick={() => void patchAgent(a.id, { renewCycle: true })} className="sb-btn-dark text-[11px] px-2 py-1" title="รีเซ็ตรอบปีใหม่">
+                        <RefreshCw className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    {passTargetId === a.id && (
+                      <div className="flex items-center justify-end gap-1.5 pt-1">
+                        <PasswordInput
+                          minLength={6}
+                          autoComplete="new-password"
+                          placeholder="รหัสผ่านใหม่ (6+ ตัว)"
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          wrapperClassName="w-44"
+                          className="text-xs min-h-[32px] py-1"
+                        />
+                        <button
+                          type="button"
+                          disabled={newPassword.length < 6}
+                          onClick={() =>
+                            void patchAgent(
+                              a.id,
+                              { password: newPassword },
+                              `ตั้งรหัสผ่านใหม่ให้ ${a.agentCode} เรียบร้อยแล้ว`
+                            )
+                          }
+                          className="sb-btn-pink text-[11px] px-2.5 min-h-[32px]"
+                        >
+                          บันทึก
+                        </button>
+                      </div>
                     )}
-                    <button type="button" onClick={() => patchAgent(a.id, { renewCycle: true })} className="sb-btn-dark text-[11px] px-2 py-1" title="รีเซ็ตรอบปีใหม่">
-                      <RefreshCw className="w-3.5 h-3.5" />
-                    </button>
                   </td>
                 </tr>
               ))}

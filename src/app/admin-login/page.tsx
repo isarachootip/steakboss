@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { resolvePostLoginRedirect } from "@/domain/user-roles";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -28,12 +29,7 @@ export default function AdminLoginPage() {
         setBusy(false);
         return;
       }
-      const nextUrl =
-        data.user?.role === "FACTORY"
-          ? "/factory"
-          : data.user?.role === "SALES_AGENT"
-            ? "/sa"
-            : "/admin";
+      const nextUrl = resolvePostLoginRedirect(data.user?.role ?? "ADMIN");
       router.push(nextUrl);
       router.refresh();
     } catch {
@@ -54,14 +50,14 @@ export default function AdminLoginPage() {
 
         <form onSubmit={onSubmit} className="space-y-4">
           <label className="block space-y-1.5 text-sm font-semibold">
-            <span>อีเมล หรือ ชื่อผู้ใช้พนักงาน</span>
+            <span>อีเมล เบอร์โทร หรือชื่อผู้ใช้</span>
             <input
               type="text"
               required
               autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="กรอกอีเมล หรือ ชื่อผู้ใช้"
+              placeholder="อีเมล เบอร์โทร หรือชื่อผู้ใช้ (เช่น owner, dc, agent, factory)"
               className="sb-input"
             />
           </label>

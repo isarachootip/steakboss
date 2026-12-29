@@ -8,7 +8,18 @@ export const dynamic = "force-dynamic";
 export default async function SalesAgentPortalPage() {
   const session = await getSession();
   if (!session) {
-    redirect("/liff?next=/sa");
+    redirect("/account?next=/sa");
+  }
+
+  const liveUser = await db.user.findUnique({
+    where: { id: session.userId },
+    select: { role: true, isActive: true },
+  });
+  if (!liveUser || !liveUser.isActive) {
+    redirect("/account?next=/sa");
+  }
+  if (liveUser.role !== "SALES_AGENT") {
+    redirect("/account");
   }
 
   const products = await db.product.findMany({

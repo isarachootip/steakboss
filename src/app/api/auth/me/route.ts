@@ -16,6 +16,7 @@ export async function GET() {
       id: true,
       name: true,
       role: true,
+      isActive: true,
       canBuyWholesale: true,
       phone: true,
       email: true,
@@ -40,6 +41,10 @@ export async function GET() {
       },
     },
   });
+
+  if (!user || !user.isActive) {
+    return NextResponse.json({ user: null, lineLoginEnabled });
+  }
 
   return NextResponse.json({ user, lineLoginEnabled });
 }
