@@ -7,6 +7,11 @@ export {
   updateCrmCustomerSchema,
   type UpdateCrmCustomerInput,
 } from "./customer-crm-update.service";
+export {
+  createCrmCustomer,
+  createCrmCustomerSchema,
+  type CreateCrmCustomerInput,
+} from "./customer-crm-create.service";
 
 export interface CrmCustomerAgentInfo {
   id: string;
@@ -46,6 +51,7 @@ export async function listCrmCustomers(
         ...(dcId
           ? {
               OR: [
+                { dcId },
                 { referredByAgent: { dcId } },
                 { orders: { some: { dcId } } },
               ],

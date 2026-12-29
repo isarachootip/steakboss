@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import type { CrmCustomerAgentInfo } from "@/services/customer-crm.service";
+import { CustomerCreateModal } from "./CustomerCreateModal";
 import { CustomersCrmRow } from "./CustomersCrmRow";
 
 export interface SerializedCrmCustomer {
@@ -39,6 +40,7 @@ export function CustomersCrmManager({
 }) {
   const [customers, setCustomers] = useState<SerializedCrmCustomer[]>(initialCustomers);
   const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -95,14 +97,19 @@ export function CustomersCrmManager({
             จัดการสิทธิ์ราคาส่ง (-20% อนุมัติโดย DC), ผูก/เปลี่ยนตัวแทน SA และติดตามยอดซื้อสะสม
           </p>
         </div>
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-sb-mute absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="ค้นหาชื่อ, เบอร์โทร, รหัส SA..."
-            className="sb-input pl-9 text-sm"
-          />
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-72">
+            <Search className="w-4 h-4 text-sb-mute absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="ค้นหาชื่อ, เบอร์โทร, รหัส SA..."
+              className="sb-input pl-9 text-sm"
+            />
+          </div>
+          <button type="button" onClick={() => setCreating(true)} className="sb-btn text-sm whitespace-nowrap">
+            <Plus className="w-4 h-4" /> เพิ่มลูกค้าใหม่
+          </button>
         </div>
       </div>
 
@@ -142,6 +149,17 @@ export function CustomersCrmManager({
           </table>
         )}
       </div>
+      {creating && (
+        <CustomerCreateModal
+          agents={agents}
+          onClose={() => setCreating(false)}
+          onCreated={(created) => {
+            setCustomers((prev) => [created, ...prev]);
+            setCreating(false);
+            setNotice(`เพิ่มบัญชีลูกค้า "${created.name}" (${created.phone}) เรียบร้อยแล้ว`);
+          }}
+        />
+      )}
     </div>
   );
 }
