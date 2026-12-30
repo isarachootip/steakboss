@@ -163,3 +163,18 @@ export function canBindCustomerToAgent(params: {
   }
   return { allowed: true };
 }
+
+export const PROTECTED_NON_SA_ROLES = [
+  "OWNER",
+  "ADMIN",
+  "PACKER",
+  "FACTORY",
+] as const;
+
+export function assertCanEnrollUserAsSalesAgent(role: string): void {
+  if ((PROTECTED_NON_SA_ROLES as readonly string[]).includes(role)) {
+    throw new Error(
+      `ไม่สามารถนำบัญชีพนักงานหรือโรงงาน (${role}) มาสมัครเป็นตัวแทนขาย (SA) ได้ กรุณาใช้เบอร์โทรหรืออีเมลอื่น`
+    );
+  }
+}

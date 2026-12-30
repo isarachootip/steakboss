@@ -403,10 +403,14 @@ async function main() {
       pass: "whole1234",
     },
   ];
+  const PROTECTED_SYSADMIN_EMAILS = new Set([
+    "sysadmin@steakboss.local",
+    "isarachootip@gmail.com",
+  ]);
   for (const s of accounts) {
     const existing = await prisma.user.findUnique({
       where: { email: s.email },
-      select: { id: true, passwordHash: true },
+      select: { id: true, passwordHash: true, role: true, isActive: true, dcId: true },
     });
     if (!existing) {
       await prisma.user.create({
@@ -423,8 +427,21 @@ async function main() {
         data: {
           name: s.name,
           role: s.role,
+          ...(s.role === "OWNER" ? { dcId: null } : {}),
           isActive: true,
           passwordHash: hashPassword(s.pass),
+        },
+      });
+    } else if (
+      PROTECTED_SYSADMIN_EMAILS.has(s.email) &&
+      (existing.role !== "OWNER" || !existing.isActive || existing.dcId !== null)
+    ) {
+      await prisma.user.update({
+        where: { id: existing.id },
+        data: {
+          role: "OWNER",
+          dcId: null,
+          isActive: true,
         },
       });
     }

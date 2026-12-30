@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  assertCanEnrollUserAsSalesAgent,
   calculateOrderCommission,
   canBindCustomerToAgent,
   computeNextCycleWindow,
@@ -121,5 +122,17 @@ describe("Sales Agent pure domain rules (6%/3% commission, 2,000 THB/yr quota, a
         agentUserId: "u-same",
       }).allowed
     ).toBe(false);
+  });
+
+  it("blocks enrolling staff/factory accounts as sales agents while allowing customers", () => {
+    for (const protectedRole of ["OWNER", "ADMIN", "PACKER", "FACTORY"]) {
+      expect(() => assertCanEnrollUserAsSalesAgent(protectedRole)).toThrow(
+        /พนักงาน|โรงงาน/
+      );
+    }
+
+    for (const allowedRole of ["CUSTOMER", "WHOLESALE", "SALES_AGENT"]) {
+      expect(() => assertCanEnrollUserAsSalesAgent(allowedRole)).not.toThrow();
+    }
   });
 });

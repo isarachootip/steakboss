@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { hashPassword } from "@/lib/auth/password";
 import { normalizePhone } from "@/domain/order";
 import {
+  assertCanEnrollUserAsSalesAgent,
   computeNextCycleWindow,
   DEFAULT_SA_ANNUAL_QUOTA_BAHT,
   generateAgentCode,
@@ -55,7 +56,11 @@ export async function createOrEnrollSalesAgent(
 
   return client.$transaction(async (tx) => {
     let userId = input.userId;
-    if (!userId) {
+    if (userId) {
+      const targetUser = await tx.user.findUnique({ where: { id: userId }, select: { id: true, role: true } });
+      if (!targetUser) throw new Error("ไม่พบบัญชีผู้ใช้งานในระบบ");
+      assertCanEnrollUserAsSalesAgent(targetUser.role);
+    } else {
       const phone = input.phone ? normalizePhone(input.phone) : undefined;
       const existing = phone
         ? await tx.user.findUnique({ where: { phone } })
@@ -63,12 +68,16 @@ export async function createOrEnrollSalesAgent(
           ? await tx.user.findUnique({ where: { email: cleanEmail } })
           : null;
       if (existing) {
+        assertCanEnrollUserAsSalesAgent(existing.role);
         userId = existing.id;
       } else {
         if (!input.name) throw new Error("กรุณาระบุชื่อตัวแทนขาย");
         if (cleanEmail) {
-          const dupEmail = await tx.user.findUnique({ where: { email: cleanEmail }, select: { id: true } });
-          if (dupEmail) throw new Error(`อีเมล ${cleanEmail} ถูกใช้งานแล้ว`);
+          const dupEmail = await tx.user.findUnique({ where: { email: cleanEmail }, select: { id: true, role: true } });
+          if (dupEmail) {
+            assertCanEnrollUserAsSalesAgent(dupEmail.role);
+            throw new Error(`อีเมล ${cleanEmail} ถูกใช้งานแล้ว`);
+          }
         }
         const created = await tx.user.create({
           data: {
@@ -82,6 +91,14 @@ export async function createOrEnrollSalesAgent(
           },
         });
         userId = created.id;
+      }
+    }
+
+    if (cleanEmail) {
+      const dupEmail = await tx.user.findUnique({ where: { email: cleanEmail }, select: { id: true, role: true } });
+      if (dupEmail && dupEmail.id !== userId) {
+        assertCanEnrollUserAsSalesAgent(dupEmail.role);
+        throw new Error(`อีเมล ${cleanEmail} ถูกใช้งานโดยบัญชีอื่นแล้ว`);
       }
     }
 
